@@ -1,0 +1,29 @@
+---
+description: Project overview and architecture. Always attach.
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# Point Cloud Annotation Platform
+
+## Goal
+Universal annotation platform with first-class point cloud support (PCD, PLY, LAS/LAZ).
+Open-source self-hosted alternative to CVAT/Label Studio.
+
+## Monorepo (pnpm workspaces)
+point-cloud-app/
+  packages/
+    shared/   # TS types, utils
+    web/      # React 19 + FSD
+    api/      # Rust axum CQRS
+    wasm/     # Rust WASM parsers
+  .cursor/rules/
+  CLAUDE.md
+  docs/
+
+## Key Constraints
+- No any in TypeScript
+- Rust compiles without warnings (clippy::all)
+- Point clouds always parsed via WASM, never plain JS
+- HF_TOKEN never reaches frontend
+- New features start with ADR in docs/

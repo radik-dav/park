@@ -1,0 +1,57 @@
+---
+description: Frontend rules - React 19, FSD, Zustand, TanStack Query, Tailwind, Shadcn UI.
+globs: ["packages/web/**/*"]
+alwaysApply: false
+---
+
+# Frontend Rules
+
+## Stack
+- React 19 functional components and hooks only
+- TypeScript strict mode, no any
+- Zustand v5 + immer for global state (one store per domain)
+- TanStack Query v5 for all server state
+- Tailwind CSS v4 utility-first
+- Shadcn/UI (Radix UI primitives)
+- React Router v7
+- Vite v6
+
+## FSD Architecture
+src/
+  app/        # Providers, router, global styles
+  pages/      # Route-level, thin, only compose widgets
+  widgets/    # PointCloudViewer, AnnotationPanel, ProjectList
+  features/   # uploadPointCloud, createAnnotation, importFromHuggingFace
+  entities/   # pointCloud, annotation, project, dataset
+  shared/     # ui, api, lib, types, config, hooks
+
+## FSD Import Rules
+- pages -> widgets -> features -> entities -> shared
+- NEVER import from sibling feature or higher layer
+
+## Zustand Pattern
+import { create } from 'zustand'
+import { immer } from 'zustand/middleware/immer'
+
+export const useAnnotationStore = create()(immer((set) => ({
+  annotations: [],
+  addAnnotation: (a) => set((s) => { s.annotations.push(a) }),
+  removeAnnotation: (id) => set((s) => {
+    s.annotations = s.annotations.filter((a) => a.id !== id)
+  }),
+})))
+
+## Point Cloud Viewer (widgets/point-cloud-viewer/)
+- Potree.js for large datasets >1M points (LOD streaming)
+- Three.js BufferGeometry fallback for <500k points
+- WebGL canvas isolated from React render loop
+- Bounding boxes as Three.js objects on top of Potree scene
+- Viewer state in useViewerStore
+
+## Tailwind Rules
+- Mobile-first: base then md: lg:
+- CSS variables in app/styles/globals.css
+- No inline style= except dynamic canvas sizing
+- Dark mode via class strategy with dark: prefix
+
+

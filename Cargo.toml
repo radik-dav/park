@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "packages/api",
+    "packages/wasm"
+]
+resolver = "2"

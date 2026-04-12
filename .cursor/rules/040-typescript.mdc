@@ -1,0 +1,56 @@
+---
+description: TypeScript rules - shared types, naming conventions, strict config.
+globs: ["packages/shared/**/*", "**/*.ts", "**/*.tsx"]
+alwaysApply: false
+---
+
+# TypeScript Rules
+
+## tsconfig required flags
+strict: true
+noUncheckedIndexedAccess: true
+exactOptionalPropertyTypes: true
+
+## Core Types (packages/shared/src/types/index.ts)
+export type PointCloudFormat = 'pcd' | 'ply' | 'las' | 'laz' | 'xyz' | 'e57'
+export type AnnotationType = 'bbox3d' | 'polygon' | 'segmentation' | 'keypoint'
+export type ExportFormat = 'kitti' | 'coco' | 'json' | 'custom'
+
+export interface Point3D { x: number; y: number; z: number }
+export interface BoundingBox3D {
+  center: Point3D; dimensions: Point3D; rotation: Point3D
+  label: string; confidence?: number
+}
+export interface PointCloud {
+  id: string; projectId: string; filename: string
+  format: PointCloudFormat; pointCount: number
+  uploadedAt: string; storageKey: string
+}
+export interface Annotation {
+  id: string; pointCloudId: string; type: AnnotationType
+   BoundingBox3D; createdBy: string; createdAt: string
+}
+export interface Project {
+  id: string; name: string; description?: string
+  createdAt: string; datasetCount: number
+}
+export interface HFDatasetInfo {
+  id: string; name: string; description?: string
+  tags: string[]; downloads: number
+}
+export interface HFFile { path: string; size: number; type: 'file' | 'directory' }
+
+## Naming
+- Types/Interfaces: PascalCase
+- Variables/functions: camelCase
+- Constants: SCREAMING_SNAKE_CASE
+- Files: kebab-case.ts
+- React components: PascalCase.tsx
+- Zustand stores: use{Name}Store
+- Query hooks: use{Entity}{Action}Query
+
+## Forbidden
+- No any - use unknown with type guards
+- No non-null assertion ! - use optional chaining
+- No barrel index.ts re-exporting everything
+- No direct fetch() in components - always TanStack Query
