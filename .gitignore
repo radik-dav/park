@@ -1,0 +1,40 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Coverage files
+coverage/*
+!.nyc_output
+
+# Dependency directories
+node_modules/
+dist/
+build/
+
+# Environment files
+.env
+*.env
+
+# Next.js (if applicable)
+.next
+out
+
+# Fastlane (if applicable)
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+
+# macOS-specific files
+.DS_Store
+
+# Rust
+target/
+Cargo.lock  # если это библиотека
+**/*.rs.bk
+*.pdb
+.cache
+.parcel-cache
+.vite

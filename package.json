@@ -1,0 +1,12 @@
+{
+  "name": "point-cloud-app",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.32.1",
+  "scripts": {
+    "dev": "pnpm -F web dev",
+    "build": "pnpm -F wasm build && pnpm -F web build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test"
+  }
+}

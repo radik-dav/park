@@ -1,0 +1,46 @@
+---
+description: Hugging Face dataset integration - search, browse, import.
+globs: ["packages/api/src/infrastructure/huggingface/**", "packages/web/src/features/import-from-huggingface/**"]
+alwaysApply: false
+---
+
+# Hugging Face Integration
+
+## Operations
+1. Search datasets by tag (point-cloud, lidar, 3d)
+2. Browse dataset file tree
+3. Download files (including LFS)
+4. Import to project with SSE progress streaming
+
+## Rust Client
+const HF_API_BASE: &str = "https://huggingface.co/api";
+pub struct HuggingFaceClient { http: reqwest::Client, token: Option<String> }
+
+impl HuggingFaceClient {
+    // GET /api/datasets?search={q}&filter=point-cloud&limit=20
+    pub async fn search_datasets(&self, query: &str) -> Result<Vec<DatasetInfo>, DomainError>
+    // GET /api/datasets/{id}/tree/{revision}/{path}
+    pub async fn list_files(&self, dataset_id: &str, path: &str) -> Result<Vec<HFFile>, DomainError>
+    // GET https://huggingface.co/datasets/{id}/resolve/main/{filename}
+    pub async fn download_file(&self, dataset_id: &str, filename: &str) -> Result<Bytes, DomainError>
+}
+
+## API Endpoints
+GET  /api/huggingface/search?q={query}&limit=20
+GET  /api/huggingface/datasets/{owner}/{name}/files?path={path}
+POST /api/huggingface/import
+     body: { dataset_id, files: string[], project_id }
+     response: SSE stream of ImportProgress events
+
+## SSE Progress Format
+{ "type": "file_started",   "filename": "scene.pcd", "size": 1048576 }
+{ "type": "file_progress",  "filename": "scene.pcd", "bytes": 524288 }
+{ "type": "file_completed", "filename": "scene.pcd" }
+{ "type": "import_done",    "total": 3 }
+{ "type": "error",          "message": "..." }
+
+## Security
+- HF_TOKEN env var - NEVER exposed to frontend
+- All HF API calls go through Rust backend only
+- Validate file extensions before import
+- Max 50 files per import (configurable)
