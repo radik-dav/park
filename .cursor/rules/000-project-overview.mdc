@@ -27,3 +27,7 @@ point-cloud-app/
 - Point clouds always parsed via WASM, never plain JS
 - HF_TOKEN never reaches frontend
 - New features start with ADR in docs/
+
+## Язык UI и сообщений
+- Текст в интерфейсе (лейблы, подсказки, toasts) — **русский**, если в задаче не оговорено иное.
+- Сообщения в `Error`, `throw`, пользовательских ветках (то, что видит разработчик при отладке или эндпользователь) — **русский**; технические идентификаторы и имена в коде — как принято (англ., snake_case / camelCase).

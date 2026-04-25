@@ -8,8 +8,23 @@ alwaysApply: false
 
 ## tsconfig required flags
 strict: true
+isolatedModules: true
+verbatimModuleSyntax: true
+noImplicitOverride: true
+noPropertyAccessFromIndexSignature: true
 noUncheckedIndexedAccess: true
 exactOptionalPropertyTypes: true
+noImplicitReturns: true
+noFallthroughCasesInSwitch: true
+noUnusedLocals: true
+noUnusedParameters: true
+noUncheckedSideEffectImports: true
+allowUnreachableCode: false
+allowUnusedLabels: false
+## Prettier
+Конфиг: `packages/web/prettier.config.mjs` — `pnpm -F web format` / `format:check`.
+## ESLint
+`packages/web/eslint.config.mjs` — `strictTypeChecked` + `stylisticTypeChecked` + `eslint-plugin-prettier/recommended` (см. скрипты `lint` в @pca/web).
 
 ## Core Types (packages/shared/src/types/index.ts)
 export type PointCloudFormat = 'pcd' | 'ply' | 'las' | 'laz' | 'xyz' | 'e57'
