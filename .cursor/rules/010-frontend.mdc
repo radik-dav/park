@@ -14,7 +14,7 @@ alwaysApply: false
 - Tailwind CSS v4 utility-first
 - Shadcn/UI (Radix UI primitives)
 - React Router v7
-- Vite v6
+- Vite v8
 
 ## FSD Architecture
 src/
