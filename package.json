@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "pnpm -F web dev",
     "build": "pnpm -F wasm build && pnpm -F web build",
+    "typecheck": "pnpm -F web typecheck",
+    "format": "pnpm -F web format",
+    "format:check": "pnpm -F web format:check",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test"
   }
