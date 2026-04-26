@@ -31,6 +31,7 @@ point-cloud-app/
 - Point clouds always parsed via WASM, never plain JS
 - HF_TOKEN never reaches frontend
 - New features start with ADR in docs/
+- JSON exchange annotations for MVP: `docs/annotation-schema-v1.md` + `docs/schemas/pca-annotation.v1.schema.json` (фронт и бэк согласуют экспорт/импорт с этой схемой)
 
 ## Язык UI и сообщений
 - Текст в интерфейсе (лейблы, подсказки, toasts) — **русский**, если в задаче не оговорено иное.
