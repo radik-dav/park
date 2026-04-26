@@ -1,0 +1,75 @@
+{
+  "$schema": "../docs/schemas/pca-annotation.v1.schema.json",
+  "formatVersion": "1.0.0",
+  "export": {
+    "exportedAt": "2026-04-26T11:00:00.000Z",
+    "tool": {
+      "name": "point-cloud-app",
+      "version": "0.1.0"
+    }
+  },
+  "scene": {
+    "id": "scene-9f0e2c1a-exemplar",
+    "name": "demo-001",
+    "sourcePointCloud": {
+      "relativePath": "datasets/demo-001/scan.ply",
+      "format": "ply"
+    },
+    "metadata": {
+      "lengthUnit": "m",
+      "upAxis": "z"
+    }
+  },
+  "classDefinitions": [
+    {
+      "id": "vehicle",
+      "label": "Транспорт",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "pedestrian",
+      "label": "Пешеход",
+      "color": "#22c55e"
+    }
+  ],
+  "objects": [
+    {
+      "id": "obj-0001",
+      "class": { "id": "vehicle" },
+      "attributes": {
+        "occluded": false,
+        "truncated": 0.0
+      },
+      "shape": {
+        "type": "cuboid",
+        "cuboid": {
+          "center": { "x": 12.3, "y": 0.5, "z": 0.0 },
+          "size": { "x": 4.5, "y": 1.8, "z": 1.5 },
+          "rotation": {
+            "type": "euler-xyz-radians",
+            "eulerXyz": { "x": 0.0, "y": 0.0, "z": 0.25 }
+          }
+        }
+      },
+      "timestamps": {
+        "createdAt": "2026-04-26T10:15:00.000Z",
+        "updatedAt": "2026-04-26T10:18:00.000Z"
+      }
+    },
+    {
+      "id": "obj-0002",
+      "class": { "label": "свободный_класс" },
+      "shape": {
+        "type": "cuboid",
+        "cuboid": {
+          "center": { "x": -2.0, "y": 1.0, "z": 0.5 },
+          "size": { "x": 0.5, "y": 0.5, "z": 1.7 },
+          "rotation": {
+            "type": "euler-xyz-radians",
+            "eulerXyz": { "x": 0.0, "y": 0.0, "z": 0.0 }
+          }
+        }
+      }
+    }
+  ]
+}
