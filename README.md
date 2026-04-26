@@ -18,6 +18,10 @@ corepack pnpm dev
 
 Приложение: **http://localhost:5173** (Vite).
 
+## MVP scope
+
+Первый релиз сфокусирован на single-user сценарии разметки одной point cloud сцены 3D-кубоидами. Подробный scope, MVP-фичи и non-goals описаны в [docs/mvp-scope.md](./docs/mvp-scope.md).
+
 ## Скрипты в корне
 
 | Скрипт            | Назначение |
