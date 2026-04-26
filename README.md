@@ -22,6 +22,8 @@ corepack pnpm dev
 
 Первый релиз сфокусирован на single-user сценарии разметки одной point cloud сцены 3D-кубоидами. Подробный scope, MVP-фичи и non-goals описаны в [docs/mvp-scope.md](./docs/mvp-scope.md).
 
+Формат JSON-аннотаций (exchange) для MVP, схема и пример: [docs/annotation-schema-v1.md](./docs/annotation-schema-v1.md) · [`docs/schemas/pca-annotation.v1.schema.json`](./docs/schemas/pca-annotation.v1.schema.json) · [`examples/annotation-v1.json`](./examples/annotation-v1.json).
+
 ## Скрипты в корне
 
 | Скрипт            | Назначение |
