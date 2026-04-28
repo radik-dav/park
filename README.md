@@ -13,10 +13,12 @@
 
 ```bash
 corepack pnpm install
+corepack pnpm -F wasm build
 corepack pnpm dev
 ```
 
-Приложение: **http://localhost:5173** (Vite).
+Приложение: **http://localhost:5173** (Vite).  
+Шаг сборки WASM обязателен перед первым запуском UI и после изменений в `packages/wasm`.
 
 ## MVP scope
 
@@ -29,7 +31,7 @@ corepack pnpm dev
 | Скрипт            | Назначение |
 |-------------------|------------|
 | `pnpm dev`        | dev-сервер UI (`@pca/web`) |
-| `pnpm build`      | сборка веб-части; в `package.json` также задуман шаг **WASM** — см. раздел [Rust / WASM](#rust--wasm) |
+| `pnpm build`      | сборка **WASM** (`@pca/wasm`) и веб-части (`@pca/web`) |
 | `pnpm typecheck`  | `tsc --noEmit` для `packages/web` |
 | `pnpm lint`       | линт во всех пакетах, где определён скрипт `lint` |
 | `pnpm format`     | Prettier, пакет `web` |
@@ -43,9 +45,9 @@ corepack pnpm dev
 | `packages/web`   | React 19, Vite 8, TypeScript, FSD, ESLint/Prettier |
 | `packages/shared`| общие TypeScript-типы и утилиты |
 | `packages/api`   | **Rust** (Axum) — бэкенд, пока мини-заглушка |
-| `packages/wasm`  | **Rust** → **WASM** (парсинг облаков точек) |
+| `packages/wasm`  | **Rust** → **WASM** (парсинг point cloud-файлов `.pcd` / `.ply`) |
 
-`pnpm` workspace сейчас включает **web** и **shared**; `api` и `wasm` подключаются через **Cargo** (см. ниже).
+`pnpm` workspace включает **web**, **shared** и **wasm**; `api` подключается через **Cargo**.
 
 ## Бэкенд (Rust, `packages/api`)
 
@@ -58,14 +60,25 @@ cargo run
 
 ## Rust / WASM
 
-Сборка из каталога крейта:
+Сборка WASM-пакета из корня репозитория:
+
+```bash
+corepack pnpm -F wasm build
+```
+
+Альтернатива для unit-тестов Rust-парсера:
 
 ```bash
 cd packages/wasm
-cargo build
+cargo test -p pca-wasm
 ```
 
-Скрипт `pnpm build` в корне ориентирован на шаги `pnpm -F wasm build` и `pnpm -F web build`; пакет **wasm** в npm-workspace появится, когда к нему будет добавлен `package.json` / интеграция с pnpm. До этого собирайте **wasm** и **web** отдельно командами выше.
+## Импорт point cloud в UI (MVP)
+
+- Веб-приложение поддерживает выбор файла через drag&drop и через стандартный file picker.
+- Поддерживаются ASCII-форматы: `.pcd` и `.ply`.
+- Во время обработки показываются состояния: загрузка, успех, ошибка.
+- Парсинг выполняется только в `packages/wasm` (Rust/WASM), после успешного парсинга сцена передаётся в viewer и визуализируется через Three.js.
 
 ## Архитектура и соглашения
 
