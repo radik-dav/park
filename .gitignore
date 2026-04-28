@@ -38,3 +38,11 @@ Cargo.lock  # если это библиотека
 .cache
 .parcel-cache
 .vite
+
+# Local tooling/cache artifacts
+.pnpm-store/
+.cargo-home/
+.tools/
+
+# WASM build output
+packages/wasm/pkg/
