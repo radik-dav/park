@@ -1,0 +1,99 @@
+import type { PointCloudScene } from '@/entities/point-cloud'
+import { parsePointCloudFile } from '@/shared/wasm/point-cloud-parser'
+import { useRef, useState, type ChangeEvent, type DragEvent, type ReactElement } from 'react'
+
+import { validatePointCloudFile, type ImportStatus } from '../model/import-state'
+
+interface ImportPointCloudPanelProps {
+  onSceneParsed: (scene: PointCloudScene) => void
+  onImportError?: () => void
+}
+
+export function ImportPointCloudPanel({
+  onSceneParsed,
+  onImportError,
+}: ImportPointCloudPanelProps): ReactElement {
+  const [status, setStatus] = useState<ImportStatus>('idle')
+  const [message, setMessage] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  async function handleFile(file: File): Promise<void> {
+    const validationError = validatePointCloudFile(file)
+    if (validationError !== null) {
+      setStatus('error')
+      setMessage(validationError)
+      onImportError?.()
+      return
+    }
+
+    setStatus('loading')
+    setMessage('Загрузка файла...')
+
+    try {
+      const scene = await parsePointCloudFile(file)
+      onSceneParsed(scene)
+      setStatus('success')
+      setMessage('Файл успешно загружен')
+    } catch (error: unknown) {
+      setStatus('error')
+      setMessage(error instanceof Error ? error.message : 'Ошибка парсинга файла облака точек')
+      onImportError?.()
+    }
+  }
+
+  async function onInputChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const selectedFile = event.target.files?.[0]
+    if (selectedFile === undefined) {
+      return
+    }
+
+    await handleFile(selectedFile)
+  }
+
+  async function onDrop(event: DragEvent<HTMLDivElement>): Promise<void> {
+    event.preventDefault()
+    const droppedFile = event.dataTransfer.files[0]
+    if (droppedFile === undefined) {
+      return
+    }
+
+    await handleFile(droppedFile)
+  }
+
+  function openFilePicker(): void {
+    inputRef.current?.click()
+  }
+
+  function onDragOver(event: DragEvent<HTMLDivElement>): void {
+    event.preventDefault()
+  }
+
+  return (
+    <section className="space-y-3 rounded border border-slate-300 p-4">
+      <h2>Импорт облака точек</h2>
+      <p>Перетащите файл или выберите его вручную.</p>
+      <div
+        onDrop={(event) => void onDrop(event)}
+        onDragOver={onDragOver}
+        className="rounded border border-dashed border-slate-400 p-6 text-center"
+      >
+        <p className="mb-3">Поддерживаемые форматы: .pcd, .ply</p>
+        <label htmlFor="point-cloud-file-input" className="sr-only">
+          Выбрать файл облака точек
+        </label>
+        <input
+          id="point-cloud-file-input"
+          ref={inputRef}
+          type="file"
+          accept=".pcd,.ply"
+          className="hidden"
+          onChange={(event) => void onInputChange(event)}
+        />
+        <button type="button" onClick={openFilePicker} className="rounded border px-4 py-2">
+          Выбрать файл
+        </button>
+      </div>
+      {status !== 'idle' && message !== null ? <p role="status">{message}</p> : null}
+    </section>
+  )
+}
