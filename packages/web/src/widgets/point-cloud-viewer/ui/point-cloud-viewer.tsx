@@ -1,9 +1,16 @@
+import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
+import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { useEffect, useRef, type ReactElement } from 'react'
 
 import { buildVertexColorsFromPositions } from '../lib/build-vertex-colors-from-z'
 import { usePointCloudViewerStore } from '../model/use-point-cloud-viewer-store'
+
+const EDGE_COLOR_SELECTED = 0x22d3ee
+const EDGE_COLOR_REST = 0x64748b
+const TAP_MOVE_THRESHOLD_PX = 6
 
 function fitCameraToSphere(
   camera: THREE.PerspectiveCamera,
@@ -20,6 +27,82 @@ function fitCameraToSphere(
   camera.far = Math.max(safeRadius * 64, camera.near * 10)
   camera.updateProjectionMatrix()
   controls.update()
+}
+
+interface CuboidGroupPayload {
+  group: THREE.Group
+  hitSurface: THREE.Mesh
+  edgeLines: THREE.LineSegments
+}
+
+function applyCuboidToGroup(payload: CuboidGroupPayload, data: CuboidAnnotation): void {
+  const group = payload.group
+  group.position.set(data.position[0], data.position[1], data.position[2])
+  group.rotation.set(data.rotation[0], data.rotation[1], data.rotation[2])
+  group.scale.set(data.scale[0], data.scale[1], data.scale[2])
+}
+
+function readCuboidFromGroup(
+  groupNode: THREE.Object3D
+): Omit<CuboidAnnotation, 'className' | 'id'> {
+  return {
+    position: [groupNode.position.x, groupNode.position.y, groupNode.position.z],
+    rotation: [groupNode.rotation.x, groupNode.rotation.y, groupNode.rotation.z],
+    scale: [groupNode.scale.x, groupNode.scale.y, groupNode.scale.z],
+  }
+}
+
+function createCuboidGroupPayload(id: string): CuboidGroupPayload {
+  const group = new THREE.Group()
+  group.name = `cuboid-${id}`
+  group.userData['cuboidId'] = id
+
+  const boxGeom = new THREE.BoxGeometry(1, 1, 1)
+  const invisibleSurface = new THREE.Mesh(
+    boxGeom,
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+  )
+  invisibleSurface.name = `cuboid-hit-${id}`
+  invisibleSurface.userData['cuboidId'] = id
+
+  const edgeGeomWireframe = new THREE.EdgesGeometry(boxGeom)
+  const edgeStrokeMaterialOutline = new THREE.LineBasicMaterial({ color: EDGE_COLOR_REST })
+  const edgeLines = new THREE.LineSegments(edgeGeomWireframe, edgeStrokeMaterialOutline)
+  edgeLines.name = `cuboid-edges-${id}`
+
+  group.add(invisibleSurface)
+  group.add(edgeLines)
+
+  return { group, hitSurface: invisibleSurface, edgeLines }
+}
+
+function disposeCuboidPayload(payload: CuboidGroupPayload): void {
+  payload.group.remove(payload.hitSurface)
+  payload.group.remove(payload.edgeLines)
+
+  const hitSolidGeometryCarrier = payload.hitSurface.geometry
+  hitSolidGeometryCarrier.dispose()
+
+  const hitSurfaceMaterialCarrier = payload.hitSurface.material
+  if (hitSurfaceMaterialCarrier instanceof THREE.Material) {
+    hitSurfaceMaterialCarrier.dispose()
+  }
+
+  const edgeWireframeGeomCarrier = payload.edgeLines.geometry
+  edgeWireframeGeomCarrier.dispose()
+
+  const strokedOutlineMaterialCarrier = payload.edgeLines.material
+  if (strokedOutlineMaterialCarrier instanceof THREE.Material) {
+    strokedOutlineMaterialCarrier.dispose()
+  }
+}
+
+function detachTransformControls(controlInstance: TransformControls): void {
+  controlInstance.detach()
 }
 
 export function PointCloudViewer(): ReactElement {
@@ -103,34 +186,189 @@ export function PointCloudViewer(): ReactElement {
     threeScene.add(points)
 
     geometry.computeBoundingSphere()
-    const sphere = geometry.boundingSphere
-    if (sphere !== null) {
-      fitCameraToSphere(camera, controls, sphere.center, sphere.radius)
+    const sphereForCamera = geometry.boundingSphere
+    if (sphereForCamera !== null) {
+      fitCameraToSphere(camera, controls, sphereForCamera.center, sphereForCamera.radius)
     }
 
-    let animationFrameId = 0
-    const animate = (): void => {
-      animationFrameId = requestAnimationFrame(animate)
+    const cuboidsLayer = new THREE.Group()
+    cuboidsLayer.name = 'cuboid-annotations-root'
+    threeScene.add(cuboidsLayer)
+
+    const transformControls = new TransformControls(camera, renderer.domElement)
+    transformControls.setSpace('world')
+    const transformOverlayAsObject3d = transformControls as unknown as THREE.Object3D
+    threeScene.add(transformOverlayAsObject3d)
+
+    const cuboidsMap = new Map<string, CuboidGroupPayload>()
+    const raycaster = new THREE.Raycaster()
+    const pointerNdc = new THREE.Vector2()
+    let transformDraggingFlag = false
+
+    transformControls.addEventListener('dragging-changed', (evtSignalDragging: unknown): void => {
+      const unwrapDraggingBoolUnknown = evtSignalDragging as { value?: boolean }
+      transformDraggingFlag = unwrapDraggingBoolUnknown.value === true
+      controls.enabled = !transformDraggingFlag
+    })
+
+    const syncStoreFromThreeGroup = (id: string, groupParent: THREE.Object3D): void => {
+      const extracted = readCuboidFromGroup(groupParent)
+      useCuboidAnnotationStore.getState().updateCuboidTransform(id, extracted)
+    }
+
+    transformControls.addEventListener('change', (): void => {
+      const attachment = transformControls.object
+      if (!(attachment instanceof THREE.Group) || attachment.userData['cuboidId'] === undefined)
+        return
+      const cuboidIdentification = attachment.userData['cuboidId'] as string
+      syncStoreFromThreeGroup(cuboidIdentification, attachment)
+    })
+
+    const pickMeshes: THREE.Object3D[] = []
+
+    const reconcileVisualization = (): void => {
+      const widgetStateCuboids = useCuboidAnnotationStore.getState().cuboids
+      const selectedCuboidIdentification = useCuboidAnnotationStore.getState().selectedId
+      const controlModeApplied = useCuboidAnnotationStore.getState().transformMode
+
+      transformControls.setMode(controlModeApplied)
+
+      const activeIdentifierSet = new Set(widgetStateCuboids.map((cuboidAnnot) => cuboidAnnot.id))
+      for (const existingIdent of [...cuboidsMap.keys()]) {
+        if (!activeIdentifierSet.has(existingIdent)) {
+          const disposablePayloadRemoval = cuboidsMap.get(existingIdent)
+          if (disposablePayloadRemoval !== undefined) {
+            cuboidsLayer.remove(disposablePayloadRemoval.group)
+            disposeCuboidPayload(disposablePayloadRemoval)
+            cuboidsMap.delete(existingIdent)
+          }
+        }
+      }
+
+      pickMeshes.length = 0
+
+      for (const widgetCuboidAnnot of widgetStateCuboids) {
+        let visualizationPayloadStored = cuboidsMap.get(widgetCuboidAnnot.id)
+        if (visualizationPayloadStored === undefined) {
+          visualizationPayloadStored = createCuboidGroupPayload(widgetCuboidAnnot.id)
+          cuboidsLayer.add(visualizationPayloadStored.group)
+          cuboidsMap.set(widgetCuboidAnnot.id, visualizationPayloadStored)
+        }
+        applyCuboidToGroup(visualizationPayloadStored, widgetCuboidAnnot)
+        visualizationPayloadStored.group.updateMatrixWorld(true)
+
+        const strokedOutlineEdgeMaterialVisualization =
+          visualizationPayloadStored.edgeLines.material
+        if (strokedOutlineEdgeMaterialVisualization instanceof THREE.LineBasicMaterial) {
+          if (widgetCuboidAnnot.id === selectedCuboidIdentification) {
+            strokedOutlineEdgeMaterialVisualization.color.setHex(EDGE_COLOR_SELECTED)
+            strokedOutlineEdgeMaterialVisualization.needsUpdate = true
+          } else {
+            strokedOutlineEdgeMaterialVisualization.color.setHex(EDGE_COLOR_REST)
+            strokedOutlineEdgeMaterialVisualization.needsUpdate = true
+          }
+        }
+        pickMeshes.push(visualizationPayloadStored.hitSurface)
+      }
+
+      if (selectedCuboidIdentification !== null) {
+        const selectedPayloadVisualization = cuboidsMap.get(selectedCuboidIdentification)
+        if (
+          selectedPayloadVisualization !== undefined &&
+          transformControls.object !== selectedPayloadVisualization.group
+        ) {
+          transformControls.attach(selectedPayloadVisualization.group)
+        }
+      } else {
+        detachTransformControls(transformControls)
+      }
+    }
+
+    reconcileVisualization()
+
+    const unsubscribeAnnotations = useCuboidAnnotationStore.subscribe(() => {
+      reconcileVisualization()
+    })
+
+    let animationFrameLoopIdVal = 0
+    const renderAnimationLoopIteration = (): void => {
+      animationFrameLoopIdVal = requestAnimationFrame(renderAnimationLoopIteration)
       controls.update()
       renderer.render(threeScene, camera)
     }
-    animate()
+    renderAnimationLoopIteration()
 
-    const resizeObserver = new ResizeObserver(() => {
+    const resizeObserverWatching = new ResizeObserver(() => {
       ;({ width, height } = getSize())
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       renderer.setSize(width, height)
     })
-    resizeObserver.observe(mountNode)
+    resizeObserverWatching.observe(mountNode)
 
-    return () => {
-      cancelAnimationFrame(animationFrameId)
-      resizeObserver.disconnect()
+    let pointerDownPxX = 0
+    let pointerDownPxY = 0
+
+    renderer.domElement.addEventListener(
+      'pointerdown',
+      (eventDownCapturedPointer: PointerEvent): void => {
+        if (eventDownCapturedPointer.button !== 0) {
+          return
+        }
+        pointerDownPxX = eventDownCapturedPointer.clientX
+        pointerDownPxY = eventDownCapturedPointer.clientY
+      },
+      { passive: true }
+    )
+
+    renderer.domElement.addEventListener(
+      'pointerup',
+      (pointerUpCaptured: PointerEvent): void => {
+        const deltaMoveXcoord = pointerUpCaptured.clientX - pointerDownPxX
+        const deltaMoveYcoord = pointerUpCaptured.clientY - pointerDownPxY
+        const planarDragDistanceSquared =
+          deltaMoveXcoord * deltaMoveXcoord + deltaMoveYcoord * deltaMoveYcoord
+        if (planarDragDistanceSquared > TAP_MOVE_THRESHOLD_PX * TAP_MOVE_THRESHOLD_PX) {
+          return
+        }
+        if (transformDraggingFlag || pointerUpCaptured.button !== 0) {
+          return
+        }
+
+        const domRectBBox = renderer.domElement.getBoundingClientRect()
+        pointerNdc.x = ((pointerUpCaptured.clientX - domRectBBox.left) / domRectBBox.width) * 2 - 1
+        pointerNdc.y = (-(pointerUpCaptured.clientY - domRectBBox.top) / domRectBBox.height) * 2 + 1
+        raycaster.setFromCamera(pointerNdc, camera)
+        const orderedRaycastIntersectionHitsDesc = raycaster.intersectObjects(pickMeshes, true)
+        const firstHitCuboidIntersect = orderedRaycastIntersectionHitsDesc.find(
+          (intersectionOutcome) => intersectionOutcome.object.userData['cuboidId'] !== undefined
+        )
+
+        const maybeHitCuboidIdentification = firstHitCuboidIntersect?.object.userData[
+          'cuboidId'
+        ] as string | undefined
+        useCuboidAnnotationStore.getState().selectCuboid(maybeHitCuboidIdentification ?? null)
+      },
+      true
+    )
+
+    return (): void => {
+      cancelAnimationFrame(animationFrameLoopIdVal)
+      resizeObserverWatching.disconnect()
+      unsubscribeAnnotations()
+      detachTransformControls(transformControls)
+      threeScene.remove(transformOverlayAsObject3d)
+      transformControls.dispose()
       controls.dispose()
       threeScene.remove(points)
       geometry.dispose()
       material.dispose()
+      for (const [, payloadIterateDisposal] of cuboidsMap.entries()) {
+        cuboidsLayer.remove(payloadIterateDisposal.group)
+        disposeCuboidPayload(payloadIterateDisposal)
+      }
+      cuboidsMap.clear()
+      threeScene.remove(cuboidsLayer)
       renderer.dispose()
       if (mountNode.contains(renderer.domElement)) {
         mountNode.removeChild(renderer.domElement)
@@ -153,7 +391,8 @@ export function PointCloudViewer(): ReactElement {
       <p>Формат: {sceneData.format}</p>
       <p>Точек: {sceneData.points.length}</p>
       <p className="text-sm text-slate-600">
-        Вращение — левая кнопка мыши, панорамирование — правая, масштаб — колёсико.
+        Вращение — левая кнопка мыши, панорамирование — правая, масштаб — колёсико. Один короткий
+        левый клик по боксу выделяет его; манипулятор активен у выделенного.
       </p>
       <div
         ref={mountRef}
