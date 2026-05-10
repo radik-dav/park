@@ -8,6 +8,7 @@ import {
   type TransformControlMode,
   useCuboidAnnotationStore,
 } from '../model/use-cuboid-annotation-store'
+import { CuboidAnnotationListPanel } from './cuboid-annotation-list-panel'
 
 interface CuboidAnnotationSidebarProps {
   pointCloudScene: PointCloudScene | null
@@ -30,10 +31,10 @@ export function CuboidAnnotationSidebar({
   pointCloudScene,
 }: CuboidAnnotationSidebarProps): ReactElement {
   const cuboids = useCuboidAnnotationStore((state) => state.cuboids)
+  const cuboidsCountLabel = cuboids.length
   const selectedId = useCuboidAnnotationStore((state) => state.selectedId)
   const transformMode = useCuboidAnnotationStore((state) => state.transformMode)
   const addCuboid = useCuboidAnnotationStore((state) => state.addCuboid)
-  const selectCuboid = useCuboidAnnotationStore((state) => state.selectCuboid)
   const setTransformMode = useCuboidAnnotationStore((state) => state.setTransformMode)
   const updateCuboidClass = useCuboidAnnotationStore((state) => state.updateCuboidClass)
   const updateCuboidTransform = useCuboidAnnotationStore((state) => state.updateCuboidTransform)
@@ -83,7 +84,9 @@ export function CuboidAnnotationSidebar({
   return (
     <aside className="w-full max-w-sm shrink-0 space-y-4 rounded border border-slate-300 p-4">
       <div className="space-y-2">
-        <h2 className="text-lg font-semibold">Cuboid аннотации</h2>
+        <h2 className="text-lg font-semibold" id="cuboid-annotation-toolbar-heading">
+          Cuboid аннотации ({cuboidsCountLabel})
+        </h2>
         <button
           type="button"
           disabled={pointCloudScene === null}
@@ -115,33 +118,7 @@ export function CuboidAnnotationSidebar({
         </select>
       </fieldset>
 
-      <div className="space-y-1">
-        <h3 className="text-sm font-medium text-slate-700">Список боксов</h3>
-        <ul className="max-h-44 space-y-1 overflow-y-auto text-sm">
-          {cuboids.length === 0 ? (
-            <li className="text-slate-500">Пока нет боксов</li>
-          ) : (
-            cuboids.map((item) => {
-              const selected = item.id === selectedId
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={`w-full rounded px-2 py-1 text-left hover:bg-slate-100 ${selected ? 'border border-emerald-500 bg-emerald-50' : 'border border-transparent'}`}
-                    onClick={() => {
-                      selectCuboid(item.id)
-                    }}
-                  >
-                    <span className="font-mono text-xs">{item.id.slice(0, 8)}…</span>
-                    <span className="mx-2">—</span>
-                    <span>{item.className}</span>
-                  </button>
-                </li>
-              )
-            })
-          )}
-        </ul>
-      </div>
+      <CuboidAnnotationListPanel />
 
       {selectedCuboid !== undefined ? (
         <div className="space-y-3 border-t pt-3 text-sm">

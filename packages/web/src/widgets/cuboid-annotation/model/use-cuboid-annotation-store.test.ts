@@ -29,6 +29,41 @@ describe('useCuboidAnnotationStore', () => {
     expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Авто')
   })
 
+  it('removeCuboid удаляет бокс и снимает выделение только для этого id', () => {
+    const firstId = useCuboidAnnotationStore.getState().addCuboid({
+      className: 'Первый',
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    })
+    expect(useCuboidAnnotationStore.getState().selectedId).toBe(firstId)
+
+    useCuboidAnnotationStore.getState().removeCuboid(firstId)
+    expect(useCuboidAnnotationStore.getState().cuboids).toHaveLength(0)
+    expect(useCuboidAnnotationStore.getState().selectedId).toBeNull()
+
+    const alphaId = useCuboidAnnotationStore.getState().addCuboid({
+      className: 'Альфа',
+      position: [1, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    })
+    const betaId = useCuboidAnnotationStore.getState().addCuboid({
+      className: 'Бета',
+      position: [2, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    })
+    useCuboidAnnotationStore.getState().selectCuboid(betaId)
+    expect(useCuboidAnnotationStore.getState().selectedId).toBe(betaId)
+
+    useCuboidAnnotationStore.getState().removeCuboid(alphaId)
+
+    expect(useCuboidAnnotationStore.getState().cuboids).toHaveLength(1)
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.id).toBe(betaId)
+    expect(useCuboidAnnotationStore.getState().selectedId).toBe(betaId)
+  })
+
   it('degreesToRadians / radiansToDegrees согласованы для полного поворота', () => {
     const halfTurnDeg: [number, number, number] = [180, 0, 0]
     const rad = degreesToRadians(halfTurnDeg)

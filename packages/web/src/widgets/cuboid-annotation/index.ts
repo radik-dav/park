@@ -1,3 +1,4 @@
+export { CuboidAnnotationListPanel } from './ui/cuboid-annotation-list-panel'
 export { CuboidAnnotationSidebar } from './ui/cuboid-annotation-sidebar'
 export {
   radiansToDegrees,
