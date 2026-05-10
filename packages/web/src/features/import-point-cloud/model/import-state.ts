@@ -18,7 +18,7 @@ export function validatePointCloudFile(file: File): string | null {
 
   if (file.size > MAX_POINT_CLOUD_FILE_SIZE_BYTES) {
     const maxMb = Math.floor(MAX_POINT_CLOUD_FILE_SIZE_BYTES / (1024 * 1024))
-    return `Размер файла превышает ${maxMb} МБ`
+    return `Размер файла превышает ${String(maxMb)} МБ`
   }
 
   return null
