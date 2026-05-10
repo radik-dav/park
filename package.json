@@ -4,12 +4,12 @@
   "private": true,
   "packageManager": "pnpm@10.32.1",
   "scripts": {
-    "dev": "pnpm -F web dev",
-    "build": "pnpm -F wasm build && pnpm -F web build",
-    "typecheck": "pnpm -F web typecheck",
-    "format": "pnpm -F web format",
-    "format:check": "pnpm -F web format:check",
-    "lint": "pnpm -r lint",
-    "test": "pnpm -r test"
+    "dev": "corepack pnpm -F web dev",
+    "build": "corepack pnpm -F wasm build && corepack pnpm -F web build",
+    "typecheck": "corepack pnpm -F web typecheck",
+    "format": "corepack pnpm -F web format",
+    "format:check": "corepack pnpm -F web format:check",
+    "lint": "corepack pnpm -r lint",
+    "test": "corepack pnpm -r test"
   }
 }

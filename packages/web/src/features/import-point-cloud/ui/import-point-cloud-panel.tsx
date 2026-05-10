@@ -77,7 +77,9 @@ export function ImportPointCloudPanel({
         onDragOver={onDragOver}
         className="rounded border border-dashed border-slate-400 p-6 text-center"
       >
-        <p className="mb-3">Поддерживаемые форматы: .pcd, .ply</p>
+        <p className="mb-3">
+          {`Поддерживаемые форматы: ASCII .pcd; .ply — ASCII и binary (little/big-endian), координаты вершин x, y, z`}
+        </p>
         <label htmlFor="point-cloud-file-input" className="sr-only">
           Выбрать файл облака точек
         </label>
