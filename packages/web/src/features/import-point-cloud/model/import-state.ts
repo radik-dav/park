@@ -1,7 +1,10 @@
+import { MAX_POINT_CLOUD_FILE_SIZE_BYTES } from '@pca/shared'
+
 export type ImportStatus = 'idle' | 'loading' | 'success' | 'error'
 
 const SUPPORTED_EXTENSIONS = ['.pcd', '.ply'] as const
-export const MAX_POINT_CLOUD_FILE_SIZE_BYTES = 50 * 1024 * 1024
+
+export { MAX_POINT_CLOUD_FILE_SIZE_BYTES }
 
 export function validatePointCloudFile(file: File): string | null {
   const lowerName = file.name.toLowerCase()
@@ -14,7 +17,8 @@ export function validatePointCloudFile(file: File): string | null {
   }
 
   if (file.size > MAX_POINT_CLOUD_FILE_SIZE_BYTES) {
-    return 'Размер файла превышает 50 МБ'
+    const maxMb = Math.floor(MAX_POINT_CLOUD_FILE_SIZE_BYTES / (1024 * 1024))
+    return `Размер файла превышает ${maxMb} МБ`
   }
 
   return null
