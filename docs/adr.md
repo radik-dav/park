@@ -84,6 +84,28 @@ projects/
 
 ---
 
+## ADR-005: браузерный 3D viewer облака точек (Three.js)
+
+**Status:** Accepted  
+**Date:** 2026-05-10  
+
+### Context
+Нужно стабильно отображать загруженное облако точек в UI с удобной навигацией и приемлемой производительностью на больших выборках.
+
+### Decision
+- Рендер через **Three.js**: `WebGLRenderer`, `PerspectiveCamera`, сцена с базовым освещением (ambient + hemisphere + directional).
+- Облако — **`THREE.Points`** + `BufferGeometry` с атрибутами `position` и `color` (vertex colors: градиент по Z).
+- Навигация — **`OrbitControls`** (rotate / pan / zoom), демпфирование включено.
+- Подгон камеры к **bounding sphere** геометрии после загрузки.
+- Адаптивный размер рендера — **`ResizeObserver`** на контейнер.
+- Ориентир производительности ~**1M точек ≥30 FPS**: зависит от GPU; настройки рендера (отключённый multisampling, ограничение `devicePixelRatio`, размер точки) оптимизируют общий случай.
+
+### Последствия
+- Одна отрисовка через draw call без инстансирования — предсказуемо до лимита fill-rate/size аттеньюации.
+- Дальнейшие улучшения (LOD, потоковая подвыборка, Potree/Octree) выносятся за рамки текущего MVP viewer.
+
+---
+
 ## Next Steps
 1. Complete ADR-003 (competitors research)
 2. Finalize repository structure
