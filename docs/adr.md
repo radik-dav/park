@@ -106,6 +106,28 @@ projects/
 
 ---
 
+## ADR-006: Cuboid-аннотации в браузере (TransformControls)
+
+**Status:** Accepted  
+**Date:** 2026-05-10  
+
+### Context
+Нужно размечать экземпляры 3D-кубоидов поверх point cloud в UI (issue #5).
+
+### Decision
+- Хранение аннотаций в Zustand-срезе `widgets/cuboid-annotation` (id, className, позиция, euler-rotation в радианах, масштаб).
+- Визуализация: один `THREE.Group` на бокс, невидимый `Mesh` (raycast) + `LineSegments` по `EdgesGeometry` для контура; цвет рёбер зависит от выделения.
+- Манипуляция: `TransformControls` из `three/examples/jsm`, режим translate/rotate/scale синхронизируется со store; во время перетаскивания `OrbitControls` отключаются.
+- Выбор: короткий ЛКМ без заметного перемещения указателя + raycast по hit-мешам боксов (клик по пустоте снимает выделение).
+- Сайдбар: список, поля численных свойств, класс текста; координаты и масштаб в мировых единицах, углы в UI в градусах с конвертацией в радианы для Three.js.
+- При смене или сбросе point cloud сессия cuboid’ов очищается.
+
+### Последствия
+- Производительность не рассчитана на тысячи одновременных боксов без инстансинга; для MVP допустимо десятки—сотни.
+- Сериализация в JSON-схему аннотаций вынесена на отдельную задачу (согласование с `docs/annotation-schema-v1.md`).
+
+---
+
 ## Next Steps
 1. Complete ADR-003 (competitors research)
 2. Finalize repository structure
