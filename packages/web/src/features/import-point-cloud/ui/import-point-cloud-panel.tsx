@@ -5,7 +5,7 @@ import { useRef, useState, type ChangeEvent, type DragEvent, type ReactElement }
 import { validatePointCloudFile, type ImportStatus } from '../model/import-state'
 
 interface ImportPointCloudPanelProps {
-  onSceneParsed: (scene: PointCloudScene) => void
+  onSceneParsed: (scene: PointCloudScene, fileName: string) => void
   onImportError?: () => void
 }
 
@@ -31,7 +31,7 @@ export function ImportPointCloudPanel({
 
     try {
       const scene = await parsePointCloudFile(file)
-      onSceneParsed(scene)
+      onSceneParsed(scene, file.name)
       setStatus('success')
       setMessage('Файл успешно загружен')
     } catch (error: unknown) {

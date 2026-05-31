@@ -34,6 +34,10 @@ describe('ImportPointCloudPanel', () => {
     await waitFor(() => {
       expect(onSceneParsed).toHaveBeenCalledTimes(1)
     })
+    expect(onSceneParsed).toHaveBeenCalledWith(
+      { format: 'pcd', points: [{ x: 1, y: 2, z: 3 }] },
+      'scene.pcd',
+    )
     expect(screen.getByText('Файл успешно загружен')).toBeInTheDocument()
   })
 

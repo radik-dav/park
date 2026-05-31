@@ -12,9 +12,9 @@ function App(): ReactElement {
   const clearScene = usePointCloudViewerStore((state) => state.clearScene)
   const resetCuboidMarkup = useCuboidAnnotationStore((state) => state.clearAll)
 
-  function handleSceneParsed(scene: PointCloudScene): void {
+  function handleSceneParsed(scene: PointCloudScene, fileName: string): void {
     resetCuboidMarkup()
-    setScene(scene)
+    setScene(scene, fileName)
   }
 
   function handleCloudImportFailed(): void {
