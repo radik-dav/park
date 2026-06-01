@@ -8,6 +8,8 @@ import {
   type TransformControlMode,
   useCuboidAnnotationStore,
 } from '../model/use-cuboid-annotation-store'
+import { AnnotationSaveStatus } from '@/features/autosave-annotations'
+
 import { CuboidAnnotationListPanel } from './cuboid-annotation-list-panel'
 
 interface CuboidAnnotationSidebarProps {
@@ -87,6 +89,7 @@ export function CuboidAnnotationSidebar({
         <h2 className="text-lg font-semibold" id="cuboid-annotation-toolbar-heading">
           Cuboid аннотации ({cuboidsCountLabel})
         </h2>
+        <AnnotationSaveStatus />
         <button
           type="button"
           disabled={pointCloudScene === null}

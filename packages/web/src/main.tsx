@@ -1,25 +1,49 @@
 import { StrictMode, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import type { PointCloudScene } from '@/entities/point-cloud'
+import {
+  restoreSceneAnnotationsFromStorage,
+  runWithAnnotationAutosaveSuppressed,
+  useAnnotationAutosave,
+  useAnnotationSaveStatusStore,
+} from '@/features/autosave-annotations'
+import {
+  applyFailedSceneImport,
+  applySuccessfulSceneImport,
+} from '@/features/import-point-cloud/lib/apply-scene-import'
 import { ImportPointCloudPanel } from '@/features/import-point-cloud'
+import type { PointCloudScene } from '@/entities/point-cloud'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { PointCloudViewer, usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
 
 function App(): ReactElement {
+  useAnnotationAutosave()
   const pointCloudSceneData = usePointCloudViewerStore((state) => state.scene)
   const setScene = usePointCloudViewerStore((state) => state.setScene)
   const clearScene = usePointCloudViewerStore((state) => state.clearScene)
   const resetCuboidMarkup = useCuboidAnnotationStore((state) => state.clearAll)
 
-  function handleSceneParsed(scene: PointCloudScene): void {
-    resetCuboidMarkup()
-    setScene(scene)
+  const sessionActions = {
+    resetCuboidMarkup,
+    setScene,
+    clearScene,
+    restoreAnnotationsForScene: (fileName: string) => {
+      restoreSceneAnnotationsFromStorage(fileName)
+    },
+  }
+
+  function handleSceneParsed(scene: PointCloudScene, fileName: string): void {
+    runWithAnnotationAutosaveSuppressed(() => {
+      useAnnotationSaveStatusStore.getState().reset()
+      applySuccessfulSceneImport(scene, fileName, sessionActions)
+    })
   }
 
   function handleCloudImportFailed(): void {
-    resetCuboidMarkup()
-    clearScene()
+    runWithAnnotationAutosaveSuppressed(() => {
+      useAnnotationSaveStatusStore.getState().reset()
+      applyFailedSceneImport(sessionActions)
+    })
   }
 
   return (

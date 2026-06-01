@@ -7,6 +7,7 @@ import { useEffect, useRef, type ReactElement } from 'react'
 
 import { buildVertexColorsFromPositions } from '../lib/build-vertex-colors-from-z'
 import { usePointCloudViewerStore } from '../model/use-point-cloud-viewer-store'
+import { ExportAnnotationButton } from '@/features/export-annotation'
 
 const EDGE_COLOR_SELECTED = 0x22d3ee
 const EDGE_COLOR_REST = 0x64748b
@@ -394,6 +395,7 @@ export function PointCloudViewer(): ReactElement {
         Вращение — левая кнопка мыши, панорамирование — правая, масштаб — колёсико. Один короткий
         левый клик по боксу выделяет его; манипулятор активен у выделенного.
       </p>
+      <ExportAnnotationButton />
       <div
         ref={mountRef}
         className="h-[min(55vh,480px)] w-full min-h-[280px] rounded border border-slate-200"
