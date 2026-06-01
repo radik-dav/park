@@ -36,7 +36,7 @@ describe('ImportPointCloudPanel', () => {
     })
     expect(onSceneParsed).toHaveBeenCalledWith(
       { format: 'pcd', points: [{ x: 1, y: 2, z: 3 }] },
-      'scene.pcd',
+      'scene.pcd'
     )
     expect(screen.getByText('Файл успешно загружен')).toBeInTheDocument()
   })
@@ -54,6 +54,47 @@ describe('ImportPointCloudPanel', () => {
     expect(onSceneParsed).not.toHaveBeenCalled()
     expect(onImportError).toHaveBeenCalledTimes(1)
     expect(parsePointCloudFileMock).not.toHaveBeenCalled()
+  })
+
+  it('игнорирует результат устаревшего parse при более новом выборе файла', async () => {
+    const onSceneParsed = vi.fn()
+    let resolveSlow: (value: PointCloudScene) => void = () => undefined
+    const slowScene: PointCloudScene = {
+      format: 'pcd',
+      points: [{ x: 1, y: 1, z: 1 }],
+    }
+    const fastScene: PointCloudScene = {
+      format: 'ply',
+      points: [{ x: 2, y: 2, z: 2 }],
+    }
+
+    parsePointCloudFileMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<PointCloudScene>((resolve) => {
+            resolveSlow = resolve
+          })
+      )
+      .mockResolvedValueOnce(fastScene)
+
+    render(<ImportPointCloudPanel onSceneParsed={onSceneParsed} />)
+    const input = screen.getByLabelText('Выбрать файл облака точек')
+
+    const slowFile = new File(['slow'], 'slow.pcd', { type: 'application/octet-stream' })
+    const fastFile = new File(['fast'], 'fast.ply', { type: 'application/octet-stream' })
+
+    fireEvent.change(input, { target: { files: [slowFile] } })
+    fireEvent.change(input, { target: { files: [fastFile] } })
+
+    await waitFor(() => {
+      expect(onSceneParsed).toHaveBeenCalledTimes(1)
+    })
+    expect(onSceneParsed).toHaveBeenCalledWith(fastScene, 'fast.ply')
+
+    resolveSlow(slowScene)
+    await waitFor(() => {
+      expect(onSceneParsed).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('очищает сцену при ошибке парсинга', async () => {
