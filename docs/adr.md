@@ -124,7 +124,8 @@ projects/
 
 ### Последствия
 - Производительность не рассчитана на тысячи одновременных боксов без инстансинга; для MVP допустимо десятки—сотни.
-- Сериализация в JSON-схему аннотаций вынесена на отдельную задачу (согласование с `docs/annotation-schema-v1.md`).
+- Экспорт в exchange JSON v1: `features/export-annotation` (`mapToAnnotationV1`, кнопка в viewer); формат — `docs/annotation-schema-v1.md`.
+- При смене point cloud сессия cuboid’ов сбрасывается через `features/import-point-cloud/lib/apply-scene-import.ts` (вызывается из корневого `App`).
 
 ---
 

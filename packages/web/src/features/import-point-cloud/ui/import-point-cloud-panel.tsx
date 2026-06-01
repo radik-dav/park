@@ -16,6 +16,7 @@ export function ImportPointCloudPanel({
   const [status, setStatus] = useState<ImportStatus>('idle')
   const [message, setMessage] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const importRequestIdRef = useRef(0)
 
   async function handleFile(file: File): Promise<void> {
     const validationError = validatePointCloudFile(file)
@@ -26,15 +27,22 @@ export function ImportPointCloudPanel({
       return
     }
 
+    const requestId = ++importRequestIdRef.current
     setStatus('loading')
     setMessage('Загрузка файла...')
 
     try {
       const scene = await parsePointCloudFile(file)
+      if (requestId !== importRequestIdRef.current) {
+        return
+      }
       onSceneParsed(scene, file.name)
       setStatus('success')
       setMessage('Файл успешно загружен')
     } catch (error: unknown) {
+      if (requestId !== importRequestIdRef.current) {
+        return
+      }
       setStatus('error')
       setMessage(error instanceof Error ? error.message : 'Ошибка парсинга файла облака точек')
       onImportError?.()
