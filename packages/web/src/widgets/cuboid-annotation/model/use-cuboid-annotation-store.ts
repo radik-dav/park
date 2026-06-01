@@ -19,6 +19,7 @@ interface CuboidAnnotationWidgetState {
     partial: Partial<Pick<CuboidAnnotation, 'position' | 'rotation' | 'scale'>>
   ) => void
   clearAll: () => void
+  replaceCuboids: (cuboids: readonly CuboidAnnotation[]) => void
 }
 
 function newId(): string {
@@ -88,6 +89,19 @@ export const useCuboidAnnotationStore = create<CuboidAnnotationWidgetState>((set
 
   clearAll: () => {
     set({ cuboids: [], selectedId: null })
+  },
+
+  replaceCuboids: (cuboids) => {
+    set({
+      cuboids: cuboids.map((cuboid) => ({
+        id: cuboid.id,
+        className: cuboid.className,
+        position: [cuboid.position[0], cuboid.position[1], cuboid.position[2]],
+        rotation: [cuboid.rotation[0], cuboid.rotation[1], cuboid.rotation[2]],
+        scale: [cuboid.scale[0], cuboid.scale[1], cuboid.scale[2]],
+      })),
+      selectedId: null,
+    })
   },
 }))
 

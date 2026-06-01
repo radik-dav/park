@@ -11,7 +11,7 @@ We are building a data annotation platform similar to CVAT/Label Studio for proc
 
 ### Decision
 **Backend:** Rust for high-performance data processing  
-**Frontend:** Vue.js 3 with Composition API  
+**Frontend:** React 19 with Vite  
 **Visualization:** Three.js / Three.bm (point cloud rendering)  
 **Architecture:** Feature-Sliced Design (FSD)  
 **Design Principles:** SOLID, KISS, DRY  
@@ -19,7 +19,7 @@ We are building a data annotation platform similar to CVAT/Label Studio for proc
 ### Consequences
 - ✅ High performance for point cloud processing  
 - ✅ Modular, maintainable codebase  
-- ✅ Fast frontend development with Vue  
+- ✅ Fast frontend development with React  
 - ⚠️ Need to implement WebAssembly for browser-based point cloud processing  
 
 ---
@@ -124,7 +124,8 @@ projects/
 
 ### Последствия
 - Производительность не рассчитана на тысячи одновременных боксов без инстансинга; для MVP допустимо десятки—сотни.
-- Сериализация в JSON-схему аннотаций вынесена на отдельную задачу (согласование с `docs/annotation-schema-v1.md`).
+- Экспорт в exchange JSON v1: `features/export-annotation` (`mapToAnnotationV1`, кнопка в viewer); формат — `docs/annotation-schema-v1.md`.
+- При смене point cloud сессия cuboid’ов сбрасывается через `features/import-point-cloud/lib/apply-scene-import.ts` (вызывается из корневого `App`).
 
 ---
 

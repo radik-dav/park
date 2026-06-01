@@ -64,6 +64,30 @@ describe('useCuboidAnnotationStore', () => {
     expect(useCuboidAnnotationStore.getState().selectedId).toBe(betaId)
   })
 
+  it('replaceCuboids заменяет список и сбрасывает выделение', () => {
+    useCuboidAnnotationStore.getState().addCuboid({
+      className: 'Старый',
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    })
+
+    useCuboidAnnotationStore.getState().replaceCuboids([
+      {
+        id: 'new-id',
+        className: 'Новый',
+        position: [1, 1, 1],
+        rotation: [0, 0, 0],
+        scale: [2, 2, 2],
+      },
+    ])
+
+    const snapshot = useCuboidAnnotationStore.getState()
+    expect(snapshot.cuboids).toHaveLength(1)
+    expect(snapshot.cuboids[0]?.className).toBe('Новый')
+    expect(snapshot.selectedId).toBeNull()
+  })
+
   it('degreesToRadians / radiansToDegrees согласованы для полного поворота', () => {
     const halfTurnDeg: [number, number, number] = [180, 0, 0]
     const rad = degreesToRadians(halfTurnDeg)
