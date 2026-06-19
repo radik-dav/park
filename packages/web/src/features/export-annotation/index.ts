@@ -1,4 +1,7 @@
 export { ExportAnnotationButton } from './ui/export-annotation-button'
 export { mapToAnnotationV1 } from './model/map-to-annotation-v1'
 export type { AnnotationV1, MapToAnnotationV1Input } from './model/map-to-annotation-v1'
-export { downloadAnnotationJson } from './model/download-annotation-json'
+export { mapCuboidsToSceneExportArray } from './model/map-cuboids-to-scene-export'
+export type { SceneAnnotationExportItem } from './model/map-cuboids-to-scene-export'
+export { buildSceneExportFileName } from './model/build-scene-export-file-name'
+export { downloadJsonFile } from './model/download-json-file'
