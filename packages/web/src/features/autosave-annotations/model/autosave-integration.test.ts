@@ -1,37 +1,40 @@
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { loadAnnotationsFromStorage, saveAnnotationsToStorage } from './annotation-storage'
+import {
+  isAnnotationAutosaveSuppressed,
+  runWithAnnotationAutosaveSuppressed,
+} from './annotation-autosave-guard'
 import { bindAnnotationAutosave } from './bind-annotation-autosave'
-import { runWithAnnotationAutosaveSuppressed } from './annotation-autosave-guard'
-import { restoreSceneAnnotationsFromStorage } from './restore-scene-annotations'
 import { useAnnotationSaveStatusStore } from './use-annotation-save-status-store'
 
-describe('autosave integration', () => {
-  let storage: Storage
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+}
 
+interface Deferred {
+  resolve: () => void
+  promise: Promise<void>
+}
+
+function createDeferred(): Deferred {
+  let resolve!: () => void
+  const promise = new Promise<void>((innerResolve) => {
+    resolve = innerResolve
+  })
+
+  return { resolve, promise }
+}
+
+describe('autosave integration', () => {
   beforeEach(() => {
     useCuboidAnnotationStore.getState().clearAll()
     useAnnotationSaveStatusStore.getState().reset()
-
-    const map = new Map<string, string>()
-    storage = {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        map.set(key, value)
-      },
-      removeItem: (key: string) => {
-        map.delete(key)
-      },
-      clear: () => {
-        map.clear()
-      },
-      key: () => null,
-      length: 0,
-    }
   })
 
-  it('autosave сохраняет cuboid в localStorage после редактирования', async () => {
+  it('autosave вызывает async persist после редактирования', async () => {
+    const persistAnnotations = vi.fn().mockResolvedValue(undefined)
     const unbind = bindAnnotationAutosave({
       getFileName: () => 'edit.pcd',
       getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
@@ -41,7 +44,7 @@ describe('autosave integration', () => {
             listener()
           }
         }),
-      storage,
+      persistAnnotations,
       onUnsaved: () => {
         useAnnotationSaveStatusStore.getState().markUnsaved()
       },
@@ -57,20 +60,39 @@ describe('autosave integration', () => {
       scale: [1, 2, 3],
     })
 
-    await new Promise<void>((resolve) => {
-      queueMicrotask(() => {
-        resolve()
-      })
-    })
+    await flushMicrotasks()
 
-    expect(loadAnnotationsFromStorage('edit.pcd', storage)?.[0]?.className).toBe('Автосохранено')
+    expect(persistAnnotations).toHaveBeenCalledTimes(1)
+    expect(persistAnnotations).toHaveBeenCalledWith('edit.pcd', [
+      expect.objectContaining({ className: 'Автосохранено' }),
+    ])
+    expect(useAnnotationSaveStatusStore.getState().status).toBe('saved')
     unbind()
   })
 
-  it('после перезагрузки страницы аннотации восстанавливаются при открытии той же сцены', () => {
-    saveAnnotationsToStorage(
-      'reload.pcd',
-      [
+  it('autosave не сохраняет изменения во время suppressed restore', async () => {
+    const persistAnnotations = vi.fn().mockResolvedValue(undefined)
+    const unbind = bindAnnotationAutosave({
+      getFileName: () => 'reload.pcd',
+      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
+      subscribeCuboids: (listener) =>
+        useCuboidAnnotationStore.subscribe((state, previousState) => {
+          if (state.cuboids !== previousState.cuboids) {
+            listener()
+          }
+        }),
+      persistAnnotations,
+      onUnsaved: () => {
+        useAnnotationSaveStatusStore.getState().markUnsaved()
+      },
+      onSaved: () => {
+        useAnnotationSaveStatusStore.getState().markSaved()
+      },
+      shouldSkipPersist: () => isAnnotationAutosaveSuppressed(),
+    })
+
+    runWithAnnotationAutosaveSuppressed(() => {
+      useCuboidAnnotationStore.getState().replaceCuboids([
         {
           id: 'persisted-1',
           className: 'После перезагрузки',
@@ -78,38 +100,105 @@ describe('autosave integration', () => {
           rotation: [0, 0, 0],
           scale: [1, 2, 3],
         },
-      ],
-      storage
-    )
-
-    runWithAnnotationAutosaveSuppressed(() => {
-      useCuboidAnnotationStore.getState().clearAll()
+      ])
     })
-    expect(restoreSceneAnnotationsFromStorage('reload.pcd', storage)).toBe(true)
 
+    await flushMicrotasks()
+
+    expect(persistAnnotations).not.toHaveBeenCalled()
     expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('После перезагрузки')
-    expect(useAnnotationSaveStatusStore.getState().status).toBe('saved')
+    unbind()
   })
 
-  it('autosave не перезаписывает ключ другой сцены', () => {
-    saveAnnotationsToStorage(
-      'only-a.pcd',
-      [
-        {
-          id: 'a-1',
-          className: 'A',
-          position: [0, 0, 0],
-          rotation: [0, 0, 0],
-          scale: [1, 1, 1],
-        },
-      ],
-      storage
-    )
+  it('autosave не сохраняет без имени текущей сцены', async () => {
+    const persistAnnotations = vi.fn().mockResolvedValue(undefined)
+    const unbind = bindAnnotationAutosave({
+      getFileName: () => null,
+      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
+      subscribeCuboids: (listener) =>
+        useCuboidAnnotationStore.subscribe((state, previousState) => {
+          if (state.cuboids !== previousState.cuboids) {
+            listener()
+          }
+        }),
+      persistAnnotations,
+      onUnsaved: () => {
+        useAnnotationSaveStatusStore.getState().markUnsaved()
+      },
+      onSaved: () => {
+        useAnnotationSaveStatusStore.getState().markSaved()
+      },
+    })
 
-    useCuboidAnnotationStore.getState().clearAll()
-    restoreSceneAnnotationsFromStorage('only-b.pcd', storage)
+    useCuboidAnnotationStore.getState().addCuboid({
+      className: 'A',
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    })
 
-    expect(loadAnnotationsFromStorage('only-a.pcd', storage)).toHaveLength(1)
-    expect(useCuboidAnnotationStore.getState().cuboids).toHaveLength(0)
+    await flushMicrotasks()
+
+    expect(persistAnnotations).not.toHaveBeenCalled()
+    expect(useAnnotationSaveStatusStore.getState().status).toBe('idle')
+    unbind()
+  })
+
+  it('не помечает saved по завершению устаревшего persist, если уже есть новая правка', async () => {
+    const firstPersist = createDeferred()
+    const secondPersist = createDeferred()
+    const persistAnnotations = vi
+      .fn<(_: string, _cuboids: readonly unknown[]) => Promise<void>>()
+      .mockImplementationOnce(() => firstPersist.promise)
+      .mockImplementationOnce(() => secondPersist.promise)
+
+    const unbind = bindAnnotationAutosave({
+      getFileName: () => 'race.pcd',
+      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
+      subscribeCuboids: (listener) =>
+        useCuboidAnnotationStore.subscribe((state, previousState) => {
+          if (state.cuboids !== previousState.cuboids) {
+            listener()
+          }
+        }),
+      persistAnnotations,
+      onUnsaved: () => {
+        useAnnotationSaveStatusStore.getState().markUnsaved()
+      },
+      onSaved: () => {
+        useAnnotationSaveStatusStore.getState().markSaved()
+      },
+    })
+
+    useCuboidAnnotationStore.getState().addCuboid({
+      className: 'Первая правка',
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    })
+    await flushMicrotasks()
+
+    const firstCuboidId = useCuboidAnnotationStore.getState().cuboids[0]?.id
+    if (firstCuboidId === undefined) {
+      throw new Error('Ожидался cuboid после первой правки')
+    }
+
+    useCuboidAnnotationStore.getState().updateCuboidClass(firstCuboidId, 'Вторая правка')
+    await flushMicrotasks()
+
+    expect(useAnnotationSaveStatusStore.getState().status).toBe('unsaved')
+    expect(persistAnnotations).toHaveBeenCalledTimes(1)
+
+    firstPersist.resolve()
+    await flushMicrotasks()
+
+    expect(persistAnnotations).toHaveBeenCalledTimes(2)
+    expect(useAnnotationSaveStatusStore.getState().status).toBe('unsaved')
+
+    secondPersist.resolve()
+    await flushMicrotasks()
+
+    expect(useAnnotationSaveStatusStore.getState().status).toBe('saved')
+    unbind()
   })
 })
