@@ -43,6 +43,7 @@ Cargo.lock  # если это библиотека
 .pnpm-store/
 .cargo-home/
 .tools/
+.worktrees/
 
 # WASM build output
 packages/wasm/pkg/

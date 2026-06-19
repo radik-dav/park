@@ -1,22 +1,38 @@
-import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
+import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 
+import { loadAnnotations } from '../api/annotation-api'
 import { setAnnotationRestoreInProgress } from './annotation-autosave-guard'
-import { loadAnnotationsFromStorage } from './annotation-storage'
+import {
+  mapAnnotationV1ToCuboids,
+  type AnnotationDocumentForCuboids,
+} from './map-annotation-v1-to-cuboids'
 import { useAnnotationSaveStatusStore } from './use-annotation-save-status-store'
 
-export function restoreSceneAnnotationsFromStorage(
+export interface RestoreSceneAnnotationsOptions {
+  replaceCuboids: (cuboids: readonly CuboidAnnotation[]) => void
+}
+
+let latestRestoreRequestId = 0
+
+export async function restoreSceneAnnotations(
   sceneFileName: string,
-  storage?: Storage
-): boolean {
-  const cuboids = loadAnnotationsFromStorage(sceneFileName, storage)
-  if (cuboids === null) {
+  options: RestoreSceneAnnotationsOptions
+): Promise<boolean> {
+  latestRestoreRequestId += 1
+  const requestId = latestRestoreRequestId
+  const document = await loadAnnotations<AnnotationDocumentForCuboids>(sceneFileName)
+  if (requestId !== latestRestoreRequestId) {
+    return false
+  }
+
+  if (document === null) {
     useAnnotationSaveStatusStore.getState().markSaved()
     return false
   }
 
   setAnnotationRestoreInProgress(true)
   try {
-    useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+    options.replaceCuboids(mapAnnotationV1ToCuboids(document))
     useAnnotationSaveStatusStore.getState().markSaved()
     return true
   } finally {
