@@ -20,6 +20,36 @@ corepack pnpm dev
 Приложение: **http://localhost:5173** (Vite).  
 Шаг сборки WASM обязателен перед первым запуском UI и после изменений в `packages/wasm`.
 
+## Autosave / Restore в dev
+
+HTTP autosave/restore аннотаций работает только при запущенном backend `packages/api`.
+
+- По умолчанию frontend в dev-режиме отправляет запросы аннотаций в `http://localhost:8080/api/...`.
+- Backend в dev по CORS принимает frontend только с origin `http://localhost:5173` и `http://127.0.0.1:5173`.
+- При необходимости base URL можно переопределить через `VITE_ANNOTATION_API_BASE_URL`, например:
+
+```bash
+VITE_ANNOTATION_API_BASE_URL=http://localhost:8080 corepack pnpm -F web dev
+```
+
+- Вне dev-режима client использует относительный путь `/api/...`, чтобы не ломать сценарии с reverse proxy.
+
+Минимальная локальная проверка полного flow:
+
+```bash
+corepack pnpm install
+corepack pnpm -F wasm build
+
+# terminal 1
+cd packages/api
+cargo run
+
+# terminal 2
+corepack pnpm -F web dev
+```
+
+После этого откройте `http://localhost:5173`, импортируйте сцену, добавьте/измените cuboid и проверьте, что аннотации сохраняются и восстанавливаются через backend на `http://localhost:8080`.
+
 Импорт в браузере: **PCD только ASCII**. **PLY** — ASCII и **binary** (little/big-endian), у вершин должны быть поля координат `x`, `y`, `z` (перед или после дополнительных scalar-свойств). Крупные облака чаще в binary PLY; без пересборки WASM после правок парсера вы можете увидеть устаревший лимит размера или ошибку парсинга.
 
 ## MVP scope
@@ -46,7 +76,7 @@ corepack pnpm dev
 |------------------|------------|
 | `packages/web`   | React 19, Vite 8, TypeScript, FSD, ESLint/Prettier |
 | `packages/shared`| общие TypeScript-типы и утилиты |
-| `packages/api`   | **Rust** (Axum) — бэкенд, пока мини-заглушка |
+| `packages/api`   | **Rust** (Axum) — HTTP API для сохранения и загрузки JSON-аннотаций сцен |
 | `packages/wasm`  | **Rust** → **WASM** (парсинг point cloud-файлов `.pcd` / `.ply`) |
 
 `pnpm` workspace включает **web**, **shared** и **wasm**; `api` подключается через **Cargo**.
@@ -58,7 +88,16 @@ cd packages/api
 cargo run
 ```
 
-Поведение и порты — по мере готовности HTTP-слоя; целевой порт: **8080**.
+По умолчанию сервер слушает `http://localhost:8080` и использует `STORAGE_PATH=./storage`.
+Для dev CORS разрешены только `http://localhost:5173` и `http://127.0.0.1:5173`.
+
+Для сквозной проверки autosave/restore UI ожидает backend именно по `http://localhost:8080`, если не задан `VITE_ANNOTATION_API_BASE_URL`.
+
+MVP API аннотаций:
+
+- `POST /api/annotations` — сохранить JSON-документ аннотаций сцены;
+- `GET /api/annotations/:scene_id` — загрузить ранее сохранённый JSON-документ;
+- файлы сохраняются в `STORAGE_PATH/annotations`.
 
 ## Rust / WASM
 
