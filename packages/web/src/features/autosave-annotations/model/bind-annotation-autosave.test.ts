@@ -1,7 +1,6 @@
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { describe, expect, it, vi } from 'vitest'
 
-import { buildAnnotationStorageKey } from './annotation-storage'
 import { bindAnnotationAutosave } from './bind-annotation-autosave'
 
 const sampleCuboid: CuboidAnnotation = {
@@ -12,26 +11,18 @@ const sampleCuboid: CuboidAnnotation = {
   scale: [1, 1, 1],
 }
 
-describe('bindAnnotationAutosave', () => {
-  it('сохраняет в localStorage при изменении cuboids', async () => {
-    const map = new Map<string, string>()
-    const storage: Storage = {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        map.set(key, value)
-      },
-      removeItem: () => undefined,
-      clear: () => {
-        map.clear()
-      },
-      key: () => null,
-      length: 0,
-    }
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+}
 
+describe('bindAnnotationAutosave', () => {
+  it('вызывает async persist при изменении cuboids', async () => {
     let cuboids: CuboidAnnotation[] = []
     const listeners = new Set<() => void>()
     const onUnsaved = vi.fn()
     const onSaved = vi.fn()
+    const persistAnnotations = vi.fn().mockResolvedValue(undefined)
 
     const unbind = bindAnnotationAutosave({
       getFileName: () => 'scene.pcd',
@@ -42,7 +33,7 @@ describe('bindAnnotationAutosave', () => {
           listeners.delete(listener)
         }
       },
-      storage,
+      persistAnnotations,
       onUnsaved,
       onSaved,
     })
@@ -53,32 +44,17 @@ describe('bindAnnotationAutosave', () => {
     })
 
     expect(onUnsaved).toHaveBeenCalledTimes(1)
-    expect(map.has(buildAnnotationStorageKey('scene.pcd'))).toBe(true)
+    expect(persistAnnotations).toHaveBeenCalledWith('scene.pcd', [sampleCuboid])
 
-    await new Promise<void>((resolve) => {
-      queueMicrotask(() => {
-        resolve()
-      })
-    })
+    await flushMicrotasks()
     expect(onSaved).toHaveBeenCalledTimes(1)
 
     unbind()
   })
 
   it('не сохраняет без имени файла сцены', () => {
-    const map = new Map<string, string>()
-    const storage: Storage = {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        map.set(key, value)
-      },
-      removeItem: () => undefined,
-      clear: () => undefined,
-      key: () => null,
-      length: 0,
-    }
-
     const listeners = new Set<() => void>()
+    const persistAnnotations = vi.fn().mockResolvedValue(undefined)
 
     bindAnnotationAutosave({
       getFileName: () => null,
@@ -89,7 +65,7 @@ describe('bindAnnotationAutosave', () => {
           listeners.delete(listener)
         }
       },
-      storage,
+      persistAnnotations,
       onUnsaved: vi.fn(),
       onSaved: vi.fn(),
     })
@@ -98,6 +74,6 @@ describe('bindAnnotationAutosave', () => {
       listener()
     })
 
-    expect(map.size).toBe(0)
+    expect(persistAnnotations).not.toHaveBeenCalled()
   })
 })
