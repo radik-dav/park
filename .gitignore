@@ -47,3 +47,6 @@ Cargo.lock  # если это библиотека
 
 # WASM build output
 packages/wasm/pkg/
+
+# Local annotation storage (compose volume mount target)
+/storage/
