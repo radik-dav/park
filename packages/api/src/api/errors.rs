@@ -1,6 +1,6 @@
 use axum::{
-    extract::rejection::JsonRejection,
     Json,
+    extract::rejection::JsonRejection,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
