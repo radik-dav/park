@@ -7,32 +7,31 @@ alwaysApply: true
 # Point Cloud Annotation Platform
 
 ## Goal
-Universal annotation platform with first-class point cloud support (PCD, PLY, LAS/LAZ).
-Open-source self-hosted alternative to CVAT/Label Studio.
+Self-hosted платформа разметки облаков точек. MVP (текущее состояние): single-user,
+одна сцена, cuboid-аннотации, обмен JSON по схеме v1. Open-source альтернатива
+CVAT / Label Studio — долгосрочная цель, не текущая функциональность.
 
-## Monorepo (pnpm workspaces)
-point-cloud-app/
-  packages/
-    shared/   # TS types, utils
-    web/      # React 19 + FSD
-    api/      # Rust axum CQRS
-    wasm/     # Rust WASM parsers
-  .cursor/rules/
-  CLAUDE.md
-  README.md   # обзор для разработчиков; обновлять при затрагивании описанного там
-  docs/
+## Форматы облаков (реально поддержаны парсером WASM)
+- `.pcd` — только ASCII
+- `.ply` — ASCII и binary (little/big-endian), у вершин обязательны поля `x`, `y`, `z`
+- LAS/LAZ — **roadmap, не реализовано** (не упоминать как поддержанные)
 
-## README
-Файл `README.md` в корне фиксирует быстрый старт, команды, структуру пакетов, интеграции (pnpm/Cargo) и ссылки. **Если правки затрагивают то, что в README описано** (команды запуска, стек, структура репо, env, известные ограничения) — **обнови README** в той же задаче/PR, не оставляй рассинхрона.
+## Monorepo
+- pnpm workspaces: `packages/web`, `packages/shared`, `packages/wasm`
+- Cargo workspace: `packages/api`, `packages/wasm` (api запускается через `cargo run`, не pnpm)
+- README.md фиксирует быстрый старт и команды; при правках затрагиваемого — обновлять в том же PR
 
 ## Key Constraints
-- No any in TypeScript
-- Rust compiles without warnings (clippy::all)
-- Point clouds always parsed via WASM, never plain JS
-- HF_TOKEN never reaches frontend
-- New features start with ADR in docs/
-- JSON exchange annotations for MVP: `docs/annotation-schema-v1.md` + `docs/schemas/pca-annotation.v1.schema.json` (фронт и бэк согласуют экспорт/импорт с этой схемой)
+- No `any` in TypeScript
+- Rust: clippy без warnings, `cargo fmt` обязателен (проверяет CI)
+- Парсинг облаков всегда через WASM, никогда в чистом JS
+- Новые фичи начинаются с ADR в `docs/adr.md`
+- JSON-обмен аннотациями — по схеме v1: `docs/annotation-schema-v1.md` + `docs/schemas/pca-annotation.v1.schema.json`
 
 ## Язык UI и сообщений
-- Текст в интерфейсе (лейблы, подсказки, toasts) — **русский**, если в задаче не оговорено иное.
-- Сообщения в `Error`, `throw`, пользовательских ветках (то, что видит разработчик при отладке или эндпользователь) — **русский**; технические идентификаторы и имена в коде — как принято (англ., snake_case / camelCase).
+- Текст в интерфейсе (лейблы, подсказки, статусы, ошибки) — **русский**, если в задаче не оговорено иное.
+- Сообщения в `Error`/`throw` в пользовательских ветках — русский; технические идентификаторы — англ. (snake_case / camelCase).
+
+## Workflow репозитория
+- Одна issue = одна ветка `<номер>-<slug>` → PR в `main`; коммит `#<issue> <что сделано>`; в PR — acceptance criteria и `Closes #N`.
+- CI (GitHub Actions): job'ы `web`, `rust`, `build` — все обязаны быть зелёными.
