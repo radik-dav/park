@@ -21,7 +21,10 @@ pub fn router(state: AppState) -> Router {
         .allow_headers([CONTENT_TYPE]);
 
     Router::new()
-        .route("/api/annotations", post(handlers::annotations::save_annotations))
+        .route(
+            "/api/annotations",
+            post(handlers::annotations::save_annotations),
+        )
         .route(
             "/api/annotations/{scene_id}",
             get(handlers::annotations::get_annotations),

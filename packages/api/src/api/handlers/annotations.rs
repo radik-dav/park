@@ -1,15 +1,11 @@
 use axum::{
-    extract::rejection::JsonRejection,
     Json,
+    extract::rejection::JsonRejection,
     extract::{Path, State},
 };
 use serde_json::Value;
 
-use crate::{
-    AppState,
-    api::errors::ApiError,
-    storage::annotation_store::AnnotationStore,
-};
+use crate::{AppState, api::errors::ApiError, storage::annotation_store::AnnotationStore};
 
 pub async fn save_annotations(
     State(state): State<AppState>,
