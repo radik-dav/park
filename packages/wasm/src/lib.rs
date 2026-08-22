@@ -30,6 +30,7 @@ pub enum ParseError {
     UnsupportedPlyVertexProps,
     UnsupportedPlyVertexListProps,
     MissingPlyXYZ,
+    InvalidLas,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -401,7 +402,40 @@ pub fn parse_point_cloud_content(
         return parse_ply(bytes);
     }
 
+    if normalized_file_name.ends_with(".las") {
+        return parse_las(bytes, "las");
+    }
+
+    if normalized_file_name.ends_with(".laz") {
+        return parse_las(bytes, "laz");
+    }
+
     Err(ParseError::UnsupportedFormat)
+}
+
+fn parse_las(bytes: &[u8], format: &str) -> Result<PointCloudScene, ParseError> {
+    // Reader требует 'static источник, поэтому копируем буфер во владеющий Vec.
+    let cursor = std::io::Cursor::new(bytes.to_vec());
+    let mut reader = las::Reader::new(cursor).map_err(|_| ParseError::InvalidLas)?;
+
+    let mut points = Vec::new();
+    for point in reader.points() {
+        let point = point.map_err(|_| ParseError::InvalidLas)?;
+        points.push(PointCloudPoint {
+            x: point.x as f32,
+            y: point.y as f32,
+            z: point.z as f32,
+        });
+    }
+
+    if points.is_empty() {
+        return Err(ParseError::InvalidLas);
+    }
+
+    Ok(PointCloudScene {
+        format: format.to_owned(),
+        points,
+    })
 }
 
 #[wasm_bindgen]
@@ -474,6 +508,8 @@ fn parse_error_to_js(error: ParseError) -> JsValue {
         }
         ParseError::MissingPlyXYZ =>
             "В заголовке PLY не найдены координаты вершин (нужны property с именами x, y и z).".to_owned(),
+        ParseError::InvalidLas =>
+            "Не удалось прочитать LAS/LAZ-файл. Проверьте, что файл не повреждён и использует поддерживаемую версию формата (LAS 1.0–1.4, laszip).".to_owned(),
     };
     JsValue::from_str(&message)
 }
@@ -632,5 +668,67 @@ end_header
 1.0 2.0";
         let parsed = parse_point_cloud_content("cloud.pcd", malformed);
         assert_eq!(parsed, Err(ParseError::InvalidContent));
+    }
+
+    fn write_las_bytes(compressed: bool) -> Vec<u8> {
+        let mut builder = las::Builder::default();
+        builder.point_format.is_compressed = compressed;
+        builder.version = las::Version::new(1, 4);
+        let header = builder.into_header().expect("header");
+
+        let mut writer =
+            las::Writer::new(std::io::Cursor::new(Vec::new()), header).expect("writer");
+        for i in 0..3i64 {
+            let point = las::Point {
+                x: i as f64,
+                y: (i * 10) as f64,
+                z: (i * 100) as f64,
+                ..Default::default()
+            };
+            writer.write_point(point).expect("write point");
+        }
+        writer.close().expect("close writer");
+        writer.into_inner().expect("into inner").into_inner()
+    }
+
+    #[test]
+    fn parses_las() {
+        let bytes = write_las_bytes(false);
+        let parsed = parse_point_cloud_content("cloud.las", &bytes).expect("LAS should parse");
+        assert_eq!(parsed.format, "las");
+        assert_eq!(parsed.points.len(), 3);
+        assert_eq!(parsed.points[0].x, 0.0);
+        assert_eq!(parsed.points[1].y, 10.0);
+        assert_eq!(parsed.points[2].z, 200.0);
+    }
+
+    #[test]
+    fn parses_laz() {
+        let bytes = write_las_bytes(true);
+        let parsed = parse_point_cloud_content("cloud.laz", &bytes).expect("LAZ should parse");
+        assert_eq!(parsed.format, "laz");
+        assert_eq!(parsed.points.len(), 3);
+        assert_eq!(parsed.points[1].x, 1.0);
+        assert_eq!(parsed.points[2].y, 20.0);
+    }
+
+    #[test]
+    fn rejects_malformed_las() {
+        let parsed = parse_point_cloud_content("cloud.las", b"not a las file");
+        assert_eq!(parsed, Err(ParseError::InvalidLas));
+    }
+
+    #[test]
+    fn rejects_empty_las_points() {
+        let mut builder = las::Builder::default();
+        builder.version = las::Version::new(1, 4);
+        let header = builder.into_header().expect("header");
+        let mut writer =
+            las::Writer::new(std::io::Cursor::new(Vec::new()), header).expect("writer");
+        writer.close().expect("close writer");
+        let bytes = writer.into_inner().expect("into inner").into_inner();
+
+        let parsed = parse_point_cloud_content("cloud.las", &bytes);
+        assert_eq!(parsed, Err(ParseError::InvalidLas));
     }
 }
