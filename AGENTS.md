@@ -1,4 +1,8 @@
-# Point Cloud Annotation Platform — Claude Code Guide
+# AGENTS.md — Point Cloud Annotation Platform
+
+Контекст для AI-агентов (Codex, Cursor, Claude Code, Zed, Gemini CLI и др.).
+Канонические файлы: этот файл (корень) и `packages/*/AGENTS.md`. Не дублировать содержимое
+в других файлах-инструкциях — они ссылаются сюда.
 
 Self-hosted инструмент разметки облаков точек 3D-кубоидами. MVP: single-user, одна сцена за раз.
 Обмен аннотациями — JSON по схеме v1: `docs/annotation-schema-v1.md` + `docs/schemas/pca-annotation.v1.schema.json`.
@@ -16,10 +20,10 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 ## Архитектура (текущее состояние)
 
-- **packages/web** (`@pca/web`) — React 19 + Vite 8 + TS (strict) + Zustand 5 + Three.js. FSD: `entities/`, `features/`, `widgets/`, `shared/`; корневой App — `src/main.tsx`.
-- **packages/shared** (`@pca/shared`) — TS-константы (`MAX_POINT_CLOUD_FILE_SIZE_BYTES`).
-- **packages/wasm** (`pca-wasm`) — Rust → WASM (wasm-pack). Парсинг `.pcd` (ASCII) и `.ply` (ASCII/binary LE+BE). Экспорт: `parse_point_cloud(fileName, bytes): PointCloudScene`.
-- **packages/api** (`pca-api`) — axum 0.8. `POST /api/annotations`, `GET /api/annotations/{scene_id}`; файловое хранилище `{STORAGE_PATH}/annotations/*.json`. Rust workspace, к pnpm не подключён — запуск через `cargo run`.
+- **packages/web** (`@pca/web`) — React 19 + Vite 8 + TS (strict) + Zustand 5 + Three.js. FSD: `entities/`, `features/`, `widgets/`, `shared/`; корневой App — `src/main.tsx`. Подробности: `packages/web/AGENTS.md`.
+- **packages/shared** (`@pca/shared`) — TS-константы (`MAX_POINT_CLOUD_FILE_SIZE_BYTES` = 512 МБ).
+- **packages/wasm** (`pca-wasm`) — Rust → WASM (wasm-pack). Парсинг `.pcd` (ASCII), `.ply` (ASCII/binary LE+BE), `.las`/`.laz` (LAS 1.0–1.4, laszip). Экспорт: `parse_point_cloud(fileName, bytes): PointCloudScene`. Подробности: `packages/wasm/AGENTS.md`.
+- **packages/api** (`pca-api`) — axum 0.8. `POST /api/annotations`, `GET /api/annotations/{scene_id}`; файловое хранилище `{STORAGE_PATH}/annotations/*.json`. Rust workspace, к pnpm не подключён — запуск через `cargo run`. Подробности: `packages/api/AGENTS.md`.
 
 ## Команды
 
@@ -40,17 +44,18 @@ cd packages/api && cargo run   # API: http://localhost:8080
 ## Workflow репозитория
 
 - Одна issue = одна ветка `<номер>-<slug>` → PR в `main` → merge (квитирование «Closes #N» в PR).
-- Коммит-месседжи: `#<issue> <что сделано>` (en).
+- Коммит-месседжи: `#<issue> <что сделано>` (en); docs-правки без issue — `docs: <что>`.
 - Правки, затрагивающие описанное в `README.md` (команды, стек, структура), обновлять в том же PR.
 
 ## Критичные правила
 
 1. Парсинг облаков точек — только через WASM (`packages/wasm`), никогда в чистом JS.
-2. FSD-импорты однонаправленные: `widgets → features → entities → shared`; слои не импорруют «соседей» вверх.
+2. FSD-импорты однонаправленные: `widgets → features → entities → shared`; слои не импортируют «соседей» вверх.
 3. Новые фичи согласовываются с ADR в `docs/adr.md`.
 4. Тексты UI и пользовательские сообщения об ошибках — на русском.
 5. Экспорт/импорт аннотаций — строго по схеме v1.
 6. Rust: clippy без warnings, `cargo fmt` обязателен (проверяется CI).
+7. No `any` в TypeScript.
 
 ## Env
 
@@ -60,5 +65,5 @@ cd packages/api && cargo run   # API: http://localhost:8080
 ## Roadmap (НЕ реализовано — не описывать как текущее)
 
 - CQRS / hexagonal домен, sqlx/БД (сейчас — файлы JSON).
-- Импорт датасетов с HuggingFace (SSE) — спека в `.cursor/rules/030-huggingface.mdc`.
-- LAS/LAZ-форматы, прочие типы аннотаций, multi-user, review workflow, Potree/LOD.
+- Импорт датасетов с HuggingFace (SSE) — спека в `docs/roadmap-huggingface-import.md`.
+- Прочие типы аннотаций (кроме cuboid), multi-user, review workflow, Potree/LOD.
