@@ -1,91 +1,55 @@
 ---
-description: Rust backend - CQRS, Event-Driven, Hexagonal Architecture, axum.
+description: Rust backend и WASM - axum, файловое хранилище аннотаций, wasm-pack (фактическая структура).
 globs: ["packages/api/**/*", "packages/wasm/**/*"]
 alwaysApply: false
 ---
 
-# Rust Backend Rules
+# Rust: packages/api и packages/wasm
 
-## Stack
-- axum 0.8 HTTP framework
-- tokio async runtime
-- sqlx 0.8 (SQLite dev, PostgreSQL prod)
-- serde/serde_json
-- uuid v4
-- thiserror 2
-- tracing + tracing-subscriber
-- async-trait
-- reqwest (HuggingFace client)
-- wasm-bindgen + wasm-pack
+## packages/api (pca-api) — фактическая структура
+```
+src/
+  main.rs                  # env (STORAGE_PATH, PORT), запуск axum
+  lib.rs                   # AppState { storage_root }, build_app()
+  api/
+    mod.rs                 # router + CORS (только localhost:5173 / 127.0.0.1:5173)
+    errors.rs              # ApiError -> HTTP-ответы (сообщения на русском)
+    handlers/annotations.rs
+  storage/
+    annotation_store.rs    # чтение/запись JSON в {STORAGE_PATH}/annotations/
+tests/annotations_api.rs   # integration-тесты через tower
+```
 
-## Hexagonal Architecture
-packages/api/src/
-  domain/              # Pure business logic - ZERO framework deps
-    aggregates/        # PointCloud, Project, Annotation
-    commands/          # Command structs
-    events/            # DomainEvent enum
-    errors/            # DomainError (thiserror)
-    ports/             # Traits: Repository, FileStorage, EventBus
-  application/         # Use cases
-    command_handlers/
-    query_handlers/
-    event_handlers/
-  infrastructure/      # Adapters implementing ports
-    db/                # sqlx repositories
-    storage/           # FS / S3 (MinIO)
-    event_bus/
-    huggingface/
-  api/                 # HTTP layer
-    handlers/
-    dto/
-    middleware/
-  main.rs              # DI wiring
+## API (MVP)
+- `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`)
+- `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
+- Имя файла — percent-encoded scene_id, расширение `.json`
 
-## CQRS
-- Commands: intent to change state, emit events
-- Queries: read-only, no side effects
-- CommandHandler: validate -> persist -> emit event -> return ID
+## Стек (установлен)
+axum 0.8, tokio, serde/serde_json, thiserror 2, tower-http (cors), tracing, percent-encoding,
+uuid/chrono/reqwest (зависимости присутствуют под будущие фичи, кода пока нет).
 
-## DomainEvent
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum DomainEvent {
-    PointCloudUploaded { id: Uuid, project_id: Uuid, filename: String, timestamp: DateTime<Utc> },
-    AnnotationCreated { id: Uuid, point_cloud_id: Uuid, label: String, timestamp: DateTime<Utc> },
-    HuggingFaceImportStarted { dataset_name: String, file_count: usize, timestamp: DateTime<Utc> },
-    HuggingFaceImportCompleted { dataset_name: String, imported_count: usize, timestamp: DateTime<Utc> },
-}
+**Не установлен/не реализовано**: sqlx и любая БД, cargo watch, CQRS/hexagonal-слои
+(`domain/`, `application/`, `infrastructure/`), SSE. Текущая архитектура — простые модули
+api/storage поверх файловой системы. Роадмап-спека CQRS — в истории `docs/adr.md` и git,
+не воспринимать как текущий код.
 
-## Port Traits
-#[async_trait]
-pub trait PointCloudRepository: Send + Sync {
-    async fn save(&self, pc: &PointCloud) -> Result<(), DomainError>;
-    async fn find_by_id(&self, id: Uuid) -> Result<Option<PointCloud>, DomainError>;
-}
+## Style
+- thiserror для ошибок; сообщения пользовательских ошибок — на русском
+- Не `unwrap()`/`expect()` в прод-коде; ошибки — через `?` c маппингом в ApiError
+- `cargo clippy --workspace --all-targets -- -D warnings` и `cargo fmt --all --check` зелёные (CI)
 
-#[async_trait]
-pub trait FileStorage: Send + Sync {
-    async fn store(&self, key: &str,  Bytes) -> Result<(), DomainError>;
-    async fn retrieve(&self, key: &str) -> Result<Bytes, DomainError>;
-    async fn delete(&self, key: &str) -> Result<(), DomainError>;
-}
+## Запуск и тесты
+```bash
+cd packages/api && cargo run        # http://localhost:8080
+cargo test --workspace              # из корня: тесты api + wasm
+```
 
-## Error Handling
-- thiserror for all error types
-- Never unwrap() or expect() in production
-- Always propagate with ?
-- Map infrastructure errors to DomainError at adapter boundary
-
-## Code Style
-- warn(clippy::all, clippy::pedantic)
-- No unsafe without comment
-- Arc<dyn Trait> for DI
-- #[tracing::instrument] on all handlers
-
-## WASM (packages/wasm/src/)
-use wasm_bindgen::prelude::*;
-#[wasm_bindgen] pub fn parse_pcd( &[u8]) -> Result<JsValue, JsValue>
-#[wasm_bindgen] pub fn parse_ply( &[u8]) -> Result<JsValue, JsValue>
-#[wasm_bindgen] pub fn voxel_downsample(points: &[f32], leaf_size: f32) -> Vec<f32>
-- Export TS types via tsify
-- Minimize allocations in hot paths
+## packages/wasm (pca-wasm)
+- Парсеры `.pcd` (ASCII) и `.ply` (ASCII/binary LE+BE) — вручную, в `src/lib.rs`
+- Экспорт: `parse_point_cloud(fileName: string, bytes: Uint8Array): PointCloudScene` (см. `packages/wasm/index.d.ts`)
+- Лимит размера файла: `MAX_FILE_SIZE_BYTES` = 512 МБ, синхронизирован с `packages/shared/src/constants.ts`
+- Сборка: `corepack pnpm -F wasm build` (wasm-pack, target web); обязятельна после правок парсера
+- `pkg/` генерируется и не коммитится (в git — только ручной `index.d.ts` для typecheck)
+- Тесты: `cargo test -p pca-wasm`
+- `voxel_downsample`, tsify, отдельные `parse_pcd`/`parse_ply` — НЕ реализованы (roadmap)
