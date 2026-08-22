@@ -1,55 +1,8 @@
 ---
-description: Rust backend и WASM - axum, файловое хранилище аннотаций, wasm-pack (фактическая структура).
+description: Rust (packages/api, packages/wasm) — детали в packages/*/AGENTS.md.
 globs: ["packages/api/**/*", "packages/wasm/**/*"]
 alwaysApply: false
 ---
 
-# Rust: packages/api и packages/wasm
-
-## packages/api (pca-api) — фактическая структура
-```
-src/
-  main.rs                  # env (STORAGE_PATH, PORT), запуск axum
-  lib.rs                   # AppState { storage_root }, build_app()
-  api/
-    mod.rs                 # router + CORS (только localhost:5173 / 127.0.0.1:5173)
-    errors.rs              # ApiError -> HTTP-ответы (сообщения на русском)
-    handlers/annotations.rs
-  storage/
-    annotation_store.rs    # чтение/запись JSON в {STORAGE_PATH}/annotations/
-tests/annotations_api.rs   # integration-тесты через tower
-```
-
-## API (MVP)
-- `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`)
-- `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
-- Имя файла — percent-encoded scene_id, расширение `.json`
-
-## Стек (установлен)
-axum 0.8, tokio, serde/serde_json, thiserror 2, tower-http (cors), tracing, percent-encoding,
-uuid/chrono/reqwest (зависимости присутствуют под будущие фичи, кода пока нет).
-
-**Не установлен/не реализовано**: sqlx и любая БД, cargo watch, CQRS/hexagonal-слои
-(`domain/`, `application/`, `infrastructure/`), SSE. Текущая архитектура — простые модули
-api/storage поверх файловой системы. Роадмап-спека CQRS — в истории `docs/adr.md` и git,
-не воспринимать как текущий код.
-
-## Style
-- thiserror для ошибок; сообщения пользовательских ошибок — на русском
-- Не `unwrap()`/`expect()` в прод-коде; ошибки — через `?` c маппингом в ApiError
-- `cargo clippy --workspace --all-targets -- -D warnings` и `cargo fmt --all --check` зелёные (CI)
-
-## Запуск и тесты
-```bash
-cd packages/api && cargo run        # http://localhost:8080
-cargo test --workspace              # из корня: тесты api + wasm
-```
-
-## packages/wasm (pca-wasm)
-- Парсеры `.pcd` (ASCII) и `.ply` (ASCII/binary LE+BE) — вручную, в `src/lib.rs`
-- Экспорт: `parse_point_cloud(fileName: string, bytes: Uint8Array): PointCloudScene` (см. `packages/wasm/index.d.ts`)
-- Лимит размера файла: `MAX_FILE_SIZE_BYTES` = 512 МБ, синхронизирован с `packages/shared/src/constants.ts`
-- Сборка: `corepack pnpm -F wasm build` (wasm-pack, target web); обязятельна после правок парсера
-- `pkg/` генерируется и не коммитится (в git — только ручной `index.d.ts` для typecheck)
-- Тесты: `cargo test -p pca-wasm`
-- `voxel_downsample`, tsify, отдельные `parse_pcd`/`parse_ply` — НЕ реализованы (roadmap)
+Правила бэкенда — **`packages/api/AGENTS.md`**, парсера — **`packages/wasm/AGENTS.md`**.
+Общий контекст — `AGENTS.md` в корне. Эти файлы — источник истины, здесь не дублируются.
