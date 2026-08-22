@@ -86,7 +86,7 @@ export function ImportPointCloudPanel({
         className="rounded border border-dashed border-slate-400 p-6 text-center"
       >
         <p className="mb-3">
-          {`Поддерживаемые форматы: ASCII .pcd; .ply — ASCII и binary (little/big-endian), координаты вершин x, y, z`}
+          {`Поддерживаемые форматы: ASCII .pcd; .ply — ASCII и binary (little/big-endian), координаты вершин x, y, z; .las и сжатые .laz (LAS 1.0–1.4, laszip)`}
         </p>
         <label htmlFor="point-cloud-file-input" className="sr-only">
           Выбрать файл облака точек
@@ -95,7 +95,7 @@ export function ImportPointCloudPanel({
           id="point-cloud-file-input"
           ref={inputRef}
           type="file"
-          accept=".pcd,.ply"
+          accept=".pcd,.ply,.las,.laz"
           className="hidden"
           onChange={(event) => void onInputChange(event)}
         />

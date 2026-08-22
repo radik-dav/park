@@ -50,7 +50,9 @@ describe('ImportPointCloudPanel', () => {
     const input = screen.getByLabelText('Выбрать файл облака точек')
     fireEvent.change(input, { target: { files: [file] } })
 
-    expect(await screen.findByText('Поддерживаются только файлы .pcd и .ply')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Поддерживаются только файлы .pcd, .ply, .las и .laz')
+    ).toBeInTheDocument()
     expect(onSceneParsed).not.toHaveBeenCalled()
     expect(onImportError).toHaveBeenCalledTimes(1)
     expect(parsePointCloudFileMock).not.toHaveBeenCalled()
