@@ -4,7 +4,7 @@ export interface PointCloudPoint {
   z: number
 }
 
-export type PointCloudFormat = 'pcd' | 'ply'
+export type PointCloudFormat = 'pcd' | 'ply' | 'las' | 'laz'
 
 export interface PointCloudScene {
   format: PointCloudFormat

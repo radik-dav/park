@@ -5,7 +5,7 @@ export type PointCloudPoint = {
 }
 
 export type PointCloudScene = {
-  format: 'pcd' | 'ply'
+  format: 'pcd' | 'ply' | 'las' | 'laz'
   points: PointCloudPoint[]
 }
 
