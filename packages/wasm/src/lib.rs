@@ -78,7 +78,10 @@ struct PlyParsedHeader {
 fn find_payload_start_after_end_header(bytes: &[u8]) -> Option<usize> {
     let needle = b"end_header";
     let mut offset = 0usize;
-    while let Some(rel) = bytes[offset..].windows(needle.len()).position(|w| w == needle) {
+    while let Some(rel) = bytes[offset..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+    {
         let abs = offset + rel;
         let mut i = abs + needle.len();
         while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
@@ -121,7 +124,10 @@ fn parse_ply_scalar_type(token: &str) -> Result<PlyScalarKind, ParseError> {
 fn parse_ply_header(header_text: &str) -> Result<PlyParsedHeader, ParseError> {
     let mut lines = header_text.lines();
 
-    let magic = lines.next().map(str::trim).ok_or(ParseError::InvalidContent)?;
+    let magic = lines
+        .next()
+        .map(str::trim)
+        .ok_or(ParseError::InvalidContent)?;
     if !magic.eq_ignore_ascii_case("ply") {
         return Err(ParseError::InvalidContent);
     }
@@ -185,8 +191,15 @@ fn parse_ply_header(header_text: &str) -> Result<PlyParsedHeader, ParseError> {
 }
 
 /// Смещения x/y/z в записи вершины, общий stride и типы полей координат.
-type PlyVertexXyzLayout =
-    (usize, usize, usize, usize, PlyScalarKind, PlyScalarKind, PlyScalarKind);
+type PlyVertexXyzLayout = (
+    usize,
+    usize,
+    usize,
+    usize,
+    PlyScalarKind,
+    PlyScalarKind,
+    PlyScalarKind,
+);
 
 fn ply_vertex_xyz_layout(props: &[PlyVertexProp]) -> Result<PlyVertexXyzLayout, ParseError> {
     let mut stride = 0usize;
@@ -296,9 +309,7 @@ fn parse_ply_vertices_binary(
     let (xo, yo, zo, stride, xk, yk, zk) = ply_vertex_xyz_layout(&header.vertex_props)?;
 
     let n = header.vertex_count;
-    let body_len = stride
-        .checked_mul(n)
-        .ok_or(ParseError::InvalidContent)?;
+    let body_len = stride.checked_mul(n).ok_or(ParseError::InvalidContent)?;
     let end = payload_start
         .checked_add(body_len)
         .ok_or(ParseError::InvalidContent)?;
@@ -308,7 +319,9 @@ fn parse_ply_vertices_binary(
     }
 
     let mut points: Vec<PointCloudPoint> = Vec::new();
-    points.try_reserve_exact(n).map_err(|_| ParseError::InvalidContent)?;
+    points
+        .try_reserve_exact(n)
+        .map_err(|_| ParseError::InvalidContent)?;
 
     for v in 0..n {
         let base = payload_start + v * stride;
@@ -324,7 +337,10 @@ fn parse_ply_vertices_binary(
     })
 }
 
-fn parse_ply_ascii_vertices(body: &str, header: &PlyParsedHeader) -> Result<PointCloudScene, ParseError> {
+fn parse_ply_ascii_vertices(
+    body: &str,
+    header: &PlyParsedHeader,
+) -> Result<PointCloudScene, ParseError> {
     let vertex_count = header.vertex_count;
     let points = body
         .lines()
@@ -367,7 +383,10 @@ fn parse_ply(bytes: &[u8]) -> Result<PointCloudScene, ParseError> {
     }
 }
 
-pub fn parse_point_cloud_content(file_name: &str, bytes: &[u8]) -> Result<PointCloudScene, ParseError> {
+pub fn parse_point_cloud_content(
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<PointCloudScene, ParseError> {
     if file_too_large(bytes.len()) {
         return Err(ParseError::FileTooLarge);
     }
@@ -388,7 +407,8 @@ pub fn parse_point_cloud_content(file_name: &str, bytes: &[u8]) -> Result<PointC
 #[wasm_bindgen]
 pub fn parse_point_cloud(file_name: &str, bytes: &[u8]) -> Result<JsValue, JsValue> {
     let parsed = parse_point_cloud_content(file_name, bytes).map_err(parse_error_to_js)?;
-    serde_wasm_bindgen::to_value(&parsed).map_err(|_| JsValue::from_str("Не удалось сериализовать сцену"))
+    serde_wasm_bindgen::to_value(&parsed)
+        .map_err(|_| JsValue::from_str("Не удалось сериализовать сцену"))
 }
 
 fn parse_ascii_pcd(bytes: &[u8]) -> Result<PointCloudScene, ParseError> {
@@ -512,8 +532,7 @@ end_header
 
     #[test]
     fn parses_binary_little_endian_ply() {
-        let header =
-            "ply\nformat binary_little_endian 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nend_header\n";
+        let header = "ply\nformat binary_little_endian 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nend_header\n";
 
         let mut ply = Vec::new();
         ply.extend_from_slice(header.as_bytes());
@@ -532,8 +551,7 @@ end_header
 
     #[test]
     fn parses_binary_ply_vertex_with_extra_props() {
-        let header =
-            "ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty uchar red\nproperty float x\nproperty float y\nproperty float z\nend_header\n";
+        let header = "ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty uchar red\nproperty float x\nproperty float y\nproperty float z\nend_header\n";
 
         let mut ply = Vec::new();
         ply.extend_from_slice(header.as_bytes());
@@ -542,8 +560,8 @@ end_header
         ply.extend_from_slice(&2.0_f32.to_le_bytes());
         ply.extend_from_slice(&3.0_f32.to_le_bytes());
 
-        let parsed = parse_point_cloud_content("c.ply", &ply)
-            .expect("binary PLY with uchar before xyz");
+        let parsed =
+            parse_point_cloud_content("c.ply", &ply).expect("binary PLY with uchar before xyz");
         assert_eq!(parsed.points.len(), 1);
         assert_eq!(parsed.points[0].z, 3.0);
     }
@@ -563,7 +581,8 @@ end_header
 4.0 5.0 6.0
 3 0 1 2";
 
-        let parsed = parse_point_cloud_content("mesh.ply", ply).expect("PLY with face should parse");
+        let parsed =
+            parse_point_cloud_content("mesh.ply", ply).expect("PLY with face should parse");
         assert_eq!(parsed.points.len(), 2);
         assert_eq!(parsed.points[0].x, 1.0);
         assert_eq!(parsed.points[1].x, 4.0);
@@ -615,4 +634,3 @@ end_header
         assert_eq!(parsed, Err(ParseError::InvalidContent));
     }
 }
-

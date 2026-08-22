@@ -1,12 +1,12 @@
 use axum::{
-    body::{to_bytes, Body},
+    body::{Body, to_bytes},
     http::{
         Request, StatusCode,
         header::{ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN},
     },
 };
 use pca_api::build_app;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -48,8 +48,7 @@ fn assert_json_body(body: &str, expected_json: &Value, context: &str) {
     });
 
     assert_eq!(
-        parsed,
-        *expected_json,
+        parsed, *expected_json,
         "{context}: unexpected JSON body: {body}"
     );
 }
@@ -340,7 +339,10 @@ async fn cors_preflight_rejects_unknown_origin() {
         "expected CORS layer to handle preflight even for unknown origins"
     );
     assert!(
-        response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN).is_none(),
+        response
+            .headers()
+            .get(ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none(),
         "unexpectedly allowed unknown origin: {:?}",
         response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN)
     );
