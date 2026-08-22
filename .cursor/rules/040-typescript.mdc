@@ -1,51 +1,14 @@
 ---
-description: TypeScript rules - строгий tsconfig, нейминг, фактические типы.
+description: TypeScript — строгий tsconfig, нейминг; детали в AGENTS.md.
 globs: ["packages/shared/**/*", "**/*.ts", "**/*.tsx"]
 alwaysApply: false
 ---
 
-# TypeScript Rules
+# TypeScript
 
-## tsconfig (packages/web/tsconfig.json — фактический)
-```
-strict: true
-isolatedModules: true
-verbatimModuleSyntax: true
-noImplicitOverride: true
-noPropertyAccessFromIndexSignature: true
-noUncheckedIndexedAccess: true
-exactOptionalPropertyTypes: true
-noImplicitReturns: true
-noFallthroughCasesInSwitch: true
-noUnusedLocals: true
-noUnusedParameters: true
-noUncheckedSideEffectImports: true
-allowUnreachableCode: false
-allowUnusedLabels: false
-```
-
-## Prettier / ESLint
-- `packages/web/prettier.config.mjs` — `corepack pnpm -F web format` / `format:check`
-- `packages/web/eslint.config.mjs` — `strictTypeChecked` + `stylisticTypeChecked` + `eslint-plugin-prettier/recommended`
-- Pre-commit (husky + lint-staged): `eslint --fix` + `prettier --write` по стадированным файлам
-
-## Где живут типы (фактически)
-- `packages/shared/src/constants.ts` — только константы (лимит размера файла); общих типов здесь нет
-- Доменные типы — в FSD-слайсе: `entities/cuboid-annotation/model/types.ts` (CuboidAnnotation, Vec3Tuple, EulerRadiansTuple), `entities/point-cloud/model/types.ts` (PointCloudScene)
-- Формат exchange-аннотаций — JSON Schema v1: `docs/schemas/pca-annotation.v1.schema.json` (source of truth); маппинги — `features/export-annotation/model/map-to-annotation-v1.ts` и `features/autosave-annotations/model/map-annotation-v1-to-cuboids.ts`
-- WASM-типы — `packages/wasm/index.d.ts` (ручной, коммитится)
-
-Типы `PointCloudFormat`, `AnnotationType`, `Project`, `HFDatasetInfo` из старой спеки — НЕ существуют в коде.
-
-## Naming
-- Types/Interfaces: PascalCase
-- Переменные/функции: camelCase
-- Константы: SCREAMING_SNAKE_CASE
-- Файлы: kebab-case.ts; React-компоненты: PascalCase.tsx
-- Zustand-сторы: `use{Name}Store`; хуки: `use-{name}.ts`
-
-## Forbidden
-- No `any` — использовать `unknown` с тайп-гардами
-- No non-null assertion `!` — optional chaining
-- No прямой `fetch()` в компонентах — только в `features/*/api`
-- Barrel `index.ts` в FSD-слайсах — разрешён и используется (публичный API слайса); избегать баррелей-агрегаторов через слои
+- `packages/web/tsconfig.json`: strict + расширенные флаги (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` и др.) — не ослаблять
+- No `any` (использовать `unknown` + тайп-гарды), no non-null assertion `!`
+- ESLint `strictTypeChecked` + Prettier; pre-commit: `eslint --fix` + `prettier --write` (husky + lint-staged)
+- Доменные типы — в FSD-слайсах (`entities/*/model/types.ts`); exchange-формат аннотаций — JSON Schema v1
+- `fetch()` — только в `features/*/api`, не из компонентов
+- Общий контекст и структура — `AGENTS.md` в корне и `packages/web/AGENTS.md`

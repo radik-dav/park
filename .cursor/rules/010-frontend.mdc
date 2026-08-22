@@ -1,55 +1,8 @@
 ---
-description: Frontend rules - React 19, FSD, Zustand, Tailwind, Vite 8 (фактический стек).
+description: Frontend (packages/web) — детали в packages/web/AGENTS.md.
 globs: ["packages/web/**/*"]
 alwaysApply: false
 ---
 
-# Frontend Rules
-
-## Стек (реальный)
-- React 19, только функциональные компоненты и хуки
-- TypeScript strict (см. 040-typescript.mdc), no `any`
-- Zustand v5 (без immer — иммер не установлен) для стейта домена
-- Tailwind CSS v4 utility-first
-- Vite v8 + vitest + @testing-library
-- **Не установлены** (не использовать, пока не появятся в deps): TanStack Query, Shadcn/UI, React Router, Potree
-
-## FSD-структура (фактическая)
-```
-src/
-  main.tsx      # корневой App: compose панелей, viewer, сайдбара
-  shared/       # wasm-обёртка (point-cloud-parser)
-  entities/     # cuboid-annotation, point-cloud (типы + мелкая логика)
-  features/     # import-point-cloud, autosave-annotations, export-annotation
-  widgets/      # point-cloud-viewer, cuboid-annotation
-```
-Слоёв `app/` и `pages/` нет — роутер не используется.
-
-## FSD Import Rules
-- `widgets → features → entities → shared`, импорты только вниз
-- Публичный API слайса — его `index.ts` (баррели используются и разрешены)
-
-## Серверные вызовы
-- HTTP-клиент аннотаций: `features/autosave-annotations/api/annotation-api.ts` (fetch, base URL через `VITE_ANNOTATION_API_BASE_URL`, в dev — `http://localhost:8080`)
-- Ошибки, видимые пользователю, — на русском
-- `fetch()` не вызывать из компонентов — только из `features/*/api`
-
-## Zustand-паттерн (как в репо)
-```ts
-export const useCuboidAnnotationStore = create<State>((set) => ({
-  cuboids: [],
-  addCuboid: (input) => { set((state) => ({ cuboids: [...state.cuboids, cuboid] })) },
-}))
-```
-Один store на домен (viewer, cuboid-annotations, save-status).
-
-## Point Cloud Viewer (widgets/point-cloud-viewer/)
-- Three.js `WebGLRenderer` + `PerspectiveCamera` + `OrbitControls`
-- Облако — `THREE.Points` + `BufferGeometry` (position, color; цвет — градиент по Z)
-- `ResizeObserver` на контейнер; цель ~1M точек ≥30 FPS
-- Cuboid'ы: `Group` (невидимый raycast-меш + `LineSegments`/`EdgesGeometry`), `TransformControls`
-- Potree/LOD — roadmap, не реализовано
-
-## Tailwind
-- Утилити-first, адаптив через `lg:`/`md:`
-- Тёмная тема — roadmap (issue #13)
+Правила фронтенда — **`packages/web/AGENTS.md`** (стек, FSD, сторы, соглашения).
+Общий контекст — `AGENTS.md` в корне. Эти файлы — источник истины, здесь не дублируются.
