@@ -1,27 +1,35 @@
-# Backend Package
-Stack: Rust 2024, axum 0.8, tokio, sqlx, thiserror, tracing
+# Backend Package (pca-api)
+Stack: Rust 2024, axum 0.8, tokio, serde, thiserror 2, tower-http (cors), tracing
 
 ## Run
-cargo watch -x run
-cargo test
-cargo clippy -- -D warnings
+```bash
+cd packages/api && cargo run   # http://localhost:8080
+cargo test -p pca-api          # integration-тесты (tests/annotations_api.rs)
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+cargo watch не установлен.
 
-## Layer Rules
-domain/         no external crates except std uuid chrono thiserror
-application/    uses domain/ and async-trait
-infrastructure/ implements domain/ports/ traits
-api/            axum handlers, DTOs, maps DomainError to HTTP
+## Структура (фактическая; CQRS/hexagonal-слоёв нет)
+```
+src/
+  main.rs               # env: STORAGE_PATH (./storage), PORT (8080)
+  lib.rs                # AppState { storage_root }, build_app()
+  api/mod.rs            # router + CORS (localhost:5173 / 127.0.0.1:5173)
+  api/errors.rs         # ApiError -> HTTP (сообщения на русском)
+  api/handlers/annotations.rs
+  storage/annotation_store.rs   # JSON-файлы в {STORAGE_PATH}/annotations/
+```
 
-## Add a Command
-1. domain/commands/ - define struct
-2. domain/events/ - add DomainEvent variant
-3. application/command_handlers/ - implement handler
-4. infrastructure/db/ - update repository if needed
-5. api/handlers/ - add axum route
-6. main.rs - wire handler
+## Добавить endpoint
+1. handler в `src/api/handlers/` (или расширить annotations.rs)
+2. маршрут + CORS-методы в `src/api/mod.rs`
+3. логика хранилища в `src/storage/`
+4. integration-тест в `tests/`
 
 ## Env
-DATABASE_URL=sqlite://./dev.db
+```
 STORAGE_PATH=./storage
-HF_TOKEN=
 PORT=8080
+```
+DATABASE_URL / HF_TOKEN не используются (БД и HuggingFace-клиента нет).

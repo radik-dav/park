@@ -1,57 +1,55 @@
 ---
-description: Frontend rules - React 19, FSD, Zustand, TanStack Query, Tailwind, Shadcn UI.
+description: Frontend rules - React 19, FSD, Zustand, Tailwind, Vite 8 (фактический стек).
 globs: ["packages/web/**/*"]
 alwaysApply: false
 ---
 
 # Frontend Rules
 
-## Stack
-- React 19 functional components and hooks only
-- TypeScript strict mode, no any
-- Zustand v5 + immer for global state (one store per domain)
-- TanStack Query v5 for all server state
+## Стек (реальный)
+- React 19, только функциональные компоненты и хуки
+- TypeScript strict (см. 040-typescript.mdc), no `any`
+- Zustand v5 (без immer — иммер не установлен) для стейта домена
 - Tailwind CSS v4 utility-first
-- Shadcn/UI (Radix UI primitives)
-- React Router v7
-- Vite v8
+- Vite v8 + vitest + @testing-library
+- **Не установлены** (не использовать, пока не появятся в deps): TanStack Query, Shadcn/UI, React Router, Potree
 
-## FSD Architecture
+## FSD-структура (фактическая)
+```
 src/
-  app/        # Providers, router, global styles
-  pages/      # Route-level, thin, only compose widgets
-  widgets/    # PointCloudViewer, AnnotationPanel, ProjectList
-  features/   # uploadPointCloud, createAnnotation, importFromHuggingFace
-  entities/   # pointCloud, annotation, project, dataset
-  shared/     # ui, api, lib, types, config, hooks
+  main.tsx      # корневой App: compose панелей, viewer, сайдбара
+  shared/       # wasm-обёртка (point-cloud-parser)
+  entities/     # cuboid-annotation, point-cloud (типы + мелкая логика)
+  features/     # import-point-cloud, autosave-annotations, export-annotation
+  widgets/      # point-cloud-viewer, cuboid-annotation
+```
+Слоёв `app/` и `pages/` нет — роутер не используется.
 
 ## FSD Import Rules
-- pages -> widgets -> features -> entities -> shared
-- NEVER import from sibling feature or higher layer
+- `widgets → features → entities → shared`, импорты только вниз
+- Публичный API слайса — его `index.ts` (баррели используются и разрешены)
 
-## Zustand Pattern
-import { create } from 'zustand'
-import { immer } from 'zustand/middleware/immer'
+## Серверные вызовы
+- HTTP-клиент аннотаций: `features/autosave-annotations/api/annotation-api.ts` (fetch, base URL через `VITE_ANNOTATION_API_BASE_URL`, в dev — `http://localhost:8080`)
+- Ошибки, видимые пользователю, — на русском
+- `fetch()` не вызывать из компонентов — только из `features/*/api`
 
-export const useAnnotationStore = create()(immer((set) => ({
-  annotations: [],
-  addAnnotation: (a) => set((s) => { s.annotations.push(a) }),
-  removeAnnotation: (id) => set((s) => {
-    s.annotations = s.annotations.filter((a) => a.id !== id)
-  }),
-})))
+## Zustand-паттерн (как в репо)
+```ts
+export const useCuboidAnnotationStore = create<State>((set) => ({
+  cuboids: [],
+  addCuboid: (input) => { set((state) => ({ cuboids: [...state.cuboids, cuboid] })) },
+}))
+```
+Один store на домен (viewer, cuboid-annotations, save-status).
 
 ## Point Cloud Viewer (widgets/point-cloud-viewer/)
-- Potree.js for large datasets >1M points (LOD streaming)
-- Three.js BufferGeometry fallback for <500k points
-- WebGL canvas isolated from React render loop
-- Bounding boxes as Three.js objects on top of Potree scene
-- Viewer state in useViewerStore
+- Three.js `WebGLRenderer` + `PerspectiveCamera` + `OrbitControls`
+- Облако — `THREE.Points` + `BufferGeometry` (position, color; цвет — градиент по Z)
+- `ResizeObserver` на контейнер; цель ~1M точек ≥30 FPS
+- Cuboid'ы: `Group` (невидимый raycast-меш + `LineSegments`/`EdgesGeometry`), `TransformControls`
+- Potree/LOD — roadmap, не реализовано
 
-## Tailwind Rules
-- Mobile-first: base then md: lg:
-- CSS variables in app/styles/globals.css
-- No inline style= except dynamic canvas sizing
-- Dark mode via class strategy with dark: prefix
-
-
+## Tailwind
+- Утилити-first, адаптив через `lg:`/`md:`
+- Тёмная тема — roadmap (issue #13)

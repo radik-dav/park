@@ -1,12 +1,13 @@
 ---
-description: TypeScript rules - shared types, naming conventions, strict config.
+description: TypeScript rules - строгий tsconfig, нейминг, фактические типы.
 globs: ["packages/shared/**/*", "**/*.ts", "**/*.tsx"]
 alwaysApply: false
 ---
 
 # TypeScript Rules
 
-## tsconfig required flags
+## tsconfig (packages/web/tsconfig.json — фактический)
+```
 strict: true
 isolatedModules: true
 verbatimModuleSyntax: true
@@ -21,51 +22,30 @@ noUnusedParameters: true
 noUncheckedSideEffectImports: true
 allowUnreachableCode: false
 allowUnusedLabels: false
-## Prettier
-Конфиг: `packages/web/prettier.config.mjs` — `pnpm -F web format` / `format:check`.
-## ESLint
-`packages/web/eslint.config.mjs` — `strictTypeChecked` + `stylisticTypeChecked` + `eslint-plugin-prettier/recommended` (см. скрипты `lint` в @pca/web).
+```
 
-## Core Types (packages/shared/src/types/index.ts)
-export type PointCloudFormat = 'pcd' | 'ply' | 'las' | 'laz' | 'xyz' | 'e57'
-export type AnnotationType = 'bbox3d' | 'polygon' | 'segmentation' | 'keypoint'
-export type ExportFormat = 'kitti' | 'coco' | 'json' | 'custom'
+## Prettier / ESLint
+- `packages/web/prettier.config.mjs` — `corepack pnpm -F web format` / `format:check`
+- `packages/web/eslint.config.mjs` — `strictTypeChecked` + `stylisticTypeChecked` + `eslint-plugin-prettier/recommended`
+- Pre-commit (husky + lint-staged): `eslint --fix` + `prettier --write` по стадированным файлам
 
-export interface Point3D { x: number; y: number; z: number }
-export interface BoundingBox3D {
-  center: Point3D; dimensions: Point3D; rotation: Point3D
-  label: string; confidence?: number
-}
-export interface PointCloud {
-  id: string; projectId: string; filename: string
-  format: PointCloudFormat; pointCount: number
-  uploadedAt: string; storageKey: string
-}
-export interface Annotation {
-  id: string; pointCloudId: string; type: AnnotationType
-   BoundingBox3D; createdBy: string; createdAt: string
-}
-export interface Project {
-  id: string; name: string; description?: string
-  createdAt: string; datasetCount: number
-}
-export interface HFDatasetInfo {
-  id: string; name: string; description?: string
-  tags: string[]; downloads: number
-}
-export interface HFFile { path: string; size: number; type: 'file' | 'directory' }
+## Где живут типы (фактически)
+- `packages/shared/src/constants.ts` — только константы (лимит размера файла); общих типов здесь нет
+- Доменные типы — в FSD-слайсе: `entities/cuboid-annotation/model/types.ts` (CuboidAnnotation, Vec3Tuple, EulerRadiansTuple), `entities/point-cloud/model/types.ts` (PointCloudScene)
+- Формат exchange-аннотаций — JSON Schema v1: `docs/schemas/pca-annotation.v1.schema.json` (source of truth); маппинги — `features/export-annotation/model/map-to-annotation-v1.ts` и `features/autosave-annotations/model/map-annotation-v1-to-cuboids.ts`
+- WASM-типы — `packages/wasm/index.d.ts` (ручной, коммитится)
+
+Типы `PointCloudFormat`, `AnnotationType`, `Project`, `HFDatasetInfo` из старой спеки — НЕ существуют в коде.
 
 ## Naming
 - Types/Interfaces: PascalCase
-- Variables/functions: camelCase
-- Constants: SCREAMING_SNAKE_CASE
-- Files: kebab-case.ts
-- React components: PascalCase.tsx
-- Zustand stores: use{Name}Store
-- Query hooks: use{Entity}{Action}Query
+- Переменные/функции: camelCase
+- Константы: SCREAMING_SNAKE_CASE
+- Файлы: kebab-case.ts; React-компоненты: PascalCase.tsx
+- Zustand-сторы: `use{Name}Store`; хуки: `use-{name}.ts`
 
 ## Forbidden
-- No any - use unknown with type guards
-- No non-null assertion ! - use optional chaining
-- No barrel index.ts re-exporting everything
-- No direct fetch() in components - always TanStack Query
+- No `any` — использовать `unknown` с тайп-гардами
+- No non-null assertion `!` — optional chaining
+- No прямой `fetch()` в компонентах — только в `features/*/api`
+- Barrel `index.ts` в FSD-слайсах — разрешён и используется (публичный API слайса); избегать баррелей-агрегаторов через слои
