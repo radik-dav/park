@@ -50,6 +50,28 @@ corepack pnpm -F web dev
 
 После этого откройте `http://localhost:5173`, импортируйте сцену, добавьте/измените cuboid и проверьте, что аннотации сохраняются и восстанавливаются через backend на `http://localhost:8080`.
 
+## Docker Compose (локальный dev)
+
+Весь стек одной командой (требуется Docker):
+
+```bash
+docker compose up --build
+```
+
+Поднимаются три сервиса:
+
+| Сервис | Назначение | URL |
+|--------|------------|-----|
+| `web` | Vite dev server с hot reload | http://localhost:5173 |
+| `api` | Rust/Axum backend (прод-сборка в контейнере) | http://localhost:8080 |
+| `wasm-builder` | one-shot сборка `@pca/wasm` перед стартом `web` | — |
+
+- Аннотации хранятся в `./storage/annotations` (bind-mount в контейнер `api`).
+- Порты настраиваются через `.env` (см. `.env.example`): `WEB_PORT`, `API_PORT`, опционально `VITE_ANNOTATION_API_BASE_URL`.
+- Hot reload работает для кода фронтенда автоматически (bind-mount + HMR). Изменения парсера WASM требуют перезапуска `wasm-builder`: `docker compose up wasm-builder`; правки backend — `docker compose up --build api`.
+- Первая сборка занимает несколько минут (тулчейн Rust + wasm-pack в dev-образе); кеши Docker и named volumes (`cargo-registry`, `wasm-target`, `node-modules`) ускоряют последующие запуски.
+- При совместном использовании host- и container-режимов учитывайте, что `pnpm install` внутри контейнера создаёт linux-бинарники; при возврате к host-режиму выполните `corepack pnpm install` заново.
+
 Импорт в браузере: **PCD только ASCII**. **PLY** — ASCII и **binary** (little/big-endian), у вершин должны быть поля координат `x`, `y`, `z` (перед или после дополнительных scalar-свойств). **LAS/LAZ** (LAS 1.0–1.4 и сжатый laszip) — читаются WASM-парсером целиком, координаты применяются с учётом scale/offset из заголовка. Крупные облака чаще в binary PLY; без пересборки WASM после правок парсера вы можете увидеть устаревший лимит размера или ошибку парсинга.
 
 ## MVP scope
