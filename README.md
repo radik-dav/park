@@ -70,6 +70,17 @@ corepack pnpm -F web dev
 | `pnpm format:check` | проверка форматирования без записи |
 | `pnpm test`       | тесты по workspace (`pnpm -r test`) |
 
+## Pre-commit hook
+
+При `pnpm install` автоматически активируется **husky** (скрипт `prepare`).
+Перед каждым коммитом `lint-staged` прогоняет по стадированным файлам `packages/web`:
+
+- `eslint --fix` для `*.ts` / `*.tsx`;
+- `prettier --write` для `*.ts` / `*.tsx` / `*.css` / `*.mjs`.
+
+Продакшн-сборка веб-части разделяет чанки: `react` и `three` выносятся в отдельные
+кэшируемые файлы (`build.rolldownOptions.output.codeSplitting` в `packages/web/vite.config.ts`).
+
 ## Пакеты
 
 | Папка            | Содержимое |

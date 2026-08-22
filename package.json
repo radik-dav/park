@@ -10,6 +10,10 @@
     "format": "corepack pnpm -F web format",
     "format:check": "corepack pnpm -F web format:check",
     "lint": "corepack pnpm -r lint",
-    "test": "corepack pnpm -r test"
+    "test": "corepack pnpm -r test",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
   }
 }
