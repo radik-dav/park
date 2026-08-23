@@ -1,5 +1,7 @@
-import { StrictMode, useMemo, type ReactElement } from 'react'
+import { StrictMode, useMemo, useState, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
+
+import './index.css'
 
 import {
   restoreSceneAnnotations,
@@ -9,6 +11,7 @@ import {
   useAnnotationSaveStatusStore,
 } from '@/features/autosave-annotations'
 import { mapToAnnotationV1 } from '@/features/export-annotation'
+import { ThemeToggleButton } from '@/features/theme'
 import {
   applyFailedSceneImport,
   applySuccessfulSceneImport,
@@ -83,18 +86,39 @@ function App(): ReactElement {
     })
   }
 
+  const [isSidebarVisible, setIsSidebarVisible] = useState(true)
+
   return (
-    <main className="mx-auto max-w-6xl space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">Приложение разметки облаков точек</h1>
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
-        <div className="min-w-0 flex-1 space-y-4">
-          <ImportPointCloudPanel
-            onSceneParsed={handleSceneParsed}
-            onImportError={handleCloudImportFailed}
-          />
-          <PointCloudViewer />
+    <main className="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <div className="mx-auto flex w-full max-w-[1920px] flex-col gap-4 p-4 lg:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold lg:text-2xl">Приложение разметки облаков точек</h1>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsSidebarVisible((visible) => !visible)
+              }}
+              aria-pressed={isSidebarVisible}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {isSidebarVisible ? 'Скрыть панель' : 'Показать панель'}
+            </button>
+            <ThemeToggleButton />
+          </div>
+        </header>
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-6">
+          <div className="min-w-0 flex-1 space-y-4">
+            <ImportPointCloudPanel
+              onSceneParsed={handleSceneParsed}
+              onImportError={handleCloudImportFailed}
+            />
+            <PointCloudViewer />
+          </div>
+          {isSidebarVisible ? (
+            <CuboidAnnotationSidebar pointCloudScene={pointCloudSceneData} />
+          ) : null}
         </div>
-        <CuboidAnnotationSidebar pointCloudScene={pointCloudSceneData} />
       </div>
     </main>
   )

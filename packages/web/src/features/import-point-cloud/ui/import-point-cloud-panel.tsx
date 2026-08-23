@@ -77,13 +77,13 @@ export function ImportPointCloudPanel({
   }
 
   return (
-    <section className="space-y-3 rounded border border-slate-300 p-4">
+    <section className="space-y-3 rounded border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
       <h2>Импорт облака точек</h2>
       <p>Перетащите файл или выберите его вручную.</p>
       <div
         onDrop={(event) => void onDrop(event)}
         onDragOver={onDragOver}
-        className="rounded border border-dashed border-slate-400 p-6 text-center"
+        className="rounded border border-dashed border-slate-400 p-6 text-center dark:border-slate-600"
       >
         <p className="mb-3">
           {`Поддерживаемые форматы: ASCII .pcd; .ply — ASCII и binary (little/big-endian), координаты вершин x, y, z; .las и сжатые .laz (LAS 1.0–1.4, laszip)`}
@@ -99,7 +99,11 @@ export function ImportPointCloudPanel({
           className="hidden"
           onChange={(event) => void onInputChange(event)}
         />
-        <button type="button" onClick={openFilePicker} className="rounded border px-4 py-2">
+        <button
+          type="button"
+          onClick={openFilePicker}
+          className="rounded border border-slate-300 bg-white px-4 py-2 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+        >
           Выбрать файл
         </button>
       </div>
