@@ -1,8 +1,13 @@
 import type { PointCloudScene } from '@/entities/point-cloud'
 import { parsePointCloudFile } from '@/shared/wasm/point-cloud-parser'
+import { useToastStore } from '@/shared/ui/toast'
 import { useRef, useState, type ChangeEvent, type DragEvent, type ReactElement } from 'react'
 
 import { validatePointCloudFile, type ImportStatus } from '../model/import-state'
+
+function showErrorMessage(message: string): void {
+  useToastStore.getState().showToast('error', message)
+}
 
 interface ImportPointCloudPanelProps {
   onSceneParsed: (scene: PointCloudScene, fileName: string) => void
@@ -23,6 +28,7 @@ export function ImportPointCloudPanel({
     if (validationError !== null) {
       setStatus('error')
       setMessage(validationError)
+      showErrorMessage(validationError)
       onImportError?.()
       return
     }
@@ -43,8 +49,11 @@ export function ImportPointCloudPanel({
       if (requestId !== importRequestIdRef.current) {
         return
       }
+      const messageText =
+        error instanceof Error ? error.message : 'Ошибка парсинга файла облака точек'
       setStatus('error')
-      setMessage(error instanceof Error ? error.message : 'Ошибка парсинга файла облака точек')
+      setMessage(messageText)
+      showErrorMessage(messageText)
       onImportError?.()
     }
   }
