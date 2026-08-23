@@ -1,5 +1,5 @@
 import type { PointCloudScene } from '@/entities/point-cloud'
-import { computePointCloudBBoxCenter, type CuboidAnnotation } from '@/entities/cuboid-annotation'
+import { createDefaultCuboid, type CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { useCallback, useMemo, type ChangeEvent, type ReactElement } from 'react'
 
 import {
@@ -9,6 +9,7 @@ import {
   useCuboidAnnotationStore,
 } from '../model/use-cuboid-annotation-store'
 import { AnnotationSaveStatus } from '@/features/autosave-annotations'
+import { KeyboardShortcutsHint } from '@/features/keyboard-shortcuts'
 
 import { CuboidAnnotationListPanel } from './cuboid-annotation-list-panel'
 
@@ -46,21 +47,9 @@ export function CuboidAnnotationSidebar({
     [cuboids, selectedId]
   )
 
-  const defaultCenter = useMemo(() => {
-    if (pointCloudScene === null) {
-      return [0, 0, 0] as const
-    }
-    return computePointCloudBBoxCenter(pointCloudScene)
-  }, [pointCloudScene])
-
   const handleAddCuboid = useCallback(() => {
-    addCuboid({
-      className: 'Объект',
-      position: [defaultCenter[0], defaultCenter[1], defaultCenter[2]],
-      rotation: [0, 0, 0],
-      scale: [2, 1, 1.5],
-    })
-  }, [addCuboid, defaultCenter])
+    addCuboid(createDefaultCuboid(pointCloudScene))
+  }, [addCuboid, pointCloudScene])
 
   function handleNumericChange(
     field: keyof Pick<CuboidAnnotation, 'position' | 'rotation' | 'scale'>,
@@ -158,6 +147,8 @@ export function CuboidAnnotationSidebar({
           <EulerDegreesField cuboidAnnotation={selectedCuboid} />
         </div>
       ) : null}
+
+      <KeyboardShortcutsHint />
     </aside>
   )
 }
