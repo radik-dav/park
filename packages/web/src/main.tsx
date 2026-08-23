@@ -11,12 +11,17 @@ import {
   useAnnotationSaveStatusStore,
 } from '@/features/autosave-annotations'
 import { mapToAnnotationV1 } from '@/features/export-annotation'
+import {
+  useAnnotationKeyboardShortcuts,
+  type ShortcutTransformMode,
+} from '@/features/keyboard-shortcuts'
 import { ThemeToggleButton } from '@/features/theme'
 import {
   applyFailedSceneImport,
   applySuccessfulSceneImport,
 } from '@/features/import-point-cloud/lib/apply-scene-import'
 import { ImportPointCloudPanel } from '@/features/import-point-cloud'
+import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudScene } from '@/entities/point-cloud'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
@@ -58,6 +63,31 @@ function App(): ReactElement {
   )
 
   useAnnotationAutosave(autosaveOptions)
+
+  const shortcutHandlers = useMemo(
+    () => ({
+      isSceneLoaded: () => usePointCloudViewerStore.getState().scene !== null,
+      addCuboid: () => {
+        const scene = usePointCloudViewerStore.getState().scene
+        useCuboidAnnotationStore.getState().addCuboid(createDefaultCuboid(scene))
+      },
+      removeSelectedCuboid: () => {
+        const { selectedId, removeCuboid } = useCuboidAnnotationStore.getState()
+        if (selectedId !== null) {
+          removeCuboid(selectedId)
+        }
+      },
+      setTransformMode: (mode: ShortcutTransformMode) => {
+        useCuboidAnnotationStore.getState().setTransformMode(mode)
+      },
+      clearSelection: () => {
+        useCuboidAnnotationStore.getState().selectCuboid(null)
+      },
+    }),
+    []
+  )
+
+  useAnnotationKeyboardShortcuts(shortcutHandlers)
 
   const sessionActions = {
     resetCuboidMarkup,
