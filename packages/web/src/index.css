@@ -1,0 +1,4 @@
+@import 'tailwindcss';
+
+/* Тема по классу на <html> (по умолчанию — тёмная), не по prefers-color-scheme. */
+@custom-variant dark (&:where(.dark, .dark *));

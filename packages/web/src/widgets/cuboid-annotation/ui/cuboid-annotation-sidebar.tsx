@@ -84,7 +84,7 @@ export function CuboidAnnotationSidebar({
   }
 
   return (
-    <aside className="w-full max-w-sm shrink-0 space-y-4 rounded border border-slate-300 p-4">
+    <aside className="w-full shrink-0 space-y-4 rounded border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 lg:w-96">
       <div className="space-y-2">
         <h2 className="text-lg font-semibold" id="cuboid-annotation-toolbar-heading">
           Cuboid аннотации ({cuboidsCountLabel})
@@ -94,19 +94,23 @@ export function CuboidAnnotationSidebar({
           type="button"
           disabled={pointCloudScene === null}
           onClick={handleAddCuboid}
-          className="w-full rounded border border-emerald-600 bg-emerald-600 px-3 py-2 text-sm font-medium text-white disabled:border-slate-300 disabled:bg-slate-300"
+          className="w-full rounded border border-emerald-600 bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:border-slate-300 disabled:bg-slate-300 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500 dark:hover:bg-slate-800"
         >
           Добавить бокс
         </button>
         {pointCloudScene === null ? (
-          <p className="text-sm text-slate-500">Загрузите облако точек, чтобы размечать боксы.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Загрузите облако точек, чтобы размечать боксы.
+          </p>
         ) : null}
       </div>
 
       <fieldset className="space-y-1">
-        <legend className="text-sm font-medium text-slate-700">Режим TransformControls</legend>
+        <legend className="text-sm font-medium text-slate-700 dark:text-slate-300">
+          Режим TransformControls
+        </legend>
         <select
-          className="w-full rounded border px-2 py-1 text-sm"
+          className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           value={transformMode}
           onChange={(event): void => {
             setTransformMode(event.target.value as TransformControlMode)
@@ -132,7 +136,7 @@ export function CuboidAnnotationSidebar({
               type="text"
               value={selectedCuboid.className}
               onChange={handleClassInput}
-              className="rounded border px-2 py-1 font-normal"
+              className="rounded border border-slate-300 bg-white px-2 py-1 font-normal dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               aria-label="Класс аннотации"
             />
           </label>
@@ -171,7 +175,9 @@ function NumericTripleField(props: {
   return (
     <fieldset className="space-y-1">
       <legend className="sr-only">{props.label}</legend>
-      <p className="text-xs uppercase tracking-wide text-slate-500">{props.label}</p>
+      <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        {props.label}
+      </p>
       <div className="grid grid-cols-3 gap-2">
         {axes.map(({ index, suffix }) => (
           <label key={`${props.label}-${suffix}`} className="flex flex-col gap-0.5 text-xs">
@@ -179,7 +185,7 @@ function NumericTripleField(props: {
             <input
               type="number"
               step={0.001}
-              className="rounded border px-1 py-0.5 font-mono"
+              className="rounded border border-slate-300 bg-white px-1 py-0.5 font-mono dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               value={props.values[index]}
               onChange={(event) => {
                 props.onChange(index, event.target.value)
@@ -201,7 +207,9 @@ function EulerDegreesField(props: { cuboidAnnotation: CuboidAnnotation }): React
 
   return (
     <fieldset className="space-y-1">
-      <legend className="text-xs uppercase tracking-wide text-slate-500">Угол (Euler, °)</legend>
+      <legend className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        Угол (Euler, °)
+      </legend>
       <div className="grid grid-cols-3 gap-2">
         {(
           [
@@ -215,7 +223,7 @@ function EulerDegreesField(props: { cuboidAnnotation: CuboidAnnotation }): React
             <input
               type="number"
               step={0.1}
-              className="rounded border px-1 py-0.5 font-mono"
+              className="rounded border border-slate-300 bg-white px-1 py-0.5 font-mono dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               value={rotationDeg[axisOrdinal]}
               onChange={(event): void => {
                 const nextDegSpinners = [...rotationDeg] as [number, number, number]

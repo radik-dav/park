@@ -27,7 +27,7 @@ export function ExportAnnotationButton(): ReactElement {
       type="button"
       onClick={handleExport}
       disabled={disabled}
-      className="rounded border px-4 py-2 disabled:opacity-40 disabled:cursor-not-allowed"
+      className="rounded border border-slate-300 bg-white px-4 py-2 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
     >
       Экспорт JSON
     </button>

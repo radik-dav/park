@@ -1,9 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Point Cloud App</title>
+    <script>
+      // Применяем сохранённую тему до первой отрисовки, чтобы не было вспышки.
+      ;(function () {
+        try {
+          var stored = window.localStorage.getItem('pca-theme')
+          document.documentElement.classList.toggle('dark', stored !== 'light')
+        } catch (e) {
+          /* localStorage недоступен — остаётся тёмная тема по умолчанию */
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -379,7 +379,7 @@ export function PointCloudViewer(): ReactElement {
 
   if (sceneData === null) {
     return (
-      <section className="space-y-2 rounded border border-slate-300 p-4">
+      <section className="space-y-2 rounded border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
         <h2>Просмотр облака точек</h2>
         <p>Сцена пока не загружена</p>
       </section>
@@ -387,18 +387,18 @@ export function PointCloudViewer(): ReactElement {
   }
 
   return (
-    <section className="space-y-2 rounded border border-slate-300 p-4">
+    <section className="space-y-2 rounded border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
       <h2>Просмотр облака точек</h2>
       <p>Формат: {sceneData.format}</p>
       <p>Точек: {sceneData.points.length}</p>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-slate-600 dark:text-slate-300">
         Вращение — левая кнопка мыши, панорамирование — правая, масштаб — колёсико. Один короткий
         левый клик по боксу выделяет его; манипулятор активен у выделенного.
       </p>
       <ExportAnnotationButton />
       <div
         ref={mountRef}
-        className="h-[min(55vh,480px)] w-full min-h-[280px] rounded border border-slate-200"
+        className="h-[min(55vh,480px)] w-full min-h-[280px] rounded border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950"
       />
     </section>
   )
