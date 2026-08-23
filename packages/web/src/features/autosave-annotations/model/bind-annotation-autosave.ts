@@ -7,6 +7,8 @@ export interface BindAnnotationAutosaveOptions {
   persistAnnotations: (fileName: string, cuboids: readonly CuboidAnnotation[]) => Promise<void>
   onUnsaved: () => void
   onSaved: () => void
+  /** Вызывается при неудачной попытке сохранения (например, backend недоступен). */
+  onError?: (() => void) | undefined
   shouldSkipPersist?: () => boolean
 }
 
@@ -38,6 +40,7 @@ export function bindAnnotationAutosave(options: BindAnnotationAutosaveOptions): 
       })
       .catch(() => {
         // статус остаётся unsaved, чтобы пользователь видел, что синхронизация не завершилась
+        options.onError?.()
       })
       .finally(() => {
         isPersisting = false
