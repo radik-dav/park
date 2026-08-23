@@ -52,6 +52,41 @@ describe('bindAnnotationAutosave', () => {
     unbind()
   })
 
+  it('вызывает onError при неудачном persist и не падает', async () => {
+    let cuboids: CuboidAnnotation[] = []
+    const listeners = new Set<() => void>()
+    const onError = vi.fn()
+    const onSaved = vi.fn()
+    const persistAnnotations = vi.fn().mockRejectedValue(new Error('network down'))
+
+    const unbind = bindAnnotationAutosave({
+      getFileName: () => 'scene.pcd',
+      getCuboids: () => cuboids,
+      subscribeCuboids: (listener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      persistAnnotations,
+      onUnsaved: vi.fn(),
+      onSaved,
+      onError,
+    })
+
+    cuboids = [sampleCuboid]
+    listeners.forEach((listener) => {
+      listener()
+    })
+
+    await flushMicrotasks()
+
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onSaved).not.toHaveBeenCalled()
+
+    unbind()
+  })
+
   it('не сохраняет без имени файла сцены', () => {
     const listeners = new Set<() => void>()
     const persistAnnotations = vi.fn().mockResolvedValue(undefined)
