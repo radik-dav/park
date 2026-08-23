@@ -1,164 +1,69 @@
 # Point Cloud Annotation Platform
 
-Платформа разметки с поддержкой облаков точек (PCD, PLY, LAS/LAZ) и self-hosted сценарием. Монорепозиторий на **pnpm** (workspaces).
+[![CI](https://github.com/radik-dav/point-cloud-app/actions/workflows/ci.yml/badge.svg)](https://github.com/radik-dav/point-cloud-app/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-## Требования
+Self-hosted инструмент разметки облаков точек 3D-кубоидами: локальный запуск, тёмная тема по умолчанию, автосохранение аннотаций на backend и экспорт разметки в JSON по формализованной схеме.
 
-- [Node.js](https://nodejs.org/) (рекомендуется LTS, актуальная LTS-ветка)
-- [pnpm](https://pnpm.io/) — версия зафиксирована в `package.json` (`packageManager`); удобно вызывать через **Corepack**: `corepack enable` и далее `corepack pnpm …`
+![Обзор приложения: 3D-вьювер с облаком точек, выделенный cuboid, панель аннотаций](docs/assets/app-overview.png)
 
-## Быстрый старт (фронт)
+## Возможности (MVP)
 
-Из корня репозитория:
+- **Импорт облаков точек**: `.pcd` (ASCII), `.ply` (ASCII и binary little/big-endian), `.las`/`.laz` (LAS 1.0–1.4, включая сжатый laszip) — drag&drop или файловый пикер, до 512 МБ.
+- **3D-просмотр**: Three.js (`OrbitControls`: вращение ЛКМ, панорамирование ПКМ, зум колёсиком), цвет точек — градиент по высоте Z.
+- **Cuboid-аннотации**: создание, выбор, удаление; перемещение/вращение/масштаб мышью (`TransformControls`) или численно в сайдбаре; классы объектов текстом.
+- **Горячие клавиши** для всех частых действий (таблица ниже).
+- **Автосохранение и восстановление**: аннотации автоматически уходят на backend и подхватываются при повторном открытии той же сцены.
+- **Экспорт** аннотаций в JSON по схеме [v1](./docs/annotation-schema-v1.md).
+- **Устойчивость**: error boundary, toast-уведомления об ошибках, приложение продолжает работать при недоступном backend.
+- Single-user режим без авторизации; одна сцена за раз.
 
-```bash
-corepack pnpm install
-corepack pnpm -F wasm build
-corepack pnpm dev
-```
+## Быстрый старт
 
-Приложение: **http://localhost:5173** (Vite).  
-Шаг сборки WASM обязателен перед первым запуском UI и после изменений в `packages/wasm`.
+### Вариант 1 — Docker Compose (весь стек одной командой)
 
-## Autosave / Restore в dev
-
-HTTP autosave/restore аннотаций работает только при запущенном backend `packages/api`.
-
-- По умолчанию frontend в dev-режиме отправляет запросы аннотаций в `http://localhost:8080/api/...`.
-- Backend в dev по CORS принимает frontend только с origin `http://localhost:5173` и `http://127.0.0.1:5173`.
-- При необходимости base URL можно переопределить через `VITE_ANNOTATION_API_BASE_URL`, например:
+Требуется только Docker:
 
 ```bash
-VITE_ANNOTATION_API_BASE_URL=http://localhost:8080 corepack pnpm -F web dev
-```
-
-- Вне dev-режима client использует относительный путь `/api/...`, чтобы не ломать сценарии с reverse proxy.
-
-Минимальная локальная проверка полного flow:
-
-```bash
-corepack pnpm install
-corepack pnpm -F wasm build
-
-# terminal 1
-cd packages/api
-cargo run
-
-# terminal 2
-corepack pnpm -F web dev
-```
-
-После этого откройте `http://localhost:5173`, импортируйте сцену, добавьте/измените cuboid и проверьте, что аннотации сохраняются и восстанавливаются через backend на `http://localhost:8080`.
-
-## Docker Compose (локальный dev)
-
-Весь стек одной командой (требуется Docker):
-
-```bash
+git clone https://github.com/radik-dav/point-cloud-app.git
+cd point-cloud-app
 docker compose up --build
 ```
 
-Поднимаются три сервиса:
+| Сервис | URL |
+|---|---|
+| Веб-приложение (Vite, hot reload) | http://localhost:5173 |
+| API аннотаций (Rust/Axum) | http://localhost:8080 |
 
-| Сервис | Назначение | URL |
-|--------|------------|-----|
-| `web` | Vite dev server с hot reload | http://localhost:5173 |
-| `api` | Rust/Axum backend (прод-сборка в контейнере) | http://localhost:8080 |
-| `wasm-builder` | one-shot сборка `@pca/wasm` перед стартом `web` | — |
+Аннотации сохраняются в `./storage/annotations`. Порты настраиваются через `.env` (см. `.env.example`). Первая сборка занимает несколько минут.
 
-- Аннотации хранятся в `./storage/annotations` (bind-mount в контейнер `api`).
-- Порты настраиваются через `.env` (см. `.env.example`): `WEB_PORT`, `API_PORT`, опционально `VITE_ANNOTATION_API_BASE_URL`.
-- Hot reload работает для кода фронтенда автоматически (bind-mount + HMR). Изменения парсера WASM требуют перезапуска `wasm-builder`: `docker compose up wasm-builder`; правки backend — `docker compose up --build api`.
-- Первая сборка занимает несколько минут (тулчейн Rust + wasm-pack в dev-образе); кеши Docker и named volumes (`cargo-registry`, `wasm-target`, `node-modules`) ускоряют последующие запуски.
-- При совместном использовании host- и container-режимов учитывайте, что `pnpm install` внутри контейнера создаёт linux-бинарники; при возврате к host-режиму выполните `corepack pnpm install` заново.
+### Вариант 2 — ручной dev-режим
 
-Импорт в браузере: **PCD только ASCII**. **PLY** — ASCII и **binary** (little/big-endian), у вершин должны быть поля координат `x`, `y`, `z` (перед или после дополнительных scalar-свойств). **LAS/LAZ** (LAS 1.0–1.4 и сжатый laszip) — читаются WASM-парсером целиком, координаты применяются с учётом scale/offset из заголовка. Крупные облака чаще в binary PLY; без пересборки WASM после правок парсера вы можете увидеть устаревший лимит размера или ошибку парсинга.
-
-## MVP scope
-
-Первый релиз сфокусирован на single-user сценарии разметки одной point cloud сцены 3D-кубоидами. Подробный scope, MVP-фичи и non-goals описаны в [docs/mvp-scope.md](./docs/mvp-scope.md).
-
-Формат JSON-аннотаций (exchange) для MVP, схема и пример: [docs/annotation-schema-v1.md](./docs/annotation-schema-v1.md) · [`docs/schemas/pca-annotation.v1.schema.json`](./docs/schemas/pca-annotation.v1.schema.json) · [`examples/annotation-v1.json`](./examples/annotation-v1.json).
-
-## Скрипты в корне
-
-| Скрипт            | Назначение |
-|-------------------|------------|
-| `pnpm dev`        | dev-сервер UI (`@pca/web`) |
-| `pnpm build`      | сборка **WASM** (`@pca/wasm`) и веб-части (`@pca/web`) |
-| `pnpm typecheck`  | `tsc --noEmit` для `packages/web` |
-| `pnpm lint`       | линт во всех пакетах, где определён скрипт `lint` |
-| `pnpm format`     | Prettier, пакет `web` |
-| `pnpm format:check` | проверка форматирования без записи |
-| `pnpm test`       | тесты по workspace (`pnpm -r test`) |
-
-## Pre-commit hook
-
-При `pnpm install` автоматически активируется **husky** (скрипт `prepare`).
-Перед каждым коммитом `lint-staged` прогоняет по стадированным файлам `packages/web`:
-
-- `eslint --fix` для `*.ts` / `*.tsx`;
-- `prettier --write` для `*.ts` / `*.tsx` / `*.css` / `*.mjs`.
-
-Продакшн-сборка веб-части разделяет чанки: `react` и `three` выносятся в отдельные
-кэшируемые файлы (`build.rolldownOptions.output.codeSplitting` в `packages/web/vite.config.ts`).
-
-## Пакеты
-
-| Папка            | Содержимое |
-|------------------|------------|
-| `packages/web`   | React 19, Vite 8, TypeScript, FSD, ESLint/Prettier |
-| `packages/shared`| общие TypeScript-типы и утилиты |
-| `packages/api`   | **Rust** (Axum) — HTTP API для сохранения и загрузки JSON-аннотаций сцен |
-| `packages/wasm`  | **Rust** → **WASM** (парсинг point cloud-файлов `.pcd` / `.ply`) |
-
-`pnpm` workspace включает **web**, **shared** и **wasm**; `api` подключается через **Cargo**.
-
-## Бэкенд (Rust, `packages/api`)
+Нужны Node.js LTS, pnpm (Corepack), Rust и [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/):
 
 ```bash
-cd packages/api
-cargo run
+corepack pnpm install
+corepack pnpm -F wasm build   # обязательно перед первым запуском UI
+
+# terminal 1 — backend
+cd packages/api && cargo run
+
+# terminal 2 — frontend
+corepack pnpm dev
 ```
 
-По умолчанию сервер слушает `http://localhost:8080` и использует `STORAGE_PATH=./storage`.
-Для dev CORS разрешены только `http://localhost:5173` и `http://127.0.0.1:5173`.
+Приложение: **http://localhost:5173**. В dev-режиме фронтенд отправляет запросы аннотаций на `http://localhost:8080` (переопределяется через `VITE_ANNOTATION_API_BASE_URL`).
 
-Для сквозной проверки autosave/restore UI ожидает backend именно по `http://localhost:8080`, если не задан `VITE_ANNOTATION_API_BASE_URL`.
+## Урок: разметка сцены за 5 минут
 
-MVP API аннотаций:
-
-- `POST /api/annotations` — сохранить JSON-документ аннотаций сцены;
-- `GET /api/annotations/:scene_id` — загрузить ранее сохранённый JSON-документ;
-- файлы сохраняются в `STORAGE_PATH/annotations`.
-
-## Rust / WASM
-
-Сборка WASM-пакета из корня репозитория:
-
-```bash
-corepack pnpm -F wasm build
-```
-
-Альтернатива для unit-тестов Rust-парсера:
-
-```bash
-cd packages/wasm
-cargo test -p pca-wasm
-```
-
-## Импорт point cloud в UI (MVP)
-
-- Веб-приложение поддерживает выбор файла через drag&drop и через стандартный file picker.
-- Поддерживаются: `.pcd` (ASCII), `.ply` (ASCII и binary), `.las`/`.laz` (LAS 1.0–1.4, laszip).
-- Во время обработки показываются состояния: загрузка, успех, ошибка.
-- Парсинг выполняется только в `packages/wasm` (Rust/WASM), после успешного парсинга сцена передаётся в viewer и визуализируется через Three.js.
-
-### Интерфейс (тема и лейаут)
-
-- **Тёмная тема включена по умолчанию**; переключатель в шапке меняет тему без перезагрузки, выбор сохраняется в localStorage.
-- Лейаут адаптивный (Flexbox): на широких экранах вьювер и сайдбар рядом, контейнер до 1920px без горизонтального скролла.
-- Боковая панель аннотаций сворачивается кнопкой **«Скрыть панель»** — вьювер занимает всю ширину.
+1. **Запустите приложение** любым способом выше и откройте http://localhost:5173.
+2. **Загрузите облако**: нажмите «Выбрать файл» (или перетащите файл в пунктирную зону) и выберите `examples/demo-scene.pcd` из этого репозитория — синтетическая сцена с «зданием», «деревом» и «машиной». Подойдёт и любой ваш `.pcd`/`.ply`/`.las`/`.laz`.
+3. **Осмотритесь**: вращайте сцену ЛКМ, панорамируйте ПКМ, приближайте колёсиком. Цвет точек показывает высоту: синий — низ, красный — верх.
+4. **Добавьте бокс**: нажмите `N` (или кнопку «Добавить бокс» в сайдбаре). Бокс появится в центре сцены и выделится подсветкой рёбер.
+5. **Разместите бокс на объекте**: режим манипулятора — `G` (перемещение), `R` (вращение), `S` (масштаб) или выберите режим в сайдбаре; тяните цветные оси манипулятора. Точные значения позиции/размеров/углов можно ввести численно в блоке «Свойства выделенного», там же задайте класс, например `Машина`.
+6. **Проверьте автосохранение**: статус «Сохранено» в сайдбаре означает, что аннотации ушли на backend. Перезагрузите страницу, снова загрузите тот же файл — разметка восстановится.
+7. **Экспортируйте результат**: кнопка «Экспорт JSON» скачает документ аннотаций по схеме [v1](./docs/annotation-schema-v1.md) (структура — [`docs/schemas/pca-annotation.v1.schema.json`](./docs/schemas/pca-annotation.v1.schema.json), пример — [`examples/annotation-v1.json`](./examples/annotation-v1.json)).
+8. **Удалите ненужное**: выделите бокс в списке и нажмите `Delete` (или кнопку «Удалить» в строке).
 
 ### Горячие клавиши
 
@@ -173,24 +78,48 @@ cargo test -p pca-wasm
 | `S` | Режим масштабирования (scale) |
 | `Escape` | Снять выделение |
 
-### 3D viewer (Three.js)
+### Интерфейс
 
-- Сцена с камерой, рендерером (`WebGLRenderer`), освещением (ambient + hemisphere + directional) и **`OrbitControls`** (вращение ЛКМ, панорамирование ПКМ, масштаб колёсиком).
-- Облако — `Points` с `BufferGeometry`: атрибуты **`position`** и **`color`** (градиент по высоте Z: низ — синий, верх — красный).
-- Размер canvas подстраивается под контейнер через **`ResizeObserver`**.
-- Целевая производительность **≥30 FPS для ~1M точек** на типичном GPU зависит от железа; проверяйте вручную в DevTools (**Performance**/FPS) после импорта большого файла.
+- **Тёмная тема по умолчанию**; переключатель в шапке меняет тему без перезагрузки, выбор сохраняется в localStorage.
+- Лейаут адаптивный (Flexbox): на широких экранах вьювер и сайдбар рядом, контейнер до 1920px без горизонтального скролла.
+- Боковая панель аннотаций сворачивается кнопкой **«Скрыть панель»**.
 
-### Cuboid (3D bounding box)
+## Архитектура
 
-- Добавление бокса — кнопка **«Добавить бокс»** в боковой панели (после загрузки облака).- Редактирование — **TransformControls**: перемещение, вращение, масштаб (режим выбирается в сайдбаре).
-- Выделение — короткий ЛКМ по боксу или выбор в списке в сайдбаре; выделенный бокс подсвечен цветом рёбер.
-- Свойства (позиция, масштаб, углы в градусах, класс) редактируются в сайдбаре.
-- При загрузке нового облака или ошибке импорта список боксов сбрасывается.
+Монорепозиторий: **pnpm workspaces** (web, shared, wasm) + **Cargo workspace** (api, wasm).
 
-## Архитектура и соглашения
+| Пакет | Стек | Назначение |
+|---|---|---|
+| `packages/web` | React 19, Vite 8, TS strict, Zustand 5, Tailwind 4, Three.js | UI: импорт, 3D-вьювер, панель аннотаций (FSD) |
+| `packages/shared` | TypeScript | Общие константы (лимит размера файла) |
+| `packages/wasm` | Rust → WASM (wasm-pack) | Парсинг `.pcd` / `.ply` / `.las` / `.laz` |
+| `packages/api` | Rust, Axum 8 | REST API: `POST /api/annotations`, `GET /api/annotations/{scene_id}`; файловое хранилище |
 
-- Ограничения: парсинг облаков точек только через **WASM**; `HF_TOKEN` не попадает на фронт; новые фичи согласовывать с ADR в `docs/`, если принято в команде.
+**Парсинг облаков точек выполняется только на стороне браузера в WebAssembly-модуле** (`packages/wasm`, крейты на Rust): PCD/PLY парсятся вручную, LAS/LAZ — через крейт `las` c поддержкой laszip-декомпрессии. Благодаря WASM тяжёлые файлы (до 512 МБ) не блокируют UI и не требуют пересылки на сервер для отображения. После правок парсера пересобирайте модуль: `corepack pnpm -F wasm build`.
 
-## Переменные окружения (бэкенд, ориентир)
+## Разработка
 
-Примеры: `DATABASE_URL`, `STORAGE_PATH`, `HF_TOKEN`, `PORT`, `RUST_LOG`.
+| Скрипт | Назначение |
+|---|---|
+| `corepack pnpm dev` | dev-сервер UI |
+| `corepack pnpm build` | сборка WASM + web |
+| `corepack pnpm typecheck` / `lint` / `test` / `format` | проверки веб-части |
+| `cargo test --workspace` | Rust-тесты (api + wasm) |
+| `cargo clippy --workspace --all-targets` / `cargo fmt --all --check` | линт и форматирование Rust |
+
+- **CI** (GitHub Actions): на push в `main` и PR — job'ы `web` (lint+typecheck+test), `rust` (fmt+clippy+test), `build` (полная сборка).
+- **Pre-commit**: husky + lint-staged — `eslint --fix` и `prettier --write` по стадированным файлам.
+- Контекст для AI-агентов: [`AGENTS.md`](./AGENTS.md) (корень) и `packages/*/AGENTS.md`.
+- Решения по архитектуре фиксируются ADR: [`docs/adr.md`](./docs/adr.md). Scope MVP: [`docs/mvp-scope.md`](./docs/mvp-scope.md).
+
+### Переменные окружения
+
+| Переменная | Где | По умолчанию | Назначение |
+|---|---|---|---|
+| `STORAGE_PATH` | api | `./storage` | Каталог хранения JSON-аннотаций |
+| `PORT` | api | `8080` | Порт backend |
+| `VITE_ANNOTATION_API_BASE_URL` | web | `http://localhost:8080` в dev | Base URL API аннотаций |
+
+## Лицензия
+
+[MIT](./LICENSE)
