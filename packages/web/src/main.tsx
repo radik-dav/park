@@ -24,8 +24,14 @@ import { ImportPointCloudPanel } from '@/features/import-point-cloud'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudScene } from '@/entities/point-cloud'
+import { ErrorBoundary } from '@/shared/ui/error-boundary'
+import { ToastViewport, useToastStore } from '@/shared/ui/toast'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { PointCloudViewer, usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
+
+function showErrorMessage(message: string): void {
+  useToastStore.getState().showToast('error', message)
+}
 
 function App(): ReactElement {
   const pointCloudSceneData = usePointCloudViewerStore((state) => state.scene)
@@ -57,6 +63,9 @@ function App(): ReactElement {
         })
 
         await saveAnnotations(document)
+      },
+      onPersistError: () => {
+        showErrorMessage('Не удалось сохранить аннотации: проверьте доступность backend')
       },
     }),
     []
@@ -94,10 +103,12 @@ function App(): ReactElement {
     setScene,
     clearScene,
     restoreAnnotationsForScene: (fileName: string) => {
-      void restoreSceneAnnotations(fileName, {
+      restoreSceneAnnotations(fileName, {
         replaceCuboids: (cuboids) => {
           useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
         },
+      }).catch(() => {
+        showErrorMessage('Не удалось загрузить сохранённые аннотации сцены')
       })
     },
   }
@@ -162,6 +173,9 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+    <ToastViewport />
   </StrictMode>
 )

@@ -13,14 +13,22 @@ export interface UseAnnotationAutosaveOptions {
   getCuboids: () => readonly CuboidAnnotation[]
   subscribeCuboids: (listener: () => void) => () => void
   persistAnnotations: (fileName: string, cuboids: readonly CuboidAnnotation[]) => Promise<void>
+  /** Вызывается при неудачной попытке сохранения (например, backend недоступен). */
+  onPersistError?: () => void
   shouldSkipPersist?: () => boolean
 }
 
 export function useAnnotationAutosave(options: UseAnnotationAutosaveOptions): void {
   const markUnsaved = useAnnotationSaveStatusStore((state) => state.markUnsaved)
   const markSaved = useAnnotationSaveStatusStore((state) => state.markSaved)
-  const { getCuboids, getFileName, persistAnnotations, shouldSkipPersist, subscribeCuboids } =
-    options
+  const {
+    getCuboids,
+    getFileName,
+    onPersistError,
+    persistAnnotations,
+    shouldSkipPersist,
+    subscribeCuboids,
+  } = options
 
   useEffect(() => {
     const unbind = bindAnnotationAutosave({
@@ -30,6 +38,7 @@ export function useAnnotationAutosave(options: UseAnnotationAutosaveOptions): vo
       persistAnnotations,
       onUnsaved: markUnsaved,
       onSaved: markSaved,
+      onError: onPersistError,
       shouldSkipPersist: () => isAnnotationAutosaveSuppressed() || shouldSkipPersist?.() === true,
     })
 
@@ -39,6 +48,7 @@ export function useAnnotationAutosave(options: UseAnnotationAutosaveOptions): vo
     getFileName,
     markSaved,
     markUnsaved,
+    onPersistError,
     persistAnnotations,
     shouldSkipPersist,
     subscribeCuboids,
