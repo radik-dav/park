@@ -64,6 +64,16 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 ## Roadmap (НЕ реализовано — не описывать как текущее)
 
-- CQRS / hexagonal домен, sqlx/БД (сейчас — файлы JSON).
-- Импорт датасетов с HuggingFace (SSE) — спека в `docs/roadmap-huggingface-import.md`.
-- Прочие типы аннотаций (кроме cuboid), multi-user, review workflow, Potree/LOD.
+План развития ведётся вехами M5–M10 в GitHub Issues (M1–M4 закрыты):
+
+| Веха | Тема |
+|---|---|
+| [M5](https://github.com/radik-dav/point-cloud-app/milestone/5) | Надёжность и качество базы (undo/redo, e2e, релизы) |
+| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite, реестр сцен, ревизии |
+| [M7](https://github.com/radik-dav/point-cloud-app/milestone/7) | Производительность больших облаков (Worker, LOD) |
+| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace — спека в `docs/roadmap-huggingface-import.md` |
+| [M9](https://github.com/radik-dav/point-cloud-app/milestone/9) | Классы с цветами, экспорт KITTI/nuScenes, UX |
+| [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user, review workflow |
+
+Не реализовано сейчас: БД (сейчас — файлы JSON), HuggingFace-импорт, прочие типы
+аннотаций (кроме cuboid), multi-user, review workflow, Potree/LOD, CQRS.
