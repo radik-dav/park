@@ -41,6 +41,10 @@ export function CuboidAnnotationSidebar({
   const setTransformMode = useCuboidAnnotationStore((state) => state.setTransformMode)
   const updateCuboidClass = useCuboidAnnotationStore((state) => state.updateCuboidClass)
   const updateCuboidTransform = useCuboidAnnotationStore((state) => state.updateCuboidTransform)
+  const undo = useCuboidAnnotationStore((state) => state.undo)
+  const redo = useCuboidAnnotationStore((state) => state.redo)
+  const canUndo = useCuboidAnnotationStore((state) => state.undoStack.length > 0)
+  const canRedo = useCuboidAnnotationStore((state) => state.redoStack.length > 0)
 
   const selectedCuboid = useMemo(
     () => cuboids.find((item) => item.id === selectedId),
@@ -87,6 +91,24 @@ export function CuboidAnnotationSidebar({
         >
           Добавить бокс
         </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            className="flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Отменить
+          </button>
+          <button
+            type="button"
+            onClick={redo}
+            disabled={!canRedo}
+            className="flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Повторить
+          </button>
+        </div>
         {pointCloudScene === null ? (
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Загрузите облако точек, чтобы размечать боксы.
