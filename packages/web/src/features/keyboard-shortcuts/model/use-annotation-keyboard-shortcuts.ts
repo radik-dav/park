@@ -9,6 +9,8 @@ export interface AnnotationShortcutHandlers {
   removeSelectedCuboid: () => void
   setTransformMode: (mode: ShortcutTransformMode) => void
   clearSelection: () => void
+  undo: () => void
+  redo: () => void
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -26,7 +28,9 @@ function isTypingTarget(target: EventTarget | null): boolean {
 /**
  * Глобальные горячие клавиши разметки:
  * N — новый бокс, Delete/Backspace — удалить выбранный, G/R/S — режим манипулятора,
- * Escape — снять выделение. Игнорируются при вводе в полях и с модификаторами.
+ * Escape — снять выделение; Ctrl/Cmd+Z — отменить, Ctrl/Cmd+Shift+Z и Ctrl/Cmd+Y — повторить.
+ * Игнорируются при вводе в полях (чтобы работать с текстом, как ожидает ОС/браузер);
+ * одиночные клавиши дополнительно игнорируются с любыми модификаторами.
  */
 export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandlers): void {
   const handlersRef = useRef(handlers)
@@ -37,16 +41,33 @@ export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandl
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return
-      }
       if (isTypingTarget(event.target)) {
         return
       }
 
       const current = handlersRef.current
+      const key = event.key.toLowerCase()
 
-      switch (event.key.toLowerCase()) {
+      // Сочетания с модификаторами: только undo/redo, остальное не наше.
+      if (event.metaKey || event.ctrlKey) {
+        if (key === 'z') {
+          event.preventDefault()
+          if (event.shiftKey) {
+            current.redo()
+          } else {
+            current.undo()
+          }
+        } else if (key === 'y') {
+          event.preventDefault()
+          current.redo()
+        }
+        return
+      }
+      if (event.altKey) {
+        return
+      }
+
+      switch (key) {
         case 'n':
           if (current.isSceneLoaded()) {
             event.preventDefault()
