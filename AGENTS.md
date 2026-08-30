@@ -32,13 +32,14 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | `corepack pnpm dev` | dev-сервер UI |
 | `corepack pnpm build` | сборка WASM + web |
 | `corepack pnpm typecheck` / `lint` / `test` / `format` | проверки веб-части |
+| `corepack pnpm test:e2e` | e2e Playwright (критический путь); нужен собранный `@pca/wasm`, при первом запуске — `corepack pnpm -F web exec playwright install chromium` |
 | `cargo test --workspace` | Rust-тесты (api + wasm) |
 | `cargo clippy --workspace --all-targets` | линт Rust |
 | `cargo fmt --all --check` | форматирование Rust |
 
 ## CI и pre-commit
 
-- **CI** (`.github/workflows/ci.yml`): на push в `main` и PR — job'ы `web` (lint+typecheck+test, требует предварительной сборки WASM: vitest резолвит `@pca/wasm`), `rust` (fmt+clippy `-D warnings`+test), `build` (полная wasm+web сборка).
+- **CI** (`.github/workflows/ci.yml`): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e Playwright, требует предварительной сборки WASM: vitest и dev-сервер резолвят `@pca/wasm`), `rust` (fmt+clippy `-D warnings`+test), `build` (полная wasm+web сборка).
 - **Pre-commit**: husky (корень) + lint-staged (`packages/web`) — `eslint --fix` + `prettier --write` по стадированным файлам. lint-staged на v15: системный git 2.18, v17 требует ≥2.32.
 
 ## Workflow репозитория

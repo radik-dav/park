@@ -106,10 +106,11 @@ corepack pnpm dev
 | `corepack pnpm dev` | dev-сервер UI |
 | `corepack pnpm build` | сборка WASM + web |
 | `corepack pnpm typecheck` / `lint` / `test` / `format` | проверки веб-части |
+| `corepack pnpm test:e2e` | e2e-тесты Playwright по критическому пути (нужен собранный `@pca/wasm`; при первом запуске — `corepack pnpm -F web exec playwright install chromium`) |
 | `cargo test --workspace` | Rust-тесты (api + wasm) |
 | `cargo clippy --workspace --all-targets` / `cargo fmt --all --check` | линт и форматирование Rust |
 
-- **CI** (GitHub Actions): на push в `main` и PR — job'ы `web` (lint+typecheck+test), `rust` (fmt+clippy+test), `build` (полная сборка).
+- **CI** (GitHub Actions): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e), `rust` (fmt+clippy+test), `build` (полная сборка).
 - **Pre-commit**: husky + lint-staged — `eslint --fix` и `prettier --write` по стадированным файлам.
 - Контекст для AI-агентов: [`AGENTS.md`](./AGENTS.md) (корень) и `packages/*/AGENTS.md`.
 - Решения по архитектуре фиксируются ADR: [`docs/adr.md`](./docs/adr.md). Scope MVP: [`docs/mvp-scope.md`](./docs/mvp-scope.md).
