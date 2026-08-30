@@ -50,3 +50,6 @@ packages/wasm/pkg/
 
 # Local annotation storage (compose volume mount target)
 /storage/
+
+# Playwright MCP session artifacts
+.playwright-mcp/

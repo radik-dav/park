@@ -3,11 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAnnotationKeyboardShortcuts } from './use-annotation-keyboard-shortcuts'
 
-function pressKey(key: string, target?: HTMLElement): void {
+function pressKey(
+  key: string,
+  target?: HTMLElement,
+  modifiers?: { ctrl?: boolean; meta?: boolean; shift?: boolean }
+): void {
   const event = new KeyboardEvent('keydown', {
     key,
     bubbles: true,
     cancelable: true,
+    ctrlKey: modifiers?.ctrl === true,
+    metaKey: modifiers?.meta === true,
+    shiftKey: modifiers?.shift === true,
   })
   ;(target ?? window).dispatchEvent(event)
 }
@@ -21,6 +28,8 @@ function setupHandlers(
     removeSelectedCuboid: vi.fn(),
     setTransformMode: vi.fn(),
     clearSelection: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
     ...overrides,
   }
 }
@@ -94,6 +103,49 @@ describe('useAnnotationKeyboardShortcuts', () => {
     })
 
     expect(handlers.setTransformMode).not.toHaveBeenCalled()
+  })
+
+  it('Ctrl+Z вызывает undo, Ctrl+Shift+Z и Ctrl+Y — redo', () => {
+    act(() => {
+      pressKey('z', undefined, { ctrl: true })
+    })
+    expect(handlers.undo).toHaveBeenCalledTimes(1)
+    expect(handlers.redo).not.toHaveBeenCalled()
+
+    act(() => {
+      pressKey('z', undefined, { ctrl: true, shift: true })
+    })
+    act(() => {
+      pressKey('y', undefined, { ctrl: true })
+    })
+    expect(handlers.redo).toHaveBeenCalledTimes(2)
+
+    act(() => {
+      pressKey('z', undefined, { meta: true })
+    })
+    expect(handlers.undo).toHaveBeenCalledTimes(2)
+  })
+
+  it('Ctrl+Z в поле ввода не перехватывается (нативный undo текста)', () => {
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+
+    act(() => {
+      pressKey('z', input, { ctrl: true })
+    })
+
+    expect(handlers.undo).not.toHaveBeenCalled()
+    input.remove()
+  })
+
+  it('прочие сочетания с модификаторами по-прежнему игнорируются', () => {
+    act(() => {
+      pressKey('n', undefined, { ctrl: true })
+      pressKey('delete', undefined, { ctrl: true })
+    })
+
+    expect(handlers.addCuboid).not.toHaveBeenCalled()
+    expect(handlers.removeSelectedCuboid).not.toHaveBeenCalled()
   })
 
   it('не реагирует на прочие клавиши', () => {
