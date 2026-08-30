@@ -92,6 +92,12 @@ function App(): ReactElement {
       clearSelection: () => {
         useCuboidAnnotationStore.getState().selectCuboid(null)
       },
+      undo: () => {
+        useCuboidAnnotationStore.getState().undo()
+      },
+      redo: () => {
+        useCuboidAnnotationStore.getState().redo()
+      },
     }),
     []
   )

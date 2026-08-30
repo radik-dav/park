@@ -7,6 +7,8 @@ const SHORTCUTS: readonly { keys: string; description: string }[] = [
   { keys: 'R', description: 'вращение' },
   { keys: 'S', description: 'масштабирование' },
   { keys: 'Esc', description: 'снять выделение' },
+  { keys: 'Ctrl+Z', description: 'отменить' },
+  { keys: 'Ctrl+Shift+Z', description: 'повторить' },
 ]
 
 export function KeyboardShortcutsHint(): ReactElement {
