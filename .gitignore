@@ -53,3 +53,8 @@ packages/wasm/pkg/
 
 # Playwright MCP session artifacts
 .playwright-mcp/
+
+# Playwright e2e artifacts
+packages/web/playwright-report/
+packages/web/test-results/
+packages/web/blob-report/

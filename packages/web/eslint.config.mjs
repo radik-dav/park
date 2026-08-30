@@ -5,7 +5,17 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'eslint.config.mjs', 'prettier.config.mjs'] },
+  {
+    ignores: [
+      'dist',
+      'node_modules',
+      'eslint.config.mjs',
+      'prettier.config.mjs',
+      'playwright-report',
+      'test-results',
+      'blob-report',
+    ],
+  },
   eslint.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
