@@ -20,7 +20,22 @@ Self-hosted инструмент разметки облаков точек 3D-�
 
 ## Быстрый старт
 
-### Вариант 1 — Docker Compose (весь стек одной командой)
+### Вариант 1 — API из готового релиза (без сборки)
+
+При пуше тега `v*` образ API автоматически публикуется в GHCR (см. [«Релизы»](#релизы)):
+
+```bash
+mkdir -p storage
+docker run -d --name pca-api \
+  -p 8080:8080 \
+  -v "$(pwd)/storage:/data/storage" \
+  ghcr.io/radik-dav/point-cloud-app:latest
+```
+
+Доступны теги версии (`v0.1.0` → `0.1.0`, `0.1`) и `latest`. UI распространяется из исходников —
+запустите фронтенд одним из способов ниже; в dev-режиме он шлёт аннотации на `http://localhost:8080`.
+
+### Вариант 2 — Docker Compose (весь стек одной командой)
 
 Требуется только Docker:
 
@@ -37,7 +52,7 @@ docker compose up --build
 
 Аннотации сохраняются в `./storage/annotations`. Порты настраиваются через `.env` (см. `.env.example`). Первая сборка занимает несколько минут.
 
-### Вариант 2 — ручной dev-режим
+### Вариант 3 — ручной dev-режим
 
 Нужны Node.js LTS, pnpm (Corepack), Rust и [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/):
 
@@ -111,9 +126,21 @@ corepack pnpm dev
 | `cargo clippy --workspace --all-targets` / `cargo fmt --all --check` | линт и форматирование Rust |
 
 - **CI** (GitHub Actions): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e), `rust` (fmt+clippy+test), `build` (полная сборка).
+- **Релизы** (GitHub Actions, `release.yml`): по тегу `v*` — публикация образа API в GHCR (`ghcr.io/radik-dav/point-cloud-app`) и GitHub Release с авто-changelog (см. [«Релизы»](#релизы)).
 - **Pre-commit**: husky + lint-staged — `eslint --fix` и `prettier --write` по стадированным файлам.
 - Контекст для AI-агентов: [`AGENTS.md`](./AGENTS.md) (корень) и `packages/*/AGENTS.md`.
 - Решения по архитектуре фиксируются ADR: [`docs/adr.md`](./docs/adr.md). Scope MVP: [`docs/mvp-scope.md`](./docs/mvp-scope.md).
+
+### Релизы
+
+Чтобы выпустить релиз, достаточно запушить тег:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) и опубликует его в `ghcr.io/radik-dav/point-cloud-app` с тегами `0.1.0`, `0.1` и `latest`, а также создаст GitHub Release с авто-changelog из коммитов. После первого релиза сделайте пакет публичным (GitHub → Packages → пакет → Package settings → Change visibility), чтобы образ качался без авторизации.
 
 ### Переменные окружения
 
