@@ -11,6 +11,7 @@
     "format:check": "corepack pnpm -F web format:check",
     "lint": "corepack pnpm -r lint",
     "test": "corepack pnpm -r test",
+    "test:e2e": "corepack pnpm -F web test:e2e",
     "prepare": "husky"
   },
   "devDependencies": {

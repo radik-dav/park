@@ -9,6 +9,7 @@ Stack: React 19, TypeScript (strict), Zustand v5, Tailwind v4, Vite v8, vitest.
 corepack pnpm -F web dev      # http://localhost:5173
 corepack pnpm -F wasm build   # обязательно перед dev/test после чистого install
 corepack pnpm -F web test     # vitest
+corepack pnpm -F web test:e2e # Playwright: критический путь (импорт → бокс → экспорт); поднимает dev-сервер сам
 corepack pnpm -F web typecheck
 ```
 

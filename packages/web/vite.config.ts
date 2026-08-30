@@ -27,5 +27,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // e2e-спеки Playwright живут в packages/web/e2e и прогоняются отдельным раннером
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
