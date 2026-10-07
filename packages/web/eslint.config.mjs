@@ -38,5 +38,51 @@ export default tseslint.config(
     files: ['src/main.tsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
+  // Форсирование правил AGENTS.md (не полагаться на прозу):
+  // 1. Серверные вызовы — только в features/*/api, не из компонентов.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/features/*/api/**'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message:
+            'fetch() разрешён только в features/*/api — см. packages/web/AGENTS.md, «Соглашения».',
+        },
+      ],
+    },
+  },
+  // 2. Пакеты, сознательно не входящие в стек (packages/web/AGENTS.md), не подключать
+  //    до появления в deps и отдельного ADR.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@tanstack/react-query',
+              message: 'TanStack Query не входит в стек — см. packages/web/AGENTS.md.',
+            },
+            {
+              name: 'react-router',
+              message: 'React Router не входит в стек (роутера нет) — см. packages/web/AGENTS.md.',
+            },
+            {
+              name: 'react-router-dom',
+              message: 'React Router не входит в стек (роутера нет) — см. packages/web/AGENTS.md.',
+            },
+            {
+              name: 'potree',
+              message: 'Potree не входит в стек (LOD в roadmap M7) — см. packages/web/AGENTS.md.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettierRecommended
 )

@@ -4,3 +4,10 @@ members = [
     "packages/wasm"
 ]
 resolver = "2"
+
+# Правило AGENTS.md «не unwrap()/expect() в прод-коде» форсируется здесь:
+# workspace-lints наследуются пакетами через [lints] workspace = true.
+# В тестовом коде unwrap/expect разрешены явным #![allow(...)] в тестовом модуле.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
