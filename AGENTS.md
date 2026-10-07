@@ -33,6 +33,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | `corepack pnpm build` | сборка WASM + web |
 | `corepack pnpm typecheck` / `lint` / `test` / `format` | проверки веб-части |
 | `corepack pnpm test:e2e` | e2e Playwright (критический путь); нужен собранный `@pca/wasm`, при первом запуске — `corepack pnpm -F web exec playwright install chromium` |
+| `corepack pnpm agent:check` | **обязательная самопроверка перед PR**: format:check + lint + typecheck + test + cargo fmt/clippy/test одной командой (нужен собранный `@pca/wasm`) |
 | `cargo test --workspace` | Rust-тесты (api + wasm) |
 | `cargo clippy --workspace --all-targets` | линт Rust |
 | `cargo fmt --all --check` | форматирование Rust |
@@ -58,6 +59,14 @@ cd packages/api && cargo run   # API: http://localhost:8080
 5. Экспорт/импорт аннотаций — строго по схеме v1.
 6. Rust: clippy без warnings, `cargo fmt` обязателен (проверяется CI).
 7. No `any` в TypeScript.
+
+### Как правила форсируются (не полагаться на прозу)
+
+- **Перед PR** агент обязан прогнать `corepack pnpm agent:check` до зелёного — это машинный definition of done.
+- `unwrap()`/`expect()` в прод-коде Rust запрещены workspace-lints (`[workspace.lints.clippy]` в корневом `Cargo.toml`); в тестах — явный `#![allow(clippy::unwrap_used, clippy::expect_used)]` в тестовом модуле.
+- `fetch()` вне `features/*/api` и импорт пакетов вне стека (TanStack Query, React Router, Potree) запрещены правилами `no-restricted-globals`/`no-restricted-imports` в `packages/web/eslint.config.mjs`.
+- No `any` / no non-null assertion `!` форсируются `typescript-eslint` `strictTypeChecked`.
+- PR оформляется по шаблону `.github/PULL_REQUEST_TEMPLATE.md`; чек-лист в нём обязателен.
 
 ## Env
 
