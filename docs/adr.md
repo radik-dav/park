@@ -152,3 +152,30 @@ projects/
 2. Finalize repository structure
 3. Create project templates
 4. Setup development environment
+---
+
+## ADR-008: App-shell UI (dark-first), дизайн-токены, lucide-react
+
+**Status:** Accepted  
+**Date:** 2026-10-07  
+
+### Context
+UI MVP собран на разрозненных slate-*/dark:-классах без системы: viewer зажат в узкую полосу,
+нет иконок и статус-бара, есть баг контраста disabled-кнопки в тёмной теме. Цель — интерфейс
+уровня современных AI-инструментов (Cursor/Linear): viewer как центр рабочего пространства (issue #66).
+
+### Decision
+- App-shell: header (toolbar) 48px, viewer на всю область, правая панель 360px (схлопываемая),
+  статус-бар 28px; импорт — dropzone-overlay внутри viewer.
+- Семантические дизайн-токены в `@theme` (Tailwind v4) поверх CSS-переменных: base/surface/raised/
+  edge/fg/muted/accent/accent-hover/accent-fg/danger; тёмная тема первична, переопределяется в `.dark`.
+  Прямые slate-*/dark:-классы в компонентах запрещены.
+- Иконки — зависимость `lucide-react` (tree-shakeable, стандарт де-факто у AI-инструментов).
+- Примитивы в `shared/ui`: Button, IconButton, SegmentedControl, Toolbar, Panel, StatusBar,
+  EmptyState, Kbd. Новый widget `app-shell` (AppHeader, AppStatusBar).
+- Сторы, схема аннотаций, API и WASM-парсинг не меняются — только презентационный слой.
+
+### Последствия
+- Спека: `docs/superpowers/specs/2026-10-07-ui-redesign-app-shell-design.md`.
+- e2e критического пути сохраняет якоря (`#point-cloud-file-input`, «Добавить бокс» и пр.).
+- Новые UI-зависимости (Radix/shadcn) по-прежнему запрещены без отдельного ADR.
