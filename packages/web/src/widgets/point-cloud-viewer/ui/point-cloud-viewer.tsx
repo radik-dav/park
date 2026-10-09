@@ -7,7 +7,6 @@ import { useEffect, useRef, type ReactElement } from 'react'
 
 import { buildVertexColorsFromPositions } from '../lib/build-vertex-colors-from-z'
 import { usePointCloudViewerStore } from '../model/use-point-cloud-viewer-store'
-import { ExportAnnotationButton } from '@/features/export-annotation'
 
 const EDGE_COLOR_SELECTED = 0x22d3ee
 const EDGE_COLOR_REST = 0x64748b
@@ -377,29 +376,9 @@ export function PointCloudViewer(): ReactElement {
     }
   }, [sceneData])
 
-  if (sceneData === null) {
-    return (
-      <section className="space-y-2 rounded border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-        <h2>Просмотр облака точек</h2>
-        <p>Сцена пока не загружена</p>
-      </section>
-    )
-  }
-
   return (
-    <section className="space-y-2 rounded border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-      <h2>Просмотр облака точек</h2>
-      <p>Формат: {sceneData.format}</p>
-      <p>Точек: {sceneData.points.length}</p>
-      <p className="text-sm text-slate-600 dark:text-slate-300">
-        Вращение — левая кнопка мыши, панорамирование — правая, масштаб — колёсико. Один короткий
-        левый клик по боксу выделяет его; манипулятор активен у выделенного.
-      </p>
-      <ExportAnnotationButton />
-      <div
-        ref={mountRef}
-        className="h-[min(55vh,480px)] w-full min-h-[280px] rounded border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950"
-      />
-    </section>
+    <div className="relative h-full min-h-[320px] w-full bg-[#0f1115]">
+      <div ref={mountRef} className="absolute inset-0" />
+    </div>
   )
 }
