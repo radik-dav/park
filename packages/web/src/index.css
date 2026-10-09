@@ -6,8 +6,10 @@
 /*
  * Семантические дизайн-токены (ADR-008). Компоненты используют только их:
  * bg-base / bg-surface / bg-raised / border-edge / text-fg / text-muted /
- * bg-accent / text-accent-fg / text-danger. Прямые slate-*/
-dark:-классы * в компонентах запрещены. */ @theme inline {
+ * bg-accent / text-accent-fg / text-danger. Прямые цвета палитры и
+ * dark:-классы в компонентах запрещены.
+ */
+@theme inline {
   --color-base: var(--pca-base);
   --color-surface: var(--pca-surface);
   --color-raised: var(--pca-raised);
