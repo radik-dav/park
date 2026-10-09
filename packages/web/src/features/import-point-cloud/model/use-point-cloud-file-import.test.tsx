@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PointCloudScene } from '@/entities/point-cloud'
 
-import { ImportPointCloudPanel } from './import-point-cloud-panel'
+import { usePointCloudFileImport } from '../model/use-point-cloud-file-import'
 
 const parsePointCloudFileMock = vi.fn<(file: File) => Promise<PointCloudScene>>()
 
@@ -11,7 +12,38 @@ vi.mock('@/shared/wasm/point-cloud-parser', () => ({
   parsePointCloudFile: (file: File) => parsePointCloudFileMock(file),
 }))
 
-describe('ImportPointCloudPanel', () => {
+interface HarnessProps {
+  onSceneParsed: (scene: PointCloudScene, fileName: string) => void
+  onImportError?: (() => void) | undefined
+}
+
+function Harness({ onSceneParsed, onImportError }: HarnessProps): ReactElement {
+  const { status, message, setFileInputNode, handleInputChange } = usePointCloudFileImport({
+    onSceneParsed,
+    onImportError,
+  })
+
+  return (
+    <div>
+      <input
+        aria-label="Выбрать файл облака точек"
+        ref={setFileInputNode}
+        type="file"
+        onChange={(event) => void handleInputChange(event)}
+      />
+      {status !== 'idle' && message !== null ? <p>{message}</p> : null}
+    </div>
+  )
+}
+
+function selectFile(name: string): void {
+  const file = new File(['mock'], name, { type: 'application/octet-stream' })
+  fireEvent.change(screen.getByLabelText('Выбрать файл облака точек'), {
+    target: { files: [file] },
+  })
+}
+
+describe('usePointCloudFileImport', () => {
   beforeEach(() => {
     parsePointCloudFileMock.mockReset()
   })
@@ -23,11 +55,8 @@ describe('ImportPointCloudPanel', () => {
       points: [{ x: 1, y: 2, z: 3 }],
     })
 
-    render(<ImportPointCloudPanel onSceneParsed={onSceneParsed} />)
-
-    const file = new File(['mock'], 'scene.pcd', { type: 'application/octet-stream' })
-    const input = screen.getByLabelText('Выбрать файл облака точек')
-    fireEvent.change(input, { target: { files: [file] } })
+    render(<Harness onSceneParsed={onSceneParsed} />)
+    selectFile('scene.pcd')
 
     expect(screen.getByText('Загрузка файла...')).toBeInTheDocument()
 
@@ -44,11 +73,9 @@ describe('ImportPointCloudPanel', () => {
   it('показывает ошибку для неподдерживаемого формата', async () => {
     const onSceneParsed = vi.fn()
     const onImportError = vi.fn()
-    render(<ImportPointCloudPanel onSceneParsed={onSceneParsed} onImportError={onImportError} />)
+    render(<Harness onSceneParsed={onSceneParsed} onImportError={onImportError} />)
 
-    const file = new File(['mock'], 'scene.txt', { type: 'text/plain' })
-    const input = screen.getByLabelText('Выбрать файл облака точек')
-    fireEvent.change(input, { target: { files: [file] } })
+    selectFile('scene.txt')
 
     expect(
       await screen.findByText('Поддерживаются только файлы .pcd, .ply, .las и .laz')
@@ -79,14 +106,10 @@ describe('ImportPointCloudPanel', () => {
       )
       .mockResolvedValueOnce(fastScene)
 
-    render(<ImportPointCloudPanel onSceneParsed={onSceneParsed} />)
-    const input = screen.getByLabelText('Выбрать файл облака точек')
+    render(<Harness onSceneParsed={onSceneParsed} />)
 
-    const slowFile = new File(['slow'], 'slow.pcd', { type: 'application/octet-stream' })
-    const fastFile = new File(['fast'], 'fast.ply', { type: 'application/octet-stream' })
-
-    fireEvent.change(input, { target: { files: [slowFile] } })
-    fireEvent.change(input, { target: { files: [fastFile] } })
+    selectFile('slow.pcd')
+    selectFile('fast.ply')
 
     await waitFor(() => {
       expect(onSceneParsed).toHaveBeenCalledTimes(1)
@@ -99,16 +122,13 @@ describe('ImportPointCloudPanel', () => {
     })
   })
 
-  it('очищает сцену при ошибке парсинга', async () => {
+  it('показывает ошибку парсинга и вызывает onImportError', async () => {
     const onSceneParsed = vi.fn()
     const onImportError = vi.fn()
     parsePointCloudFileMock.mockRejectedValue(new Error('Не удалось распарсить содержимое файла'))
 
-    render(<ImportPointCloudPanel onSceneParsed={onSceneParsed} onImportError={onImportError} />)
-
-    const file = new File(['mock'], 'scene.pcd', { type: 'application/octet-stream' })
-    const input = screen.getByLabelText('Выбрать файл облака точек')
-    fireEvent.change(input, { target: { files: [file] } })
+    render(<Harness onSceneParsed={onSceneParsed} onImportError={onImportError} />)
+    selectFile('scene.pcd')
 
     expect(await screen.findByText('Не удалось распарсить содержимое файла')).toBeInTheDocument()
     expect(onSceneParsed).not.toHaveBeenCalled()
