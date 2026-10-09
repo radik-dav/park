@@ -15,7 +15,7 @@ export function AnnotationSaveStatus(): ReactElement | null {
   }
 
   return (
-    <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+    <p role="status" className={status === 'saved' ? 'text-xs text-muted' : 'text-xs text-fg'}>
       {STATUS_LABELS[status]}
     </p>
   )
