@@ -2,3 +2,50 @@
 
 /* Тема по классу на <html> (по умолчанию — тёмная), не по prefers-color-scheme. */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Семантические дизайн-токены (ADR-008). Компоненты используют только их:
+ * bg-base / bg-surface / bg-raised / border-edge / text-fg / text-muted /
+ * bg-accent / text-accent-fg / text-danger. Прямые цвета палитры и
+ * dark:-классы в компонентах запрещены.
+ */
+@theme inline {
+  --color-base: var(--pca-base);
+  --color-surface: var(--pca-surface);
+  --color-raised: var(--pca-raised);
+  --color-edge: var(--pca-edge);
+  --color-fg: var(--pca-fg);
+  --color-muted: var(--pca-muted);
+  --color-accent: var(--pca-accent);
+  --color-accent-hover: var(--pca-accent-hover);
+  --color-accent-fg: var(--pca-accent-fg);
+  --color-danger: var(--pca-danger);
+}
+
+/* Светлая тема — значения по умолчанию. */
+:root {
+  --pca-base: #fafafa;
+  --pca-surface: #ffffff;
+  --pca-raised: #f4f4f5;
+  --pca-edge: #e4e4e7;
+  --pca-fg: #18181b;
+  --pca-muted: #71717a;
+  --pca-accent: #059669;
+  --pca-accent-hover: #047857;
+  --pca-accent-fg: #ffffff;
+  --pca-danger: #dc2626;
+}
+
+/* Тёмная тема — первичная (стиль Cursor/Linear). */
+.dark {
+  --pca-base: #0a0a0b;
+  --pca-surface: #141417;
+  --pca-raised: #1d1d22;
+  --pca-edge: #2b2b33;
+  --pca-fg: #f4f4f5;
+  --pca-muted: #9d9da8;
+  --pca-accent: #10b981;
+  --pca-accent-hover: #34d399;
+  --pca-accent-fg: #052e22;
+  --pca-danger: #f87171;
+}

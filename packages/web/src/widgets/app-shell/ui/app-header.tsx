@@ -1,0 +1,54 @@
+import { PanelRight, PanelRightClose, Redo2, Undo2 } from 'lucide-react'
+import type { ReactElement } from 'react'
+
+import { ExportAnnotationButton } from '@/features/export-annotation'
+import { ThemeToggleButton } from '@/features/theme'
+import { IconButton } from '@/shared/ui/icon-button'
+import { ToolbarDivider } from '@/shared/ui/toolbar'
+import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
+import { usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
+
+export interface AppHeaderProps {
+  isSidebarVisible: boolean
+  onToggleSidebar: () => void
+}
+
+export function AppHeader({ isSidebarVisible, onToggleSidebar }: AppHeaderProps): ReactElement {
+  const fileName = usePointCloudViewerStore((state) => state.fileName)
+  const undo = useCuboidAnnotationStore((state) => state.undo)
+  const redo = useCuboidAnnotationStore((state) => state.redo)
+  const canUndo = useCuboidAnnotationStore((state) => state.undoStack.length > 0)
+  const canRedo = useCuboidAnnotationStore((state) => state.redoStack.length > 0)
+
+  return (
+    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-edge bg-surface px-3">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <h1 className="truncate text-sm font-semibold">Приложение разметки облаков точек</h1>
+        {fileName !== null ? <span className="truncate text-xs text-muted">{fileName}</span> : null}
+      </div>
+      <div className="flex items-center gap-1">
+        <ExportAnnotationButton />
+        <ToolbarDivider />
+        <IconButton label="Отменить (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
+          <Undo2 size={16} aria-hidden="true" />
+        </IconButton>
+        <IconButton label="Повторить (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo}>
+          <Redo2 size={16} aria-hidden="true" />
+        </IconButton>
+        <ToolbarDivider />
+        <ThemeToggleButton />
+        <IconButton
+          label={isSidebarVisible ? 'Скрыть панель' : 'Показать панель'}
+          aria-pressed={isSidebarVisible}
+          onClick={onToggleSidebar}
+        >
+          {isSidebarVisible ? (
+            <PanelRightClose size={16} aria-hidden="true" />
+          ) : (
+            <PanelRight size={16} aria-hidden="true" />
+          )}
+        </IconButton>
+      </div>
+    </header>
+  )
+}

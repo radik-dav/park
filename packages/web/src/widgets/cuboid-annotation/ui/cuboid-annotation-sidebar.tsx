@@ -1,27 +1,15 @@
-import type { PointCloudScene } from '@/entities/point-cloud'
-import { createDefaultCuboid, type CuboidAnnotation } from '@/entities/cuboid-annotation'
-import { useCallback, useMemo, type ChangeEvent, type ReactElement } from 'react'
+import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
+import { useMemo, type ChangeEvent, type ReactElement } from 'react'
 
 import {
   degreesToRadians,
   radiansToDegrees,
-  type TransformControlMode,
   useCuboidAnnotationStore,
 } from '../model/use-cuboid-annotation-store'
-import { AnnotationSaveStatus } from '@/features/autosave-annotations'
 import { KeyboardShortcutsHint } from '@/features/keyboard-shortcuts'
+import { Panel } from '@/shared/ui/panel'
 
 import { CuboidAnnotationListPanel } from './cuboid-annotation-list-panel'
-
-interface CuboidAnnotationSidebarProps {
-  pointCloudScene: PointCloudScene | null
-}
-
-const MODE_LABELS: Record<TransformControlMode, string> = {
-  translate: 'Перемещение',
-  rotate: 'Вращение',
-  scale: 'Масштаб',
-}
 
 function clampNumber(raw: string, fallback: number): number {
   if (raw === '' || Number.isNaN(Number(raw))) {
@@ -30,30 +18,17 @@ function clampNumber(raw: string, fallback: number): number {
   return Number(raw)
 }
 
-export function CuboidAnnotationSidebar({
-  pointCloudScene,
-}: CuboidAnnotationSidebarProps): ReactElement {
+export function CuboidAnnotationSidebar(): ReactElement {
   const cuboids = useCuboidAnnotationStore((state) => state.cuboids)
   const cuboidsCountLabel = cuboids.length
   const selectedId = useCuboidAnnotationStore((state) => state.selectedId)
-  const transformMode = useCuboidAnnotationStore((state) => state.transformMode)
-  const addCuboid = useCuboidAnnotationStore((state) => state.addCuboid)
-  const setTransformMode = useCuboidAnnotationStore((state) => state.setTransformMode)
   const updateCuboidClass = useCuboidAnnotationStore((state) => state.updateCuboidClass)
   const updateCuboidTransform = useCuboidAnnotationStore((state) => state.updateCuboidTransform)
-  const undo = useCuboidAnnotationStore((state) => state.undo)
-  const redo = useCuboidAnnotationStore((state) => state.redo)
-  const canUndo = useCuboidAnnotationStore((state) => state.undoStack.length > 0)
-  const canRedo = useCuboidAnnotationStore((state) => state.redoStack.length > 0)
 
   const selectedCuboid = useMemo(
     () => cuboids.find((item) => item.id === selectedId),
     [cuboids, selectedId]
   )
-
-  const handleAddCuboid = useCallback(() => {
-    addCuboid(createDefaultCuboid(pointCloudScene))
-  }, [addCuboid, pointCloudScene])
 
   function handleNumericChange(
     field: keyof Pick<CuboidAnnotation, 'position' | 'rotation' | 'scale'>,
@@ -77,77 +52,25 @@ export function CuboidAnnotationSidebar({
   }
 
   return (
-    <aside className="w-full shrink-0 space-y-4 rounded border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 lg:w-96">
-      <div className="space-y-2">
-        <h2 className="text-lg font-semibold" id="cuboid-annotation-toolbar-heading">
-          Cuboid аннотации ({cuboidsCountLabel})
-        </h2>
-        <AnnotationSaveStatus />
-        <button
-          type="button"
-          disabled={pointCloudScene === null}
-          onClick={handleAddCuboid}
-          className="w-full rounded border border-emerald-600 bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:border-slate-300 disabled:bg-slate-300 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500 dark:hover:bg-slate-800"
-        >
-          Добавить бокс
-        </button>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={undo}
-            disabled={!canUndo}
-            className="flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            Отменить
-          </button>
-          <button
-            type="button"
-            onClick={redo}
-            disabled={!canRedo}
-            className="flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            Повторить
-          </button>
-        </div>
-        {pointCloudScene === null ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Загрузите облако точек, чтобы размечать боксы.
-          </p>
-        ) : null}
-      </div>
-
-      <fieldset className="space-y-1">
-        <legend className="text-sm font-medium text-slate-700 dark:text-slate-300">
-          Режим TransformControls
-        </legend>
-        <select
-          className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-          value={transformMode}
-          onChange={(event): void => {
-            setTransformMode(event.target.value as TransformControlMode)
-          }}
-          aria-label="Режим манипулятора"
-        >
-          {(Object.keys(MODE_LABELS) as TransformControlMode[]).map((modeKey) => (
-            <option key={modeKey} value={modeKey}>
-              {MODE_LABELS[modeKey]}
-            </option>
-          ))}
-        </select>
-      </fieldset>
+    <Panel aria-labelledby="cuboid-annotation-toolbar-heading" className="space-y-4">
+      <h2 id="cuboid-annotation-toolbar-heading" className="text-sm font-semibold">
+        Cuboid аннотации ({cuboidsCountLabel})
+      </h2>
 
       <CuboidAnnotationListPanel />
 
       {selectedCuboid !== undefined ? (
-        <div className="space-y-3 border-t pt-3 text-sm">
-          <h3 className="font-medium">Свойства выделенного</h3>
-          <label className="flex flex-col gap-1">
+        <div className="space-y-3 border-t border-edge pt-3 text-sm">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-muted">
+            Свойства выделенного
+          </h3>
+          <label className="flex flex-col gap-1 text-xs text-muted">
             Класс
             <input
               type="text"
               value={selectedCuboid.className}
               onChange={handleClassInput}
-              className="rounded border border-slate-300 bg-white px-2 py-1 font-normal dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="rounded border border-edge bg-base px-2 py-1 font-normal text-fg focus-visible:outline-2 focus-visible:outline-accent"
               aria-label="Класс аннотации"
             />
           </label>
@@ -171,7 +94,7 @@ export function CuboidAnnotationSidebar({
       ) : null}
 
       <KeyboardShortcutsHint />
-    </aside>
+    </Panel>
   )
 }
 
@@ -188,9 +111,7 @@ function NumericTripleField(props: {
   return (
     <fieldset className="space-y-1">
       <legend className="sr-only">{props.label}</legend>
-      <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        {props.label}
-      </p>
+      <p className="text-xs uppercase tracking-wide text-muted">{props.label}</p>
       <div className="grid grid-cols-3 gap-2">
         {axes.map(({ index, suffix }) => (
           <label key={`${props.label}-${suffix}`} className="flex flex-col gap-0.5 text-xs">
@@ -198,7 +119,7 @@ function NumericTripleField(props: {
             <input
               type="number"
               step={0.001}
-              className="rounded border border-slate-300 bg-white px-1 py-0.5 font-mono dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="rounded border border-edge bg-base px-1 py-0.5 font-mono text-fg focus-visible:outline-2 focus-visible:outline-accent"
               value={props.values[index]}
               onChange={(event) => {
                 props.onChange(index, event.target.value)
@@ -220,9 +141,7 @@ function EulerDegreesField(props: { cuboidAnnotation: CuboidAnnotation }): React
 
   return (
     <fieldset className="space-y-1">
-      <legend className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        Угол (Euler, °)
-      </legend>
+      <legend className="text-xs uppercase tracking-wide text-muted">Угол (Euler, °)</legend>
       <div className="grid grid-cols-3 gap-2">
         {(
           [
@@ -236,7 +155,7 @@ function EulerDegreesField(props: { cuboidAnnotation: CuboidAnnotation }): React
             <input
               type="number"
               step={0.1}
-              className="rounded border border-slate-300 bg-white px-1 py-0.5 font-mono dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="rounded border border-edge bg-base px-1 py-0.5 font-mono text-fg focus-visible:outline-2 focus-visible:outline-accent"
               value={rotationDeg[axisOrdinal]}
               onChange={(event): void => {
                 const nextDegSpinners = [...rotationDeg] as [number, number, number]
