@@ -12,6 +12,7 @@
     "lint": "corepack pnpm -r lint",
     "test": "corepack pnpm -r test",
     "test:e2e": "corepack pnpm -F web test:e2e",
+    "agent:check": "corepack pnpm format:check && corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "prepare": "husky"
   },
   "devDependencies": {
