@@ -17,23 +17,39 @@ corepack pnpm -F web typecheck
 
 ```
 src/
-  main.tsx      # корневой App: compose панелей, viewer, сайдбара
-  shared/       # wasm-обёртка (point-cloud-parser)
+  main.tsx      # корневой App: compose app-shell (header/viewer/сайдбар/status-bar)
+  shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser)
   entities/     # cuboid-annotation, point-cloud (типы + мелкая логика)
-  features/     # import-point-cloud, autosave-annotations, export-annotation
-  widgets/      # point-cloud-viewer, cuboid-annotation
+  features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts, theme
+  widgets/      # app-shell, point-cloud-viewer, cuboid-annotation
 ```
 
 Импорты только вниз: `widgets → features → entities → shared`. Слоёв `app/`/`pages/` нет
 (роутер не используется). Barrel `index.ts` слайса — его публичный API (разрешён).
 
+## Дизайн-система (ADR-008)
+
+- Семантические токены в `src/index.css` (`@theme inline` над `--pca-*`, светлая/тёмная тема
+  по классу `.dark` на `<html>`; тёмная — первичная). В компонентах — **только** семантические
+  утилиты: `bg-base` / `bg-surface` / `bg-raised` / `border-edge` / `text-fg` / `text-muted` /
+  `bg-accent` / `text-accent-fg` / `text-danger`. Прямые цвета палитры (`slate-*` и т.п.)
+  и `dark:`-классы в компонентах запрещены.
+- Примитивы в `shared/ui/`: Button, IconButton, Kbd, SegmentedControl, Toolbar, Panel,
+  StatusBar, EmptyState, Toast, ErrorBoundary. Новые UI-элементы собирать из них.
+- Иконки — только `lucide-react`.
+- Осторожно с CSS-комментариями: последовательность `*/` внутри `/* ... */` (например, при
+  перечислении запрещённых классов) закрывает комментарий досрочно и ломает `@theme` —
+  Tailwind молча не сгенерирует утилиты кастомных цветов.
+
 ## Ключевые модули
 
-- `widgets/point-cloud-viewer/` — Three.js viewer (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`)
+- `widgets/app-shell/` — каркас: AppHeader (экспорт, undo/redo, тема, сворачивание сайдбара), AppStatusBar
+- `widgets/point-cloud-viewer/` — Three.js viewer на весь экран (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`) + плавающий ViewerToolbar
 - `widgets/cuboid-annotation/` — сайдбар: список, свойства, `TransformControls` (translate/rotate/scale)
-- `features/import-point-cloud/` — drag&drop/file picker, валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`), состояния импорта
+- `features/import-point-cloud/` — hook `use-point-cloud-import` + dropzone-overlay поверх viewer, валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`)
 - `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены
 - `features/export-annotation/` — выгрузка JSON по схеме v1
+- `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
 - `shared/wasm/point-cloud-parser.ts` — обёртка над `@pca/wasm`
 
 ## Stores (Zustand, один на домен)
