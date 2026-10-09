@@ -15,7 +15,6 @@ import {
   useAnnotationKeyboardShortcuts,
   type ShortcutTransformMode,
 } from '@/features/keyboard-shortcuts'
-import { ThemeToggleButton } from '@/features/theme'
 import {
   applyFailedSceneImport,
   applySuccessfulSceneImport,
@@ -26,8 +25,13 @@ import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudScene } from '@/entities/point-cloud'
 import { ErrorBoundary } from '@/shared/ui/error-boundary'
 import { ToastViewport, useToastStore } from '@/shared/ui/toast'
+import { AppHeader, AppStatusBar } from '@/widgets/app-shell'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
-import { PointCloudViewer, usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
+import {
+  PointCloudViewer,
+  ViewerToolbar,
+  usePointCloudViewerStore,
+} from '@/widgets/point-cloud-viewer'
 
 function showErrorMessage(message: string): void {
   useToastStore.getState().showToast('error', message)
@@ -150,57 +154,50 @@ function App(): ReactElement {
     onImportError: handleCloudImportFailed,
   })
 
+  function handleAddCuboid(): void {
+    const scene = usePointCloudViewerStore.getState().scene
+    useCuboidAnnotationStore.getState().addCuboid(createDefaultCuboid(scene))
+  }
+
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto flex w-full max-w-[1920px] flex-col gap-4 p-4 lg:p-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold lg:text-2xl">Приложение разметки облаков точек</h1>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setIsSidebarVisible((visible) => !visible)
-              }}
-              aria-pressed={isSidebarVisible}
-              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {isSidebarVisible ? 'Скрыть панель' : 'Показать панель'}
-            </button>
-            <ThemeToggleButton />
-          </div>
-        </header>
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-6">
-          <div
-            className={`relative min-h-[320px] min-w-0 flex-1 ${
-              isImportDragOver ? 'ring-2 ring-inset ring-emerald-500' : ''
-            }`}
-            onDrop={(event) => void handleImportDrop(event)}
-            onDragOver={handleImportDragOver}
-            onDragLeave={handleImportDragLeave}
-          >
-            <PointCloudViewer />
-            {pointCloudSceneData === null ? (
-              <ImportPointCloudOverlay
-                status={importStatus}
-                message={importMessage}
-                onPickFile={openFilePicker}
-              />
-            ) : null}
-            <input
-              id="point-cloud-file-input"
-              ref={setFileInputNode}
-              type="file"
-              accept=".pcd,.ply,.las,.laz"
-              className="hidden"
-              aria-label="Выбрать файл облака точек"
-              onChange={(event) => void handleImportInputChange(event)}
+    <main className="flex h-screen flex-col bg-base text-fg">
+      <AppHeader
+        isSidebarVisible={isSidebarVisible}
+        onToggleSidebar={() => {
+          setIsSidebarVisible((visible) => !visible)
+        }}
+      />
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div
+          className={`relative min-w-0 flex-1 ${
+            isImportDragOver ? 'ring-2 ring-inset ring-accent' : ''
+          }`}
+          onDrop={(event) => void handleImportDrop(event)}
+          onDragOver={handleImportDragOver}
+          onDragLeave={handleImportDragLeave}
+        >
+          <PointCloudViewer />
+          <ViewerToolbar disabled={pointCloudSceneData === null} onAddCuboid={handleAddCuboid} />
+          {pointCloudSceneData === null ? (
+            <ImportPointCloudOverlay
+              status={importStatus}
+              message={importMessage}
+              onPickFile={openFilePicker}
             />
-          </div>
-          {isSidebarVisible ? (
-            <CuboidAnnotationSidebar pointCloudScene={pointCloudSceneData} />
           ) : null}
+          <input
+            id="point-cloud-file-input"
+            ref={setFileInputNode}
+            type="file"
+            accept=".pcd,.ply,.las,.laz"
+            className="hidden"
+            aria-label="Выбрать файл облака точек"
+            onChange={(event) => void handleImportInputChange(event)}
+          />
         </div>
+        {isSidebarVisible ? <CuboidAnnotationSidebar /> : null}
       </div>
+      <AppStatusBar />
     </main>
   )
 }

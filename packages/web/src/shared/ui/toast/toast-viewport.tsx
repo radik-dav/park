@@ -3,11 +3,9 @@ import type { ReactElement } from 'react'
 import { useToastStore, type ToastKind } from './toast-store'
 
 const KIND_STYLES = {
-  error:
-    'border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
-  success:
-    'border-emerald-400 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-100',
-  info: 'border-slate-400 bg-white text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100',
+  error: 'border-danger/40 bg-surface text-danger',
+  success: 'border-accent/40 bg-surface text-fg',
+  info: 'border-edge bg-surface text-fg',
 } as const satisfies Record<ToastKind, string>
 
 export function ToastViewport(): ReactElement {
