@@ -1,4 +1,7 @@
+import { Moon, Sun } from 'lucide-react'
 import type { ReactElement } from 'react'
+
+import { IconButton } from '@/shared/ui/icon-button'
 
 import { useThemeStore } from '../model/use-theme-store'
 
@@ -12,13 +15,12 @@ export function ThemeToggleButton(): ReactElement {
   const toggleTheme = useThemeStore((state) => state.toggleTheme)
 
   return (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-pressed={theme === 'dark'}
-      className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-    >
-      {LABELS[theme]}
-    </button>
+    <IconButton label={LABELS[theme]} aria-pressed={theme === 'dark'} onClick={toggleTheme}>
+      {theme === 'dark' ? (
+        <Sun size={16} aria-hidden="true" />
+      ) : (
+        <Moon size={16} aria-hidden="true" />
+      )}
+    </IconButton>
   )
 }

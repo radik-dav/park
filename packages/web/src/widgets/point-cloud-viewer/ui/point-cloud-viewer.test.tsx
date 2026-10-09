@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { usePointCloudViewerStore } from '../model/use-point-cloud-viewer-store'
@@ -9,12 +9,17 @@ describe('PointCloudViewer', () => {
     usePointCloudViewerStore.getState().clearScene()
   })
 
-  it('показывает заглушку когда сцена не загружена', () => {
-    render(<PointCloudViewer />)
-    expect(screen.getByText('Сцена пока не загружена')).toBeInTheDocument()
+  it('рендерит полноэкранный контейнер канвы даже без сцены', () => {
+    const { container } = render(<PointCloudViewer />)
+
+    const root = container.firstElementChild
+    expect(root).not.toBeNull()
+    expect(root?.className).toContain('h-full')
+    expect(root?.className).toContain('min-h-[320px]')
+    // Метаданные сцены показывает AppStatusBar (см. widgets/app-shell), не viewer.
   })
 
-  it('показывает метаданные когда сцена загружена', () => {
+  it('не падает при загруженной сцене в jsdom (WebGL недоступен)', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         format: 'ply',
@@ -26,8 +31,7 @@ describe('PointCloudViewer', () => {
       'test.ply'
     )
 
-    render(<PointCloudViewer />)
-    expect(screen.getByText('Формат: ply')).toBeInTheDocument()
-    expect(screen.getByText('Точек: 2')).toBeInTheDocument()
+    const { container } = render(<PointCloudViewer />)
+    expect(container.firstElementChild).not.toBeNull()
   })
 })
