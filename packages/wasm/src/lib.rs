@@ -516,6 +516,9 @@ fn parse_error_to_js(error: ParseError) -> JsValue {
 
 #[cfg(test)]
 mod tests {
+    // В тестах unwrap/expect допустимы: workspace-lints запрещают их только в прод-коде.
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
     use super::*;
 
     #[test]

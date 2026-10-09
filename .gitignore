@@ -32,7 +32,6 @@ fastlane/screenshots/
 
 # Rust
 target/
-Cargo.lock  # если это библиотека
 **/*.rs.bk
 *.pdb
 .cache
