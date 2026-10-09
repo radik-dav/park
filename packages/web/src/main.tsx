@@ -20,7 +20,7 @@ import {
   applyFailedSceneImport,
   applySuccessfulSceneImport,
 } from '@/features/import-point-cloud/lib/apply-scene-import'
-import { ImportPointCloudPanel } from '@/features/import-point-cloud'
+import { ImportPointCloudOverlay, usePointCloudFileImport } from '@/features/import-point-cloud'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudScene } from '@/entities/point-cloud'
@@ -135,6 +135,21 @@ function App(): ReactElement {
 
   const [isSidebarVisible, setIsSidebarVisible] = useState(true)
 
+  const {
+    status: importStatus,
+    message: importMessage,
+    isDragOver: isImportDragOver,
+    setFileInputNode,
+    openFilePicker,
+    handleInputChange: handleImportInputChange,
+    handleDrop: handleImportDrop,
+    handleDragOver: handleImportDragOver,
+    handleDragLeave: handleImportDragLeave,
+  } = usePointCloudFileImport({
+    onSceneParsed: handleSceneParsed,
+    onImportError: handleCloudImportFailed,
+  })
+
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto flex w-full max-w-[1920px] flex-col gap-4 p-4 lg:p-6">
@@ -155,12 +170,31 @@ function App(): ReactElement {
           </div>
         </header>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-6">
-          <div className="min-w-0 flex-1 space-y-4">
-            <ImportPointCloudPanel
-              onSceneParsed={handleSceneParsed}
-              onImportError={handleCloudImportFailed}
-            />
+          <div
+            className={`relative min-h-[320px] min-w-0 flex-1 ${
+              isImportDragOver ? 'ring-2 ring-inset ring-emerald-500' : ''
+            }`}
+            onDrop={(event) => void handleImportDrop(event)}
+            onDragOver={handleImportDragOver}
+            onDragLeave={handleImportDragLeave}
+          >
             <PointCloudViewer />
+            {pointCloudSceneData === null ? (
+              <ImportPointCloudOverlay
+                status={importStatus}
+                message={importMessage}
+                onPickFile={openFilePicker}
+              />
+            ) : null}
+            <input
+              id="point-cloud-file-input"
+              ref={setFileInputNode}
+              type="file"
+              accept=".pcd,.ply,.las,.laz"
+              className="hidden"
+              aria-label="Выбрать файл облака точек"
+              onChange={(event) => void handleImportInputChange(event)}
+            />
           </div>
           {isSidebarVisible ? (
             <CuboidAnnotationSidebar pointCloudScene={pointCloudSceneData} />
