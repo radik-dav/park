@@ -1,4 +1,7 @@
+import { Trash2 } from 'lucide-react'
 import type { MouseEvent as ReactMouseEvent, ReactElement } from 'react'
+
+import { IconButton } from '@/shared/ui/icon-button'
 
 import { useCuboidAnnotationStore } from '../model/use-cuboid-annotation-store'
 
@@ -31,13 +34,13 @@ export function CuboidAnnotationListPanel(): ReactElement {
     >
       <h3
         id="cuboid-annotation-list-heading"
-        className="text-sm font-medium text-slate-700 dark:text-slate-300"
+        className="text-xs font-medium uppercase tracking-wide text-muted"
       >
         Список аннотаций ({count})
       </h3>
       <ul className="max-h-52 space-y-1 overflow-y-auto text-sm">
         {count === 0 ? (
-          <li className="text-slate-500 dark:text-slate-400">Пока нет аннотаций</li>
+          <li className="text-xs text-muted">Пока нет аннотаций</li>
         ) : (
           cuboids.map((item) => (
             <li key={item.id}>
@@ -48,35 +51,28 @@ export function CuboidAnnotationListPanel(): ReactElement {
                     selectCuboid(item.id)
                   }}
                   aria-pressed={item.id === selectedId}
-                  className={`min-w-0 flex-1 rounded px-2 py-1.5 text-left outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-slate-800 ${
+                  className={`min-w-0 flex-1 rounded px-2 py-1.5 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent ${
                     item.id === selectedId
-                      ? 'border border-emerald-500 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950'
+                      ? 'border border-accent bg-raised'
                       : 'border border-transparent'
                   }`}
                 >
-                  <div
-                    className="truncate font-mono text-xs text-slate-700 dark:text-slate-300"
-                    title={item.id}
-                  >
+                  <div className="truncate font-mono text-xs text-fg" title={item.id}>
                     {formatCuboidAnnotationId(item.id)}
                   </div>
-                  <div
-                    className="truncate text-slate-600 dark:text-slate-300"
-                    title={item.className}
-                  >
+                  <div className="truncate text-muted" title={item.className}>
                     Класс: {item.className}
                   </div>
                 </button>
-                <button
-                  type="button"
-                  className="shrink-0 self-center rounded border border-red-300 px-2 py-1 text-xs text-red-800 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
-                  aria-label={`Удалить аннотацию ${item.id}`}
+                <IconButton
+                  label={`Удалить аннотацию ${item.id}`}
+                  className="self-center hover:text-danger"
                   onClick={(evt) => {
                     handleRemove(item.id, evt)
                   }}
                 >
-                  Удалить
-                </button>
+                  <Trash2 size={14} aria-hidden="true" />
+                </IconButton>
               </div>
             </li>
           ))

@@ -35,18 +35,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     }
 
     return (
-      <main
-        role="alert"
-        className="flex min-h-screen items-center justify-center bg-slate-100 p-6 dark:bg-slate-950"
-      >
-        <div className="w-full max-w-md space-y-4 rounded border border-slate-300 bg-white p-6 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <main role="alert" className="flex min-h-screen items-center justify-center bg-base p-6">
+        <div className="w-full max-w-md space-y-4 rounded-md border border-edge bg-surface p-6 text-fg">
           <h1 className="text-lg font-semibold">Произошла непредвиденная ошибка</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-muted">
             Приложение продолжит работу после перезагрузки страницы. Несохранённые изменения
             аннотаций могли быть синхронизированы ранее автосохранением.
           </p>
           {this.state.message !== null ? (
-            <p className="break-words rounded bg-slate-100 p-2 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <p className="break-words rounded bg-raised p-2 font-mono text-xs text-danger">
               {this.state.message}
             </p>
           ) : null}
@@ -55,7 +52,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             onClick={() => {
               window.location.reload()
             }}
-            className="rounded border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+            className="rounded-md border border-edge bg-surface px-4 py-2 text-sm text-fg hover:bg-raised"
           >
             Перезагрузить страницу
           </button>
