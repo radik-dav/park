@@ -1,0 +1,45 @@
+# Dependabot: еженедельные автообновления зависимостей (issue #41).
+# Мелкие обновления (minor/patch) группируются в один PR на экосистему,
+# major — отдельными PR, чтобы ревью ломающих изменений было точечным.
+version: 2
+updates:
+  # pnpm workspace (packages/web, packages/shared) — единый pnpm-lock.yaml в корне.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Cargo workspace (packages/api, packages/wasm) — единый Cargo.lock в корне.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # GitHub Actions в .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+    groups:
+      actions-minor-patch:
+        update-types:
+          - minor
+          - patch
