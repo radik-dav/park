@@ -1,21 +1,33 @@
-use std::{env, net::SocketAddr, path::PathBuf};
+use std::{env, net::SocketAddr, path::Path};
 
 use pca_api::build_app;
+
+const DEFAULT_DATABASE_URL: &str = "sqlite:./storage/pca.db";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt::init();
 
-    let storage_root = env::var("STORAGE_PATH")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("./storage"));
+    let database_url =
+        env::var("DATABASE_URL").unwrap_or_else(|_| DEFAULT_DATABASE_URL.to_string());
+
+    // sqlx не создаёт каталоги — создаём родителя файла БД сами.
+    if let Some(parent) = database_url
+        .strip_prefix("sqlite:")
+        .and_then(|path| Path::new(path).parent())
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+
     let port = env::var("PORT")
         .ok()
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(8080);
 
+    let app = build_app(&database_url).await?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
-    axum::serve(listener, build_app(storage_root)).await?;
+    axum::serve(listener, app).await?;
 
     Ok(())
 }
