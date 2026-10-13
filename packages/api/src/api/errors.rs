@@ -7,7 +7,7 @@ use axum::{
 use serde_json::json;
 use tracing::error;
 
-use crate::storage::annotation_store::AnnotationStoreError;
+use crate::application::repository::RepositoryError;
 
 pub enum ApiError {
     BadRequest(String),
@@ -16,25 +16,17 @@ pub enum ApiError {
     Internal,
 }
 
-impl From<AnnotationStoreError> for ApiError {
-    fn from(value: AnnotationStoreError) -> Self {
+impl From<RepositoryError> for ApiError {
+    fn from(value: RepositoryError) -> Self {
         match value {
-            AnnotationStoreError::MissingSceneId => {
+            RepositoryError::MissingSceneId => {
                 Self::BadRequest("Отсутствует scene.sourcePointCloud.relativePath".to_string())
             }
-            AnnotationStoreError::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            RepositoryError::NotFound => {
                 Self::NotFound("Аннотации для сцены не найдены".to_string())
             }
-            AnnotationStoreError::Serialize(error) => {
-                error!(error = %error, "Не удалось сериализовать аннотации");
-                Self::Internal
-            }
-            AnnotationStoreError::Deserialize(error) => {
-                error!(error = %error, "Не удалось десериализовать аннотации");
-                Self::Internal
-            }
-            AnnotationStoreError::Io(error) => {
-                error!(error = %error, "Ошибка файловой системы при работе с аннотациями");
+            other => {
+                error!(error = %other, "Ошибка хранилища аннотаций");
                 Self::Internal
             }
         }
