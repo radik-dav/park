@@ -7,7 +7,7 @@
     "build": "wasm-pack build --target web --out-dir pkg --release"
   },
   "devDependencies": {
-    "wasm-pack": "^0.13.1"
+    "wasm-pack": "^0.15.0"
   },
   "exports": {
     ".": {
