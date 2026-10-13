@@ -1,43 +1,48 @@
 # pca-api — Backend (Rust)
 
-Stack: Rust 2024, axum 0.8, tokio, serde, thiserror 2, tower-http (cors), tracing.
+Stack: Rust 2024, axum 0.8, sqlx 0.8 (SQLite), tokio, serde, thiserror 2, tower-http (cors), tracing.
 Полный контекст проекта — `../../AGENTS.md`.
 
 ## Run
 
 ```bash
 cd packages/api && cargo run   # http://localhost:8080
-cargo test -p pca-api          # integration-тесты (tests/annotations_api.rs)
+cargo test -p pca-api          # integration-тесты (tests/annotations_api.rs, tests/import_storage.rs)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
+cargo run -p pca-api --bin import-storage -- --storage-path ./storage  # одноразовый импорт JSON-хранилища в SQLite
 ```
 
-## Структура (фактическая; CQRS/hexagonal-слоёв нет)
+## Структура (domain/application/infrastructure, без CQRS)
 
 ```
 src/
-  main.rs               # env: STORAGE_PATH (./storage), PORT (8080)
-  lib.rs                # AppState { storage_root }, build_app()
-  api/mod.rs            # router + CORS (localhost:5173 / 127.0.0.1:5173)
-  api/errors.rs         # ApiError -> HTTP (сообщения на русском)
-  api/handlers/annotations.rs
-  storage/annotation_store.rs   # JSON-файлы в {STORAGE_PATH}/annotations/
+  main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080)
+  lib.rs                # AppState { repo: Arc<dyn AnnotationRepository> }, async build_app(database_url)
+  domain/               # scene.rs: SceneMeta, extract_scene_meta
+  application/          # repository.rs: трейт AnnotationRepository, RepositoryError
+  infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir)
+  api/                  # router + CORS, errors (ApiError), handlers/annotations.rs
+  bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
+migrations/             # sqlx-миграции (0001_init.sql), применяются при старте
 ```
 
 ## API (MVP)
 
-- `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`)
+- `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`;
+  upsert сцены + документа в одной транзакции, инкремент `revision`)
 - `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
 
 ## Добавить endpoint
 
 1. handler в `src/api/handlers/` (или расширить annotations.rs)
 2. маршрут + CORS-методы в `src/api/mod.rs`
-3. логика хранилища в `src/storage/`
+3. логика хранилища — через трейт `AnnotationRepository` (реализация в `src/infrastructure/`)
 4. integration-тест в `tests/`
 
 ## Style
 
 - thiserror; сообщения пользовательских ошибок — на русском
 - Не `unwrap()`/`expect()` в прод-коде; ошибки — через `?` c маппингом в ApiError
-- `DATABASE_URL`/`HF_TOKEN` не используются (БД и HuggingFace-клиента нет; cargo watch не установлен)
+- `DATABASE_URL` — строка подключения SQLite; `HF_TOKEN` не используется (HuggingFace-клиента нет;
+  cargo watch не установлен). Runtime-запросы sqlx (без `query!`-макросов и `.sqlx/`-кэша)
