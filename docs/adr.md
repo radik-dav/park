@@ -179,3 +179,34 @@ UI MVP собран на разрозненных slate-*/dark:-классах �
 - Спека: `docs/superpowers/specs/2026-10-07-ui-redesign-app-shell-design.md`.
 - e2e критического пути сохраняет якоря (`#point-cloud-file-input`, «Добавить бокс» и пр.).
 - Новые UI-зависимости (Radix/shadcn) по-прежнему запрещены без отдельного ADR.
+
+---
+
+## ADR-009: Хранилище аннотаций — SQLite (sqlx) вместо JSON-файлов
+
+**Status:** Accepted  
+**Date:** 2026-10-09  
+
+### Context
+
+Файловое хранилище `{STORAGE_PATH}/annotations/*.json` не масштабируется: реестр сцен
+(issue #43), история ревизий (#45), конкурентность. Нужна транзакционная запись и запросы
+по метаданным. MVP — single-user, self-hosted; multi-user — не раньше M10.
+
+### Decision
+
+SQLite через sqlx 0.8 (runtime-запросы, миграции `sqlx::migrate!()`, WAL, foreign_keys).
+Схема: `scenes` (scene_key UNIQUE = relativePath, метаданные) + `annotation_documents`
+(document TEXT — JSON схемы v1, счётчик revision). Хранилище за трейтом
+`AnnotationRepository` (domain/application/infrastructure, без CQRS).
+`DATABASE_URL` заменяет `STORAGE_PATH` (по умолчанию `sqlite:./storage/pca.db`).
+Существующие JSON-файлы мигрируются бинарником `import-storage`.
+REST-контракт `POST/GET /api/annotations` не меняется.
+
+### Consequences
+
+- ✅ Транзакционный upsert сцены + документа; счётчик revision — задел под #45.
+- ✅ Zero-ops: БД — файл, docker compose без дополнительных сервисов.
+- ✅ Трейт-абстракция: переход на PostgreSQL в M10 локализован в infrastructure.
+- ⚠️ Single-writer SQLite — достаточно для MVP, ограничение для multi-user (M10).
+- ⚠️ Старые JSON-файлы не подхватываются автоматически — нужен запуск `import-storage`.

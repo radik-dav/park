@@ -21,7 +21,7 @@ RUN apt-get update \
 
 COPY --from=builder /build/target/release/pca-api /usr/local/bin/pca-api
 
-ENV STORAGE_PATH=/data/storage \
+ENV DATABASE_URL=sqlite:///data/storage/pca.db \
     PORT=8080
 
 CMD ["pca-api"]
