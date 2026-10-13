@@ -21,6 +21,9 @@ pub enum RepositoryError {
 }
 
 /// Порт хранилища аннотаций (спека: задел под PostgreSQL в M10).
+// async_trait ставит #[must_use] на сгенерированные методы, чьи типы и так must_use —
+// новый clippy (CI) считает это double_must_use.
+#[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait AnnotationRepository: Send + Sync {
     /// Сохраняет документ: upsert сцены + upsert документа с инкрементом revision.
