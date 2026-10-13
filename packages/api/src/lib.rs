@@ -2,18 +2,25 @@ pub mod api;
 pub mod application;
 pub mod domain;
 pub mod infrastructure;
-pub mod storage;
 
-use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::Router;
 
-#[derive(Clone, Debug)]
+use application::repository::{AnnotationRepository, RepositoryError};
+use infrastructure::sqlite::SqliteAnnotationRepository;
+
+#[derive(Clone)]
 pub struct AppState {
-    pub storage_root: PathBuf,
+    pub repo: Arc<dyn AnnotationRepository>,
 }
 
-pub fn build_app(storage_root: PathBuf) -> Router {
-    let state = AppState { storage_root };
-    api::router(state)
+/// Собирает приложение: подключается к SQLite по `database_url`, применяет миграции.
+pub async fn build_app(database_url: &str) -> Result<Router, RepositoryError> {
+    let repo = SqliteAnnotationRepository::connect(database_url).await?;
+    let state = AppState {
+        repo: Arc::new(repo),
+    };
+
+    Ok(api::router(state))
 }
