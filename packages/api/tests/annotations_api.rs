@@ -8,11 +8,14 @@ use axum::{
         header::{ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN},
     },
 };
-use pca_api::build_app;
 use serde_json::{Value, json};
-use std::fs;
 use tempfile::tempdir;
 use tower::ServiceExt;
+
+async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
+    let url = format!("sqlite:{}", dir.path().join("test.db").display());
+    pca_api::build_app(&url).await.expect("build app")
+}
 
 fn sample_document(scene_file_name: &str) -> Value {
     json!({
@@ -59,7 +62,7 @@ fn assert_json_body(body: &str, expected_json: &Value, context: &str) {
 #[tokio::test]
 async fn post_then_get_annotations_roundtrip() {
     let dir = tempdir().expect("tempdir");
-    let app = build_app(dir.path().to_path_buf());
+    let app = test_app(&dir).await;
 
     let payload = sample_document("scene-a.pcd");
 
@@ -115,7 +118,7 @@ async fn post_then_get_annotations_roundtrip() {
 #[tokio::test]
 async fn post_without_relative_path_returns_bad_request() {
     let dir = tempdir().expect("tempdir");
-    let app = build_app(dir.path().to_path_buf());
+    let app = test_app(&dir).await;
 
     let payload = json!({
         "formatVersion": "1.0.0",
@@ -156,7 +159,7 @@ async fn post_without_relative_path_returns_bad_request() {
 #[tokio::test]
 async fn get_unknown_scene_returns_not_found() {
     let dir = tempdir().expect("tempdir");
-    let app = build_app(dir.path().to_path_buf());
+    let app = test_app(&dir).await;
 
     let response = app
         .oneshot(
@@ -187,7 +190,7 @@ async fn get_unknown_scene_returns_not_found() {
 #[tokio::test]
 async fn post_with_invalid_json_returns_api_error_payload() {
     let dir = tempdir().expect("tempdir");
-    let app = build_app(dir.path().to_path_buf());
+    let app = test_app(&dir).await;
 
     let response = app
         .oneshot(
@@ -219,7 +222,7 @@ async fn post_with_invalid_json_returns_api_error_payload() {
 #[tokio::test]
 async fn post_with_wrong_content_type_returns_api_error_payload() {
     let dir = tempdir().expect("tempdir");
-    let app = build_app(dir.path().to_path_buf());
+    let app = test_app(&dir).await;
     let payload = sample_document("scene-a.pcd");
 
     let response = app
@@ -251,10 +254,33 @@ async fn post_with_wrong_content_type_returns_api_error_payload() {
 
 #[tokio::test]
 async fn post_internal_error_returns_stable_message() {
-    let dir = tempdir().expect("tempdir");
-    let annotations_path = dir.path().join("annotations");
-    fs::write(&annotations_path, "occupied").expect("occupied annotations path");
-    let app = build_app(dir.path().to_path_buf());
+    struct FailingRepository;
+
+    #[async_trait::async_trait]
+    impl pca_api::application::repository::AnnotationRepository for FailingRepository {
+        async fn save(
+            &self,
+            _document: &Value,
+        ) -> Result<Value, pca_api::application::repository::RepositoryError> {
+            Err(
+                pca_api::application::repository::RepositoryError::Serialize(
+                    serde_json::from_str::<i32>("\"строка вместо числа\"").unwrap_err(),
+                ),
+            )
+        }
+
+        async fn load(
+            &self,
+            _scene_key: &str,
+        ) -> Result<Value, pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
+    }
+
+    let state = pca_api::AppState {
+        repo: std::sync::Arc::new(FailingRepository),
+    };
+    let app = pca_api::api::router(state);
     let payload = sample_document("scene-a.pcd");
 
     let response = app
@@ -283,15 +309,51 @@ async fn post_internal_error_returns_stable_message() {
         "POST /api/annotations should hide internal failure details",
     );
     assert!(
-        !body.contains("occupied"),
-        "response body should not leak internal filesystem details: {body}"
+        !body.contains("строка вместо числа"),
+        "response body should not leak internal error details: {body}"
     );
+}
+
+#[tokio::test]
+async fn post_twice_increments_revision() {
+    let dir = tempdir().expect("tempdir");
+    let database_url = format!("sqlite:{}", dir.path().join("test.db").display());
+    let app = pca_api::build_app(&database_url).await.expect("build app");
+    let payload = sample_document("scene-a.pcd");
+
+    for attempt in 1..=2 {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/api/annotations")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "attempt {attempt}: expected POST to succeed"
+        );
+    }
+
+    let pool = sqlx::SqlitePool::connect(&database_url)
+        .await
+        .expect("connect pool");
+    let (revision,): (i64,) = sqlx::query_as("SELECT revision FROM annotation_documents")
+        .fetch_one(&pool)
+        .await
+        .expect("select revision");
+
+    assert_eq!(revision, 2, "каждый POST инкрементирует revision");
 }
 
 #[tokio::test]
 async fn cors_preflight_allows_dev_frontend_origin() {
     let dir = tempdir().expect("tempdir");
-    let app = build_app(dir.path().to_path_buf());
+    let app = test_app(&dir).await;
 
     let response = app
         .oneshot(
@@ -321,7 +383,7 @@ async fn cors_preflight_allows_dev_frontend_origin() {
 #[tokio::test]
 async fn cors_preflight_rejects_unknown_origin() {
     let dir = tempdir().expect("tempdir");
-    let app = build_app(dir.path().to_path_buf());
+    let app = test_app(&dir).await;
 
     let response = app
         .oneshot(

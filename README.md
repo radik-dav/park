@@ -50,7 +50,7 @@ docker compose up --build
 | Веб-приложение (Vite, hot reload) | http://localhost:5173 |
 | API аннотаций (Rust/Axum) | http://localhost:8080 |
 
-Аннотации сохраняются в `./storage/annotations`. Порты настраиваются через `.env` (см. `.env.example`). Первая сборка занимает несколько минут.
+Аннотации и реестр сцен хранятся в SQLite (`./storage/pca.db`). Миграция из старого файлового хранилища: `cargo run -p pca-api --bin import-storage -- --storage-path ./storage`. Порты настраиваются через `.env` (см. `.env.example`). Первая сборка занимает несколько минут.
 
 ### Вариант 3 — ручной dev-режим
 
@@ -146,7 +146,7 @@ Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) �
 
 | Переменная | Где | По умолчанию | Назначение |
 |---|---|---|---|
-| `STORAGE_PATH` | api | `./storage` | Каталог хранения JSON-аннотаций |
+| `DATABASE_URL` | api | `sqlite:./storage/pca.db` | Строка подключения SQLite (файл БД с аннотациями и сценами) |
 | `PORT` | api | `8080` | Порт backend |
 | `VITE_ANNOTATION_API_BASE_URL` | web | `http://localhost:8080` в dev | Base URL API аннотаций |
 
