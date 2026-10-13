@@ -1251,7 +1251,6 @@ dependencies = [
  "axum",
  "bytes",
  "chrono",
- "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",
