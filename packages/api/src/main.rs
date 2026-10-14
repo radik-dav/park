@@ -25,7 +25,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(8080);
 
-    let app = build_app(&database_url, pca_api::DEFAULT_REVISION_LIMIT).await?;
+    let revision_limit = env::var("ANNOTATION_REVISION_LIMIT")
+        .ok()
+        .map(|value| {
+            value.parse::<u32>().unwrap_or_else(|_| {
+                eprintln!("ANNOTATION_REVISION_LIMIT должен быть неотрицательным целым (0 = безлимит): {value}");
+                std::process::exit(1);
+            })
+        })
+        .unwrap_or(pca_api::DEFAULT_REVISION_LIMIT);
+
+    let app = build_app(&database_url, revision_limit).await?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
     axum::serve(listener, app).await?;
 
