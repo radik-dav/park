@@ -20,7 +20,8 @@ src/
   main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080)
   lib.rs                # AppState { repo: Arc<dyn AnnotationRepository> }, async build_app(database_url)
   domain/               # scene.rs: SceneMeta, extract_scene_meta
-  application/          # repository.rs: трейт AnnotationRepository, RepositoryError
+  application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
+                        # validation.rs: валидация документов по схеме v1 (jsonschema)
   infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir)
   api/                  # router + CORS, errors (ApiError), handlers/annotations.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
@@ -30,7 +31,8 @@ migrations/             # sqlx-миграции (0001_init.sql), применя�
 ## API (MVP)
 
 - `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`;
-  upsert сцены + документа в одной транзакции, инкремент `revision`)
+  upsert сцены + документа в одной транзакции, инкремент `revision`; документ валидируется по
+  схеме v1 — невалидный отклоняется 422 с перечнем нарушений, модуль `application/validation.rs`)
 - `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
 - `GET /api/scenes` — реестр сцен (SceneSummary[], сортировка updated_at DESC)
 - `DELETE /api/scenes/{id}` — удалить сцену и её аннотации (204; 404, если нет)
