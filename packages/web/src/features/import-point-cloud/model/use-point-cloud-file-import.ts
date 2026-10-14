@@ -16,6 +16,10 @@ function showSuccessMessage(message: string): void {
 export interface UsePointCloudFileImportOptions {
   onSceneParsed: (scene: PointCloudScene, fileName: string) => void
   onImportError?: (() => void) | undefined
+  /** Если задано — выбранный файл обязан называться именно так (открытие сцены из библиотеки). */
+  getExpectedFileName?: (() => string | null) | undefined
+  /** Вызывается, когда имя выбранного файла не совпало с ожидаемым (импорт не выполняется). */
+  onUnexpectedFile?: ((expectedName: string, actualName: string) => void) | undefined
 }
 
 export interface PointCloudFileImport {
@@ -34,6 +38,8 @@ export interface PointCloudFileImport {
 export function usePointCloudFileImport({
   onSceneParsed,
   onImportError,
+  getExpectedFileName,
+  onUnexpectedFile,
 }: UsePointCloudFileImportOptions): PointCloudFileImport {
   const [status, setStatus] = useState<ImportStatus>('idle')
   const [message, setMessage] = useState<string | null>(null)
@@ -46,6 +52,16 @@ export function usePointCloudFileImport({
   }
 
   async function handleFile(file: File): Promise<void> {
+    const expectedFileName = getExpectedFileName?.() ?? null
+    if (expectedFileName !== null && file.name !== expectedFileName) {
+      const mismatchMessage = `Выбранный файл ${file.name} не соответствует сцене ${expectedFileName}`
+      setStatus('error')
+      setMessage(mismatchMessage)
+      showErrorMessage(mismatchMessage)
+      onUnexpectedFile?.(expectedFileName, file.name)
+      return
+    }
+
     const validationError = validatePointCloudFile(file)
     if (validationError !== null) {
       setStatus('error')

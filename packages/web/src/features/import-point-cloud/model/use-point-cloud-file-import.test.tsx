@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PointCloudScene } from '@/entities/point-cloud'
+import { useToastStore } from '@/shared/ui/toast'
 
 import { usePointCloudFileImport } from '../model/use-point-cloud-file-import'
 
@@ -15,12 +16,21 @@ vi.mock('@/shared/wasm/point-cloud-parser', () => ({
 interface HarnessProps {
   onSceneParsed: (scene: PointCloudScene, fileName: string) => void
   onImportError?: (() => void) | undefined
+  getExpectedFileName?: (() => string | null) | undefined
+  onUnexpectedFile?: ((expectedName: string, actualName: string) => void) | undefined
 }
 
-function Harness({ onSceneParsed, onImportError }: HarnessProps): ReactElement {
+function Harness({
+  onSceneParsed,
+  onImportError,
+  getExpectedFileName,
+  onUnexpectedFile,
+}: HarnessProps): ReactElement {
   const { status, message, setFileInputNode, handleInputChange } = usePointCloudFileImport({
     onSceneParsed,
     onImportError,
+    getExpectedFileName,
+    onUnexpectedFile,
   })
 
   return (
@@ -133,5 +143,60 @@ describe('usePointCloudFileImport', () => {
     expect(await screen.findByText('Не удалось распарсить содержимое файла')).toBeInTheDocument()
     expect(onSceneParsed).not.toHaveBeenCalled()
     expect(onImportError).toHaveBeenCalledTimes(1)
+  })
+
+  it('блокирует файл с неожиданным именем и вызывает onUnexpectedFile', async () => {
+    const onSceneParsed = vi.fn()
+    const onImportError = vi.fn()
+    const onUnexpectedFile = vi.fn()
+
+    render(
+      <Harness
+        onSceneParsed={onSceneParsed}
+        onImportError={onImportError}
+        getExpectedFileName={() => 'demo.pcd'}
+        onUnexpectedFile={onUnexpectedFile}
+      />
+    )
+    selectFile('other.pcd')
+
+    expect(
+      await screen.findByText('Выбранный файл other.pcd не соответствует сцене demo.pcd')
+    ).toBeInTheDocument()
+    expect(onSceneParsed).not.toHaveBeenCalled()
+    expect(onImportError).not.toHaveBeenCalled()
+    expect(parsePointCloudFileMock).not.toHaveBeenCalled()
+    expect(onUnexpectedFile).toHaveBeenCalledTimes(1)
+    expect(onUnexpectedFile).toHaveBeenCalledWith('demo.pcd', 'other.pcd')
+    expect(
+      useToastStore
+        .getState()
+        .toasts.some(
+          (toast) => toast.message === 'Выбранный файл other.pcd не соответствует сцене demo.pcd'
+        )
+    ).toBe(true)
+  })
+
+  it('пропускает файл с ожидаемым именем', async () => {
+    const onSceneParsed = vi.fn()
+    const onUnexpectedFile = vi.fn()
+    parsePointCloudFileMock.mockResolvedValue({
+      format: 'pcd',
+      points: [{ x: 1, y: 2, z: 3 }],
+    })
+
+    render(
+      <Harness
+        onSceneParsed={onSceneParsed}
+        getExpectedFileName={() => 'demo.pcd'}
+        onUnexpectedFile={onUnexpectedFile}
+      />
+    )
+    selectFile('demo.pcd')
+
+    await waitFor(() => {
+      expect(onSceneParsed).toHaveBeenCalledTimes(1)
+    })
+    expect(onUnexpectedFile).not.toHaveBeenCalled()
   })
 })
