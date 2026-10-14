@@ -32,7 +32,7 @@ async fn import_is_repeatable_without_duplicates() {
 
     let db = tempfile::tempdir().expect("db tempdir");
     let url = format!("sqlite:{}", db.path().join("pca.db").display());
-    let repo = SqliteAnnotationRepository::connect(&url)
+    let repo = SqliteAnnotationRepository::connect(&url, pca_api::DEFAULT_REVISION_LIMIT)
         .await
         .expect("connect");
 
