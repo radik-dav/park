@@ -32,6 +32,8 @@ migrations/             # sqlx-миграции (0001_init.sql), применя�
 - `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`;
   upsert сцены + документа в одной транзакции, инкремент `revision`)
 - `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
+- `GET /api/scenes` — реестр сцен (SceneSummary[], сортировка updated_at DESC)
+- `DELETE /api/scenes/{id}` — удалить сцену и её аннотации (204; 404, если нет)
 
 ## Добавить endpoint
 

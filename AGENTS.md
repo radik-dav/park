@@ -23,7 +23,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 - **packages/web** (`@pca/web`) — React 19 + Vite 8 + TS (strict) + Zustand 5 + Three.js. FSD: `entities/`, `features/`, `widgets/`, `shared/`; корневой App — `src/main.tsx`. Подробности: `packages/web/AGENTS.md`.
 - **packages/shared** (`@pca/shared`) — TS-константы (`MAX_POINT_CLOUD_FILE_SIZE_BYTES` = 512 МБ).
 - **packages/wasm** (`pca-wasm`) — Rust → WASM (wasm-pack). Парсинг `.pcd` (ASCII), `.ply` (ASCII/binary LE+BE), `.las`/`.laz` (LAS 1.0–1.4, laszip). Экспорт: `parse_point_cloud(fileName, bytes): PointCloudScene`. Подробности: `packages/wasm/AGENTS.md`.
-- **packages/api** (`pca-api`) — axum 0.8 + sqlx (SQLite). `POST /api/annotations`, `GET /api/annotations/{scene_id}`; хранилище SQLite (`DATABASE_URL`), миграции в `packages/api/migrations/`, импорт старых JSON — `cargo run -p pca-api --bin import-storage`. Rust workspace, к pnpm не подключён — запуск через `cargo run`. Подробности: `packages/api/AGENTS.md`.
+- **packages/api** (`pca-api`) — axum 0.8 + sqlx (SQLite). `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/scenes`, `DELETE /api/scenes/{id}`; хранилище SQLite (`DATABASE_URL`), миграции в `packages/api/migrations/`, импорт старых JSON — `cargo run -p pca-api --bin import-storage`. Rust workspace, к pnpm не подключён — запуск через `cargo run`. Подробности: `packages/api/AGENTS.md`.
 
 ## Команды
 
@@ -80,12 +80,12 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | Веха | Тема |
 |---|---|
 | [M5](https://github.com/radik-dav/point-cloud-app/milestone/5) | Надёжность и качество базы (undo/redo, e2e, релизы) |
-| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен, ревизии |
+| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), ревизии |
 | [M7](https://github.com/radik-dav/point-cloud-app/milestone/7) | Производительность больших облаков (Worker, LOD) |
 | [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace — спека в `docs/roadmap-huggingface-import.md` |
 | [M9](https://github.com/radik-dav/point-cloud-app/milestone/9) | Классы с цветами, экспорт KITTI/nuScenes, UX |
 | [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user, review workflow |
 
-Не реализовано сейчас: реестр сцен (#43), валидация документов на backend (#44),
+Не реализовано сейчас: валидация документов на backend (#44),
 история ревизий (#45), HuggingFace-импорт, прочие типы
 аннотаций (кроме cuboid), multi-user, review workflow, Potree/LOD, CQRS.
