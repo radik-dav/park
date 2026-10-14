@@ -17,11 +17,12 @@ corepack pnpm -F web typecheck
 
 ```
 src/
-  main.tsx      # корневой App: compose app-shell (header/viewer/сайдбар/status-bar)
-  shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser)
+  main.tsx      # корневой App: переключение экранов library/editor + compose app-shell
+  shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser), model/ (app-view-store)
   entities/     # cuboid-annotation, point-cloud (типы + мелкая логика)
-  features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts, theme
-  widgets/      # app-shell, point-cloud-viewer, cuboid-annotation
+  features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts,
+                # scene-library, open-scene, delete-scene, theme
+  widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, scene-library
 ```
 
 Импорты только вниз: `widgets → features → entities → shared`. Слоёв `app/`/`pages/` нет
@@ -43,13 +44,18 @@ src/
 
 ## Ключевые модули
 
-- `widgets/app-shell/` — каркас: AppHeader (экспорт, undo/redo, тема, сворачивание сайдбара), AppStatusBar
+- `widgets/app-shell/` — каркас: AppHeader (переключение library/editor, экспорт, undo/redo, тема, сворачивание сайдбара), AppStatusBar
+- `widgets/scene-library/` — экран библиотеки сцен (список реестра, открытие/удаление)
 - `widgets/point-cloud-viewer/` — Three.js viewer на весь экран (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`) + плавающий ViewerToolbar
 - `widgets/cuboid-annotation/` — сайдбар: список, свойства, `TransformControls` (translate/rotate/scale)
+- `features/scene-library/` — API `/api/scenes` + стор списка сцен
+- `features/open-scene/` — открытие сцены из библиотеки (строгое сопоставление имени файла)
+- `features/delete-scene/` — удаление сцены с подтверждением
 - `features/import-point-cloud/` — hook `use-point-cloud-import` + dropzone-overlay поверх viewer, валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`)
 - `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены
 - `features/export-annotation/` — выгрузка JSON по схеме v1
 - `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
+- `shared/model/app-view-store.ts` — переключение экранов library/editor (роутера нет)
 - `shared/wasm/point-cloud-parser.ts` — обёртка над `@pca/wasm`
 
 ## Stores (Zustand, один на домен)
@@ -57,6 +63,10 @@ src/
 - `usePointCloudViewerStore` — widgets/point-cloud-viewer/model/
 - `useCuboidAnnotationStore` — widgets/cuboid-annotation/model/
 - `useAnnotationSaveStatusStore` — features/autosave-annotations/model/
+- `useSceneLibraryStore` — features/scene-library/model/ (список реестра)
+- `useDeleteSceneStore` — features/delete-scene/model/ (подтверждение удаления)
+- `useExpectedSceneFileStore` — features/open-scene/model/ (ожидаемое имя файла)
+- `useAppViewStore` — shared/model/ (экран library/editor)
 
 ## Соглашения
 
