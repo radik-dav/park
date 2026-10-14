@@ -1,4 +1,4 @@
-import { StrictMode, useMemo, useState, type ReactElement } from 'react'
+import { StrictMode, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import './index.css'
@@ -20,9 +20,12 @@ import {
   applySuccessfulSceneImport,
 } from '@/features/import-point-cloud/lib/apply-scene-import'
 import { ImportPointCloudOverlay, usePointCloudFileImport } from '@/features/import-point-cloud'
+import { useExpectedSceneFileStore } from '@/features/open-scene'
+import { useSceneLibraryStore } from '@/features/scene-library'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudScene } from '@/entities/point-cloud'
+import { useAppViewStore } from '@/shared/model/app-view-store'
 import { ErrorBoundary } from '@/shared/ui/error-boundary'
 import { ToastViewport, useToastStore } from '@/shared/ui/toast'
 import { AppHeader, AppStatusBar } from '@/widgets/app-shell'
@@ -32,6 +35,7 @@ import {
   ViewerToolbar,
   usePointCloudViewerStore,
 } from '@/widgets/point-cloud-viewer'
+import { SceneLibraryPage } from '@/widgets/scene-library'
 
 function showErrorMessage(message: string): void {
   useToastStore.getState().showToast('error', message)
@@ -42,6 +46,21 @@ function App(): ReactElement {
   const setScene = usePointCloudViewerStore((state) => state.setScene)
   const clearScene = usePointCloudViewerStore((state) => state.clearScene)
   const resetCuboidMarkup = useCuboidAnnotationStore((state) => state.clearAll)
+  const view = useAppViewStore((state) => state.view)
+  const openLibrary = useAppViewStore((state) => state.openLibrary)
+  const openEditor = useAppViewStore((state) => state.openEditor)
+
+  // Стартовый экран: если реестр непуст — показываем библиотеку (один раз на маунт).
+  useEffect(() => {
+    void useSceneLibraryStore
+      .getState()
+      .refresh()
+      .then(() => {
+        if (useSceneLibraryStore.getState().scenes.length > 0) {
+          useAppViewStore.getState().openLibrary()
+        }
+      })
+  }, [])
 
   const autosaveOptions = useMemo(
     () => ({
@@ -124,10 +143,12 @@ function App(): ReactElement {
   }
 
   function handleSceneParsed(scene: PointCloudScene, fileName: string): void {
+    useExpectedSceneFileStore.getState().clear()
     runWithAnnotationAutosaveSuppressed(() => {
       useAnnotationSaveStatusStore.getState().reset()
       applySuccessfulSceneImport(scene, fileName, sessionActions)
     })
+    openEditor()
   }
 
   function handleCloudImportFailed(): void {
@@ -152,6 +173,10 @@ function App(): ReactElement {
   } = usePointCloudFileImport({
     onSceneParsed: handleSceneParsed,
     onImportError: handleCloudImportFailed,
+    getExpectedFileName: () => useExpectedSceneFileStore.getState().expectedFileName,
+    onUnexpectedFile: () => {
+      useExpectedSceneFileStore.getState().clear()
+    },
   })
 
   function handleAddCuboid(): void {
@@ -166,25 +191,19 @@ function App(): ReactElement {
         onToggleSidebar={() => {
           setIsSidebarVisible((visible) => !visible)
         }}
+        view={view}
+        onToggleView={() => {
+          if (useAppViewStore.getState().view === 'editor') {
+            void useSceneLibraryStore.getState().refresh()
+            openLibrary()
+          } else {
+            openEditor()
+          }
+        }}
       />
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div
-          className={`relative min-w-0 flex-1 ${
-            isImportDragOver ? 'ring-2 ring-inset ring-accent' : ''
-          }`}
-          onDrop={(event) => void handleImportDrop(event)}
-          onDragOver={handleImportDragOver}
-          onDragLeave={handleImportDragLeave}
-        >
-          <PointCloudViewer />
-          <ViewerToolbar disabled={pointCloudSceneData === null} onAddCuboid={handleAddCuboid} />
-          {pointCloudSceneData === null ? (
-            <ImportPointCloudOverlay
-              status={importStatus}
-              message={importMessage}
-              onPickFile={openFilePicker}
-            />
-          ) : null}
+      {view === 'library' ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <SceneLibraryPage onPickFile={openFilePicker} />
           <input
             id="point-cloud-file-input"
             ref={setFileInputNode}
@@ -195,8 +214,38 @@ function App(): ReactElement {
             onChange={(event) => void handleImportInputChange(event)}
           />
         </div>
-        {isSidebarVisible ? <CuboidAnnotationSidebar /> : null}
-      </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div
+            className={`relative min-w-0 flex-1 ${
+              isImportDragOver ? 'ring-2 ring-inset ring-accent' : ''
+            }`}
+            onDrop={(event) => void handleImportDrop(event)}
+            onDragOver={handleImportDragOver}
+            onDragLeave={handleImportDragLeave}
+          >
+            <PointCloudViewer />
+            <ViewerToolbar disabled={pointCloudSceneData === null} onAddCuboid={handleAddCuboid} />
+            {pointCloudSceneData === null ? (
+              <ImportPointCloudOverlay
+                status={importStatus}
+                message={importMessage}
+                onPickFile={openFilePicker}
+              />
+            ) : null}
+            <input
+              id="point-cloud-file-input"
+              ref={setFileInputNode}
+              type="file"
+              accept=".pcd,.ply,.las,.laz"
+              className="hidden"
+              aria-label="Выбрать файл облака точек"
+              onChange={(event) => void handleImportInputChange(event)}
+            />
+          </div>
+          {isSidebarVisible ? <CuboidAnnotationSidebar /> : null}
+        </div>
+      )}
       <AppStatusBar />
     </main>
   )

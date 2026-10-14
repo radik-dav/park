@@ -11,6 +11,23 @@ pub struct SceneMeta {
     pub format: String,
 }
 
+/// Строка реестра сцен для `GET /api/scenes`.
+/// `source` — шов под server-side источники (сейчас всегда `local-file`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSummary {
+    pub id: i64,
+    pub scene_key: String,
+    pub file_name: String,
+    pub format: String,
+    pub source: String,
+    pub object_count: i64,
+    pub updated_at: String,
+}
+
+/// Источник облака сцены; сейчас единственный — локальный файл пользователя.
+pub const SCENE_SOURCE_LOCAL_FILE: &str = "local-file";
+
 /// Извлекает метаданные сцены из документа; `None`, если нет/пустой `relativePath`.
 pub fn extract_scene_meta(document: &Value) -> Option<SceneMeta> {
     let source = document.get("scene")?.get("sourcePointCloud")?;

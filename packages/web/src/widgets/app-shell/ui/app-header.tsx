@@ -1,4 +1,4 @@
-import { PanelRight, PanelRightClose, Redo2, Undo2 } from 'lucide-react'
+import { Library, PanelRight, PanelRightClose, PencilRuler, Redo2, Undo2 } from 'lucide-react'
 import type { ReactElement } from 'react'
 
 import { ExportAnnotationButton } from '@/features/export-annotation'
@@ -11,9 +11,16 @@ import { usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
 export interface AppHeaderProps {
   isSidebarVisible: boolean
   onToggleSidebar: () => void
+  view: 'library' | 'editor'
+  onToggleView: () => void
 }
 
-export function AppHeader({ isSidebarVisible, onToggleSidebar }: AppHeaderProps): ReactElement {
+export function AppHeader({
+  isSidebarVisible,
+  onToggleSidebar,
+  view,
+  onToggleView,
+}: AppHeaderProps): ReactElement {
   const fileName = usePointCloudViewerStore((state) => state.fileName)
   const undo = useCuboidAnnotationStore((state) => state.undo)
   const redo = useCuboidAnnotationStore((state) => state.redo)
@@ -27,6 +34,17 @@ export function AppHeader({ isSidebarVisible, onToggleSidebar }: AppHeaderProps)
         {fileName !== null ? <span className="truncate text-xs text-muted">{fileName}</span> : null}
       </div>
       <div className="flex items-center gap-1">
+        <IconButton
+          label={view === 'editor' ? 'Библиотека сцен' : 'К редактору'}
+          onClick={onToggleView}
+        >
+          {view === 'editor' ? (
+            <Library size={16} aria-hidden="true" />
+          ) : (
+            <PencilRuler size={16} aria-hidden="true" />
+          )}
+        </IconButton>
+        <ToolbarDivider />
         <ExportAnnotationButton />
         <ToolbarDivider />
         <IconButton label="Отменить (Ctrl+Z)" disabled={!canUndo} onClick={undo}>

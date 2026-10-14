@@ -1,0 +1,162 @@
+// Интеграционные тесты реестра сцен: unwrap/expect допустимы.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
+use serde_json::{Value, json};
+use tempfile::tempdir;
+use tower::ServiceExt;
+
+async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
+    let url = format!("sqlite:{}", dir.path().join("test.db").display());
+    pca_api::build_app(&url).await.expect("build app")
+}
+
+fn sample_document(relative_path: &str, object_count: usize) -> Value {
+    json!({
+        "formatVersion": "1.0.0",
+        "scene": {
+            "id": relative_path,
+            "name": relative_path,
+            "sourcePointCloud": { "relativePath": relative_path, "format": "pcd" },
+            "metadata": { "lengthUnit": "m", "upAxis": "z" }
+        },
+        "objects": (0..object_count).map(|index| json!({ "id": format!("cuboid-{index}") })).collect::<Vec<_>>()
+    })
+}
+
+async fn post_document(app: &axum::Router, document: &Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/annotations")
+                .header("content-type", "application/json")
+                .body(Body::from(document.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "POST должен успешно сохранить документ"
+    );
+}
+
+async fn get_scenes(app: &axum::Router) -> Vec<Value> {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get("/api/scenes")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    serde_json::from_slice(&bytes).expect("json list")
+}
+
+#[tokio::test]
+async fn get_scenes_returns_empty_list_initially() {
+    let dir = tempdir().expect("tempdir");
+    let app = test_app(&dir).await;
+
+    let scenes = get_scenes(&app).await;
+
+    assert!(scenes.is_empty(), "ожидался пустой реестр: {scenes:?}");
+}
+
+#[tokio::test]
+async fn get_scenes_lists_saved_scenes_with_fields() {
+    let dir = tempdir().expect("tempdir");
+    let app = test_app(&dir).await;
+
+    post_document(&app, &sample_document("alpha.pcd", 2)).await;
+    post_document(&app, &sample_document("beta.pcd", 3)).await;
+
+    let scenes = get_scenes(&app).await;
+
+    assert_eq!(scenes.len(), 2);
+    let alpha = scenes
+        .iter()
+        .find(|scene| scene["sceneKey"] == "alpha.pcd")
+        .expect("alpha");
+    assert_eq!(alpha["fileName"], "alpha.pcd");
+    assert_eq!(alpha["format"], "pcd");
+    assert_eq!(alpha["source"], "local-file");
+    assert_eq!(alpha["objectCount"], 2);
+    assert!(alpha["id"].is_i64());
+    assert!(
+        alpha["updatedAt"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty())
+    );
+}
+
+#[tokio::test]
+async fn delete_scene_removes_scene_and_annotations() {
+    let dir = tempdir().expect("tempdir");
+    let app = test_app(&dir).await;
+
+    post_document(&app, &sample_document("gone.pcd", 1)).await;
+    let scenes = get_scenes(&app).await;
+    let id = scenes[0]["id"].as_i64().expect("id");
+
+    let delete_response = app
+        .clone()
+        .oneshot(
+            Request::delete(format!("/api/scenes/{id}"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(delete_response.status(), StatusCode::NO_CONTENT);
+
+    assert!(
+        get_scenes(&app).await.is_empty(),
+        "сцена должна исчезнуть из реестра"
+    );
+
+    let annotations_response = app
+        .oneshot(
+            Request::get("/api/annotations/gone.pcd")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(
+        annotations_response.status(),
+        StatusCode::NOT_FOUND,
+        "аннотации удалённой сцены должны возвращать 404"
+    );
+}
+
+#[tokio::test]
+async fn delete_unknown_scene_returns_not_found() {
+    let dir = tempdir().expect("tempdir");
+    let app = test_app(&dir).await;
+
+    let response = app
+        .oneshot(
+            Request::delete("/api/scenes/42")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let body: Value = serde_json::from_slice(&bytes).expect("json error");
+    assert_eq!(body["error"], "Аннотации для сцены не найдены");
+}
