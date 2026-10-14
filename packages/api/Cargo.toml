@@ -40,3 +40,7 @@ path = "tests/import_storage.rs"
 [[test]]
 name = "scenes_api"
 path = "tests/scenes_api.rs"
+
+[[test]]
+name = "revisions_api"
+path = "tests/revisions_api.rs"

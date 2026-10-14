@@ -26,6 +26,7 @@ impl From<RepositoryError> for ApiError {
             RepositoryError::NotFound => {
                 Self::NotFound("Аннотации для сцены не найдены".to_string())
             }
+            RepositoryError::RevisionNotFound => Self::NotFound("Ревизия не найдена".to_string()),
             other => {
                 error!(error = %other, "Ошибка хранилища аннотаций");
                 Self::Internal

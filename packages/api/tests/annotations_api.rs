@@ -14,7 +14,9 @@ use tower::ServiceExt;
 
 async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
     let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    pca_api::build_app(&url).await.expect("build app")
+    pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT)
+        .await
+        .expect("build app")
 }
 
 fn sample_document(scene_file_name: &str) -> Value {
@@ -292,6 +294,24 @@ async fn post_internal_error_returns_stable_message() {
         ) -> Result<(), pca_api::application::repository::RepositoryError> {
             unreachable!("в этом тесте вызывается только save")
         }
+
+        async fn list_revisions(
+            &self,
+            _scene_key: &str,
+        ) -> Result<
+            Vec<pca_api::domain::scene::RevisionSummary>,
+            pca_api::application::repository::RepositoryError,
+        > {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn load_revision(
+            &self,
+            _scene_key: &str,
+            _revision: i64,
+        ) -> Result<Value, pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
     }
 
     let state = pca_api::AppState {
@@ -335,7 +355,9 @@ async fn post_internal_error_returns_stable_message() {
 async fn post_twice_increments_revision() {
     let dir = tempdir().expect("tempdir");
     let database_url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let app = pca_api::build_app(&database_url).await.expect("build app");
+    let app = pca_api::build_app(&database_url, pca_api::DEFAULT_REVISION_LIMIT)
+        .await
+        .expect("build app");
     let payload = sample_document("scene-a.pcd");
 
     for attempt in 1..=2 {

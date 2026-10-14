@@ -1,7 +1,7 @@
 pub use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::domain::scene::SceneSummary;
+use crate::domain::scene::{RevisionSummary, SceneSummary};
 
 /// Ошибки хранилища аннотаций.
 #[derive(Debug, thiserror::Error)]
@@ -10,6 +10,8 @@ pub enum RepositoryError {
     MissingSceneId,
     #[error("Аннотации для сцены не найдены")]
     NotFound,
+    #[error("Ревизия не найдена")]
+    RevisionNotFound,
     #[error("Не удалось сериализовать JSON аннотаций: {0}")]
     Serialize(serde_json::Error),
     #[error("Не удалось десериализовать JSON аннотаций: {0}")]
@@ -36,4 +38,12 @@ pub trait AnnotationRepository: Send + Sync {
     async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError>;
     /// Удаляет сцену и её документ аннотаций (NotFound, если сцены нет).
     async fn delete_scene(&self, id: i64) -> Result<(), RepositoryError>;
+    /// История ревизий сцены (сортировка: revision DESC); NotFound, если сцены нет.
+    async fn list_revisions(
+        &self,
+        scene_key: &str,
+    ) -> Result<Vec<RevisionSummary>, RepositoryError>;
+    /// Документ конкретной ревизии; NotFound — сцены нет, RevisionNotFound — ревизии нет.
+    async fn load_revision(&self, scene_key: &str, revision: i64)
+    -> Result<Value, RepositoryError>;
 }
