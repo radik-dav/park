@@ -6,6 +6,8 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { useEffect, useRef, type ReactElement } from 'react'
 
 import { buildVertexColorsFromPositions } from '../lib/build-vertex-colors-from-z'
+import { computePointWorldSize } from '../lib/compute-point-world-size'
+import { createCirclePointTexture } from '../lib/create-circle-point-texture'
 import { usePointCloudViewerStore } from '../model/use-point-cloud-viewer-store'
 
 const EDGE_COLOR_SELECTED = 0x22d3ee
@@ -170,14 +172,19 @@ export function PointCloudViewer(): ReactElement {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     const colors = buildVertexColorsFromPositions(positions)
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    geometry.computeBoundingSphere()
 
-    const pointPixelSize =
-      positions.length >= 900_000 ? 1.25 : positions.length >= 100_000 ? 1.5 : 2
+    // sizeAttenuation: true → size в мировых единицах, поэтому размер
+    // вычисляем от масштаба сцены, иначе точки сливаются в «кашу».
+    const boundingRadius = geometry.boundingSphere?.radius ?? 0
+    const circlePointTexture = createCirclePointTexture()
 
     const material = new THREE.PointsMaterial({
-      size: pointPixelSize,
+      size: computePointWorldSize(boundingRadius),
       vertexColors: true,
       sizeAttenuation: true,
+      map: circlePointTexture,
+      alphaTest: 0.5,
       depthWrite: false,
       transparent: true,
       opacity: 1,
@@ -185,7 +192,6 @@ export function PointCloudViewer(): ReactElement {
     const points = new THREE.Points(geometry, material)
     threeScene.add(points)
 
-    geometry.computeBoundingSphere()
     const sphereForCamera = geometry.boundingSphere
     if (sphereForCamera !== null) {
       fitCameraToSphere(camera, controls, sphereForCamera.center, sphereForCamera.radius)
@@ -363,6 +369,7 @@ export function PointCloudViewer(): ReactElement {
       threeScene.remove(points)
       geometry.dispose()
       material.dispose()
+      circlePointTexture.dispose()
       for (const [, payloadIterateDisposal] of cuboidsMap.entries()) {
         cuboidsLayer.remove(payloadIterateDisposal.group)
         disposeCuboidPayload(payloadIterateDisposal)
