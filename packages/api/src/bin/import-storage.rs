@@ -40,13 +40,16 @@ async fn main() -> ExitCode {
         }
     };
 
-    let repo = match SqliteAnnotationRepository::connect(&database_url).await {
-        Ok(repo) => repo,
-        Err(error) => {
-            eprintln!("Не удалось подключиться к базе данных: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
+    let repo =
+        match SqliteAnnotationRepository::connect(&database_url, pca_api::DEFAULT_REVISION_LIMIT)
+            .await
+        {
+            Ok(repo) => repo,
+            Err(error) => {
+                eprintln!("Не удалось подключиться к базе данных: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
 
     match import_storage_dir(&repo, &storage_path).await {
         Ok(report) => {

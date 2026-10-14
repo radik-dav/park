@@ -25,7 +25,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(8080);
 
-    let app = build_app(&database_url).await?;
+    let app = build_app(&database_url, pca_api::DEFAULT_REVISION_LIMIT).await?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
     axum::serve(listener, app).await?;
 

@@ -11,7 +11,9 @@ use tower::ServiceExt;
 
 async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
     let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    pca_api::build_app(&url).await.expect("build app")
+    pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT)
+        .await
+        .expect("build app")
 }
 
 fn sample_document(relative_path: &str, object_count: usize) -> Value {
