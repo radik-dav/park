@@ -1,6 +1,6 @@
 # Revision History (#45) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Каждое сохранение аннотаций оставляет ревизию; история читается через `GET /api/annotations/{scene_id}/revisions[/{n}]`; глубина настраивается env `ANNOTATION_REVISION_LIMIT` (дефолт 50, 0 = безлимит).
 
@@ -35,7 +35,7 @@
 **Interfaces:**
 - Produces: `RevisionSummary { revision: i64, object_count: i64, updated_at: String }` (serde camelCase); трейт `AnnotationRepository` += `list_revisions(&self, scene_key: &str) -> Result<Vec<RevisionSummary>, RepositoryError>` и `load_revision(&self, scene_key: &str, revision: i64) -> Result<Value, RepositoryError>`; `RepositoryError::RevisionNotFound`; `pca_api::DEFAULT_REVISION_LIMIT: u32 = 50`; `build_app(database_url: &str, revision_limit: u32)`; `SqliteAnnotationRepository::connect(database_url: &str, revision_limit: u32)`.
 
-- [ ] **Step 1: `packages/api/migrations/0003_annotation_revisions.sql`**
+- [x] **Step 1: `packages/api/migrations/0003_annotation_revisions.sql`**
 
 ```sql
 -- История ревизий аннотаций: полная копия документа на каждое сохранение (issue #45).
@@ -51,7 +51,7 @@ CREATE TABLE annotation_revisions (
 
 (Бэкфилл — НЕ в миграции, а идемпотентным шагом в `connect()`, см. Step 4: так его можно покрыть unit-тестом; отклонение от спеки зафиксировано в self-review плана и PR.)
 
-- [ ] **Step 2: `domain/scene.rs` — `RevisionSummary` после `SceneSummary`**
+- [x] **Step 2: `domain/scene.rs` — `RevisionSummary` после `SceneSummary`**
 
 ```rust
 /// Метаданные ревизии для `GET /api/annotations/{scene_id}/revisions`.
@@ -66,7 +66,7 @@ pub struct RevisionSummary {
 
 Импорт в `infrastructure/sqlite.rs` дополнить: `use crate::domain::scene::{RevisionSummary, SCENE_SOURCE_LOCAL_FILE, SceneSummary, extract_scene_meta};`
 
-- [ ] **Step 3: `application/repository.rs`**
+- [x] **Step 3: `application/repository.rs`**
 
 В enum после `NotFound`:
 
@@ -86,7 +86,7 @@ pub struct RevisionSummary {
 
 Импорт: `use crate::domain::scene::{RevisionSummary, SceneSummary};`
 
-- [ ] **Step 4: `infrastructure/sqlite.rs` — лимит, бэкфилл, save, новые методы**
+- [x] **Step 4: `infrastructure/sqlite.rs` — лимит, бэкфилл, save, новые методы**
 
 Структура и connect:
 
@@ -234,7 +234,7 @@ async fn backfill_missing_revisions(pool: &SqlitePool) -> Result<(), RepositoryE
             .await?;
 ```
 
-- [ ] **Step 5: `lib.rs` — константа и сигнатура**
+- [x] **Step 5: `lib.rs` — константа и сигнатура**
 
 ```rust
 /// Лимит глубины истории ревизий по умолчанию (env ANNOTATION_REVISION_LIMIT, 0 = безлимит).
@@ -245,7 +245,7 @@ pub async fn build_app(database_url: &str, revision_limit: u32) -> Result<Router
     let repo = SqliteAnnotationRepository::connect(database_url, revision_limit).await?;
 ```
 
-- [ ] **Step 6: починка call-site'ов**
+- [x] **Step 6: починка call-site'ов**
 
 - `bin/import-storage.rs`: `SqliteAnnotationRepository::connect(&database_url, pca_api::DEFAULT_REVISION_LIMIT).await`.
 - `tests/annotations_api.rs`: `pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT)` (в `test_app` и в `post_twice_increments_revision`); в `FailingRepository` после `delete_scene` — stub'ы:
@@ -273,7 +273,7 @@ pub async fn build_app(database_url: &str, revision_limit: u32) -> Result<Router
 - `tests/scenes_api.rs`: `pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT)` в `test_app`.
 - `sqlite.rs` unit-тесты `test_repo`: `SqliteAnnotationRepository::connect(&url, 50)` (в хелпере — параметр limit, см. Step 7).
 
-- [ ] **Step 7: unit-тесты в `sqlite.rs`**
+- [x] **Step 7: unit-тесты в `sqlite.rs`**
 
 Хелпер с лимитом:
 
@@ -449,7 +449,7 @@ pub async fn build_app(database_url: &str, revision_limit: u32) -> Result<Router
     }
 ```
 
-- [ ] **Step 8: проверки (отдельными командами)**
+- [x] **Step 8: проверки (отдельными командами)**
 
 Run: `cargo fmt --all`
 Run: `cargo fmt --all --check`
@@ -457,7 +457,7 @@ Run: `cargo clippy --workspace --all-targets -- -D warnings`
 Run: `cargo test --workspace`
 Expected: все зелёные (api unit 13+8+6 новых, integration без изменений поведения).
 
-- [ ] **Step 9: коммит**
+- [x] **Step 9: коммит**
 
 ```bash
 git add packages/api/migrations/0003_annotation_revisions.sql packages/api/src/domain/scene.rs packages/api/src/application/repository.rs packages/api/src/infrastructure/sqlite.rs packages/api/src/lib.rs packages/api/src/bin/import-storage.rs packages/api/tests/annotations_api.rs packages/api/tests/scenes_api.rs
@@ -481,7 +481,7 @@ git commit -m "#45 Store annotation revisions with configurable depth limit"
 - Consumes: Task 1 (`list_revisions`, `load_revision`, `RevisionSummary`, `RevisionNotFound`, `build_app(url, limit)`).
 - Produces: `GET /api/annotations/{scene_id}/revisions` → `Json<Vec<RevisionSummary>>`; `GET /api/annotations/{scene_id}/revisions/{n}` → `Json<Value>`.
 
-- [ ] **Step 1: `errors.rs`** — в `From<RepositoryError>` после `NotFound`:
+- [x] **Step 1: `errors.rs`** — в `From<RepositoryError>` после `NotFound`:
 
 ```rust
             RepositoryError::RevisionNotFound => {
@@ -489,7 +489,7 @@ git commit -m "#45 Store annotation revisions with configurable depth limit"
             }
 ```
 
-- [ ] **Step 2: `api/handlers/revisions.rs`**
+- [x] **Step 2: `api/handlers/revisions.rs`**
 
 ```rust
 use axum::{
@@ -522,7 +522,7 @@ pub async fn get_revision(
 
 `handlers/mod.rs`: добавить `pub mod revisions;` (после `pub mod annotations;`, до `pub mod scenes;`).
 
-- [ ] **Step 3: `api/mod.rs` — маршруты** (после `/api/annotations/{scene_id}`):
+- [x] **Step 3: `api/mod.rs` — маршруты** (после `/api/annotations/{scene_id}`):
 
 ```rust
         .route(
@@ -535,7 +535,7 @@ pub async fn get_revision(
         )
 ```
 
-- [ ] **Step 4: `main.rs` — env-лимит** (после чтения `port`):
+- [x] **Step 4: `main.rs` — env-лимит** (после чтения `port`):
 
 ```rust
     let revision_limit = env::var("ANNOTATION_REVISION_LIMIT")
@@ -553,7 +553,7 @@ pub async fn get_revision(
 
 (строку `let app = build_app(&database_url).await?;` заменить.)
 
-- [ ] **Step 5: `packages/api/tests/revisions_api.rs`**
+- [x] **Step 5: `packages/api/tests/revisions_api.rs`**
 
 ```rust
 // Интеграционные тесты истории ревизий: unwrap/expect допустимы.
@@ -707,7 +707,7 @@ name = "revisions_api"
 path = "tests/revisions_api.rs"
 ```
 
-- [ ] **Step 6: проверки (отдельными командами)**
+- [x] **Step 6: проверки (отдельными командами)**
 
 Run: `cargo fmt --all`
 Run: `cargo fmt --all --check`
@@ -715,7 +715,7 @@ Run: `cargo clippy --workspace --all-targets -- -D warnings`
 Run: `cargo test --workspace`
 Expected: все зелёные, включая 3 новых integration-теста.
 
-- [ ] **Step 7: коммит**
+- [x] **Step 7: коммит**
 
 ```bash
 git add packages/api/src/api/errors.rs packages/api/src/api/handlers/revisions.rs packages/api/src/api/handlers/mod.rs packages/api/src/api/mod.rs packages/api/src/main.rs packages/api/tests/revisions_api.rs packages/api/Cargo.toml
@@ -732,7 +732,7 @@ git commit -m "#45 Expose revision history API with env-configurable depth"
 - Modify: `AGENTS.md`
 - Modify: `README.md` (строка API)
 
-- [ ] **Step 1: ADR-011 в конец `docs/adr.md`**
+- [x] **Step 1: ADR-011 в конец `docs/adr.md`**
 
 ```markdown
 ---
@@ -770,7 +770,7 @@ git commit -m "#45 Expose revision history API with env-configurable depth"
 - ⚠️ Безлимит (`0`) линейно растит БД — осознанная опция, дефолт 50 защищает.
 ```
 
-- [ ] **Step 2: `packages/api/AGENTS.md`**
+- [x] **Step 2: `packages/api/AGENTS.md`**
 
 В «## API (MVP)» после `DELETE /api/scenes/{id}`:
 
@@ -783,7 +783,7 @@ git commit -m "#45 Expose revision history API with env-configurable depth"
 
 В «Run» после DATABASE_URL-примечания (строка main.rs): `main.rs # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит)`.
 
-- [ ] **Step 3: корневой `AGENTS.md`**
+- [x] **Step 3: корневой `AGENTS.md`**
 
 M6-строка таблицы:
 
@@ -804,19 +804,19 @@ Env-секция backend:
 - Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит).
 ```
 
-- [ ] **Step 4: `README.md`** — строку `packages/api` в таблице архитектуры дополнить эндпоинтами:
+- [x] **Step 4: `README.md`** — строку `packages/api` в таблице архитектуры дополнить эндпоинтами:
 
 ```markdown
 | `packages/api` | Rust, Axum 8, sqlx (SQLite) | REST API: `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `DELETE /api/scenes/{id}`; хранилище SQLite |
 ```
 
-- [ ] **Step 5: полные проверки из корня (отдельными командами)**
+- [x] **Step 5: полные проверки из корня (отдельными командами)**
 
 Run: `corepack pnpm agent:check` (без пайпов, проверить exit code)
 Run: `corepack pnpm -F web test:e2e`
 Expected: зелёные, e2e без изменений (поведение UI не менялось).
 
-- [ ] **Step 6: коммит, push, PR**
+- [x] **Step 6: коммит, push, PR**
 
 ```bash
 git add docs/adr.md packages/api/AGENTS.md AGENTS.md README.md docs/superpowers/plans/2026-10-14-revision-history.md
