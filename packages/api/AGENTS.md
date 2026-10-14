@@ -17,7 +17,7 @@ cargo run -p pca-api --bin import-storage -- --storage-path ./storage  # одн�
 
 ```
 src/
-  main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080)
+  main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит)
   lib.rs                # AppState { repo: Arc<dyn AnnotationRepository> }, async build_app(database_url)
   domain/               # scene.rs: SceneMeta, extract_scene_meta
   application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
@@ -25,7 +25,7 @@ src/
   infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir)
   api/                  # router + CORS, errors (ApiError), handlers/annotations.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
-migrations/             # sqlx-миграции (0001_init.sql), применяются при старте
+migrations/             # sqlx-миграции (0001_init.sql … 0003_annotation_revisions.sql), применяются при старте
 ```
 
 ## API (MVP)
@@ -36,6 +36,8 @@ migrations/             # sqlx-миграции (0001_init.sql), применя�
 - `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
 - `GET /api/scenes` — реестр сцен (SceneSummary[], сортировка updated_at DESC)
 - `DELETE /api/scenes/{id}` — удалить сцену и её аннотации (204; 404, если нет)
+- `GET /api/annotations/{scene_id}/revisions` — история ревизий (RevisionSummary[], revision DESC)
+- `GET /api/annotations/{scene_id}/revisions/{n}` — документ ревизии (404 «Ревизия не найдена»)
 
 ## Добавить endpoint
 
