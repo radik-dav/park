@@ -12,6 +12,7 @@ use crate::application::repository::RepositoryError;
 pub enum ApiError {
     BadRequest(String),
     NotFound(String),
+    UnprocessableEntity(String),
     UnsupportedMediaType(String),
     Internal,
 }
@@ -59,6 +60,7 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message),
+            Self::UnprocessableEntity(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
             Self::UnsupportedMediaType(message) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, message),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
