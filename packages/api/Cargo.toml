@@ -35,3 +35,7 @@ path = "tests/annotations_api.rs"
 [[test]]
 name = "import_storage"
 path = "tests/import_storage.rs"
+
+[[test]]
+name = "scenes_api"
+path = "tests/scenes_api.rs"

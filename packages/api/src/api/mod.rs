@@ -1,7 +1,7 @@
 use axum::{
     Router,
     http::{HeaderValue, Method, header::CONTENT_TYPE},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -17,7 +17,7 @@ pub fn router(state: AppState) -> Router {
     ]);
     let cors = CorsLayer::new()
         .allow_origin(allowed_origins)
-        .allow_methods([Method::GET, Method::POST])
+        .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([CONTENT_TYPE]);
 
     Router::new()
@@ -29,6 +29,8 @@ pub fn router(state: AppState) -> Router {
             "/api/annotations/{scene_id}",
             get(handlers::annotations::get_annotations),
         )
+        .route("/api/scenes", get(handlers::scenes::list_scenes))
+        .route("/api/scenes/{id}", delete(handlers::scenes::delete_scene))
         .layer(cors)
         .with_state(state)
 }
