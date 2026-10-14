@@ -1,6 +1,8 @@
 pub use async_trait::async_trait;
 use serde_json::Value;
 
+use crate::domain::scene::SceneSummary;
+
 /// Ошибки хранилища аннотаций.
 #[derive(Debug, thiserror::Error)]
 pub enum RepositoryError {
@@ -30,4 +32,8 @@ pub trait AnnotationRepository: Send + Sync {
     async fn save(&self, document: &Value) -> Result<Value, RepositoryError>;
     /// Загружает документ по ключу сцены (`scene.sourcePointCloud.relativePath`).
     async fn load(&self, scene_key: &str) -> Result<Value, RepositoryError>;
+    /// Список сцен реестра (сортировка: updated_at DESC).
+    async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError>;
+    /// Удаляет сцену и её документ аннотаций (NotFound, если сцены нет).
+    async fn delete_scene(&self, id: i64) -> Result<(), RepositoryError>;
 }
