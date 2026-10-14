@@ -23,7 +23,18 @@ fn sample_document(relative_path: &str, object_count: usize) -> Value {
             "sourcePointCloud": { "relativePath": relative_path, "format": "pcd" },
             "metadata": { "lengthUnit": "m", "upAxis": "z" }
         },
-        "objects": (0..object_count).map(|index| json!({ "id": format!("cuboid-{index}") })).collect::<Vec<_>>()
+        "objects": (0..object_count).map(|index| json!({
+            "id": format!("cuboid-{index}"),
+            "class": { "label": "Объект" },
+            "shape": {
+                "type": "cuboid",
+                "cuboid": {
+                    "center": { "x": 0.0, "y": 0.0, "z": 0.0 },
+                    "size": { "x": 1.0, "y": 1.0, "z": 1.0 },
+                    "rotation": { "type": "euler-xyz-radians", "eulerXyz": { "x": 0.0, "y": 0.0, "z": 0.0 } }
+                }
+            }
+        })).collect::<Vec<_>>()
     })
 }
 

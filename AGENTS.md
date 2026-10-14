@@ -80,12 +80,11 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | Веха | Тема |
 |---|---|
 | [M5](https://github.com/radik-dav/point-cloud-app/milestone/5) | Надёжность и качество базы (undo/redo, e2e, релизы) |
-| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), ревизии |
+| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), валидация документов (сделано: #44), ревизии |
 | [M7](https://github.com/radik-dav/point-cloud-app/milestone/7) | Производительность больших облаков (Worker, LOD) |
 | [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace — спека в `docs/roadmap-huggingface-import.md` |
 | [M9](https://github.com/radik-dav/point-cloud-app/milestone/9) | Классы с цветами, экспорт KITTI/nuScenes, UX |
 | [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user, review workflow |
 
-Не реализовано сейчас: валидация документов на backend (#44),
-история ревизий (#45), HuggingFace-импорт, прочие типы
+Не реализовано сейчас: история ревизий (#45), HuggingFace-импорт, прочие типы
 аннотаций (кроме cuboid), multi-user, review workflow, Potree/LOD, CQRS.
