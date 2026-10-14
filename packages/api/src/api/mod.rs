@@ -29,6 +29,14 @@ pub fn router(state: AppState) -> Router {
             "/api/annotations/{scene_id}",
             get(handlers::annotations::get_annotations),
         )
+        .route(
+            "/api/annotations/{scene_id}/revisions",
+            get(handlers::revisions::list_revisions),
+        )
+        .route(
+            "/api/annotations/{scene_id}/revisions/{n}",
+            get(handlers::revisions::get_revision),
+        )
         .route("/api/scenes", get(handlers::scenes::list_scenes))
         .route("/api/scenes/{id}", delete(handlers::scenes::delete_scene))
         .layer(cors)
