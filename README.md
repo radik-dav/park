@@ -100,6 +100,7 @@ corepack pnpm dev
 - **Тёмная тема по умолчанию**; переключатель в шапке меняет тему без перезагрузки, выбор сохраняется в localStorage.
 - Лейаут в стиле IDE: шапка, 3D-вьювер на всю рабочую область с плавающей панелью инструментов, сайдбар аннотаций справа, статус-бар снизу.
 - Боковая панель аннотаций сворачивается кнопкой **«Скрыть панель»**.
+- **Библиотека сцен**: при запуске (если реестр непуст) или по кнопке в шапке показывает размеченные сцены; открытие сцены — выбором того же файла с диска, удаление — с подтверждением.
 
 ## Архитектура
 
@@ -110,7 +111,7 @@ corepack pnpm dev
 | `packages/web` | React 19, Vite 8, TS strict, Zustand 5, Tailwind 4, Three.js | UI: импорт, 3D-вьювер, панель аннотаций (FSD) |
 | `packages/shared` | TypeScript | Общие константы (лимит размера файла) |
 | `packages/wasm` | Rust → WASM (wasm-pack) | Парсинг `.pcd` / `.ply` / `.las` / `.laz` |
-| `packages/api` | Rust, Axum 8 | REST API: `POST /api/annotations`, `GET /api/annotations/{scene_id}`; файловое хранилище |
+| `packages/api` | Rust, Axum 8, sqlx (SQLite) | REST API: `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/scenes`, `DELETE /api/scenes/{id}`; хранилище SQLite |
 
 **Парсинг облаков точек выполняется только на стороне браузера в WebAssembly-модуле** (`packages/wasm`, крейты на Rust): PCD/PLY парсятся вручную, LAS/LAZ — через крейт `las` c поддержкой laszip-декомпрессии. Благодаря WASM тяжёлые файлы (до 512 МБ) не блокируют UI и не требуют пересылки на сервер для отображения. После правок парсера пересобирайте модуль: `corepack pnpm -F wasm build`.
 
