@@ -275,6 +275,22 @@ async fn post_internal_error_returns_stable_message() {
         ) -> Result<Value, pca_api::application::repository::RepositoryError> {
             unreachable!("в этом тесте вызывается только save")
         }
+
+        async fn list_scenes(
+            &self,
+        ) -> Result<
+            Vec<pca_api::domain::scene::SceneSummary>,
+            pca_api::application::repository::RepositoryError,
+        > {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn delete_scene(
+            &self,
+            _id: i64,
+        ) -> Result<(), pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
     }
 
     let state = pca_api::AppState {
