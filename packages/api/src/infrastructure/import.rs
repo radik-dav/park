@@ -93,7 +93,7 @@ mod tests {
 
         let db = tempfile::tempdir().expect("db tempdir");
         let url = format!("sqlite:{}", db.path().join("imported.db").display());
-        let repo = SqliteAnnotationRepository::connect(&url)
+        let repo = SqliteAnnotationRepository::connect(&url, crate::DEFAULT_REVISION_LIMIT)
             .await
             .expect("connect");
 

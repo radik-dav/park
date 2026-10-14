@@ -8,7 +8,9 @@ use sqlx::{
 };
 
 use crate::application::repository::{AnnotationRepository, RepositoryError, async_trait};
-use crate::domain::scene::{SCENE_SOURCE_LOCAL_FILE, SceneSummary, extract_scene_meta};
+use crate::domain::scene::{
+    RevisionSummary, SCENE_SOURCE_LOCAL_FILE, SceneSummary, extract_scene_meta,
+};
 
 /// Открывает (при необходимости создаёт) SQLite-пул и применяет миграции.
 /// WAL + foreign_keys — см. спеку 2026-10-09-sqlite-storage-design.md.
@@ -24,21 +26,41 @@ pub async fn connect(database_url: &str) -> Result<SqlitePool, RepositoryError> 
         .await?;
 
     sqlx::migrate!("./migrations").run(&pool).await?;
+    backfill_missing_revisions(&pool).await?;
 
     Ok(pool)
+}
+
+/// Бэкфилл истории для БД времён до 0003: каждый документ без ревизий получает
+/// одну — текущее содержимое с текущим номером. Идемпотентно, вызывается при каждом connect.
+async fn backfill_missing_revisions(pool: &SqlitePool) -> Result<(), RepositoryError> {
+    sqlx::query(
+        "INSERT INTO annotation_revisions (scene_id, revision, document, object_count, created_at)
+         SELECT d.scene_id, d.revision, d.document, d.object_count, d.updated_at
+         FROM annotation_documents d
+         WHERE NOT EXISTS (
+             SELECT 1 FROM annotation_revisions r WHERE r.scene_id = d.scene_id
+         )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// SQLite-реализация `AnnotationRepository` (sqlx, runtime-запросы).
 #[derive(Clone, Debug)]
 pub struct SqliteAnnotationRepository {
     pool: SqlitePool,
+    /// Лимит глубины истории (0 = безлимит).
+    revision_limit: u32,
 }
 
 impl SqliteAnnotationRepository {
-    /// Подключается к БД по URL (`sqlite:./storage/pca.db`), применяет миграции.
-    pub async fn connect(database_url: &str) -> Result<Self, RepositoryError> {
+    /// Подключается к БД по URL (`sqlite:./storage/pca.db`), применяет миграции и бэкфилл ревизий.
+    pub async fn connect(database_url: &str, revision_limit: u32) -> Result<Self, RepositoryError> {
         Ok(Self {
             pool: connect(database_url).await?,
+            revision_limit,
         })
     }
 }
@@ -92,6 +114,34 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         .execute(&mut *tx)
         .await?;
 
+        let revision: i64 =
+            sqlx::query_scalar("SELECT revision FROM annotation_documents WHERE scene_id = ?1")
+                .bind(scene_id)
+                .fetch_one(&mut *tx)
+                .await?;
+
+        sqlx::query(
+            "INSERT INTO annotation_revisions (scene_id, revision, document, object_count, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+        )
+        .bind(scene_id)
+        .bind(revision)
+        .bind(&document_json)
+        .bind(object_count)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+
+        if self.revision_limit > 0 {
+            // threshold <= 0 — чистить нечего, условие не сработает.
+            let threshold = revision - i64::from(self.revision_limit);
+            sqlx::query("DELETE FROM annotation_revisions WHERE scene_id = ?1 AND revision <= ?2")
+                .bind(scene_id)
+                .bind(threshold)
+                .execute(&mut *tx)
+                .await?;
+        }
+
         tx.commit().await?;
 
         Ok(document.clone())
@@ -143,6 +193,11 @@ impl AnnotationRepository for SqliteAnnotationRepository {
     async fn delete_scene(&self, id: i64) -> Result<(), RepositoryError> {
         let mut tx = self.pool.begin().await?;
 
+        sqlx::query("DELETE FROM annotation_revisions WHERE scene_id = ?1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+
         sqlx::query("DELETE FROM annotation_documents WHERE scene_id = ?1")
             .bind(id)
             .execute(&mut *tx)
@@ -160,6 +215,63 @@ impl AnnotationRepository for SqliteAnnotationRepository {
 
         tx.commit().await?;
         Ok(())
+    }
+
+    async fn list_revisions(
+        &self,
+        scene_key: &str,
+    ) -> Result<Vec<RevisionSummary>, RepositoryError> {
+        let scene: Option<(i64,)> = sqlx::query_as("SELECT id FROM scenes WHERE scene_key = ?1")
+            .bind(scene_key)
+            .fetch_optional(&self.pool)
+            .await?;
+        scene.ok_or(RepositoryError::NotFound)?;
+
+        let rows: Vec<(i64, i64, String)> = sqlx::query_as(
+            "SELECT r.revision, r.object_count, r.created_at
+             FROM annotation_revisions r
+             JOIN scenes s ON s.id = r.scene_id
+             WHERE s.scene_key = ?1
+             ORDER BY r.revision DESC",
+        )
+        .bind(scene_key)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(revision, object_count, updated_at)| RevisionSummary {
+                revision,
+                object_count,
+                updated_at,
+            })
+            .collect())
+    }
+
+    async fn load_revision(
+        &self,
+        scene_key: &str,
+        revision: i64,
+    ) -> Result<Value, RepositoryError> {
+        let scene: Option<(i64,)> = sqlx::query_as("SELECT id FROM scenes WHERE scene_key = ?1")
+            .bind(scene_key)
+            .fetch_optional(&self.pool)
+            .await?;
+        scene.ok_or(RepositoryError::NotFound)?;
+
+        let row: Option<(String,)> = sqlx::query_as(
+            "SELECT r.document
+             FROM annotation_revisions r
+             JOIN scenes s ON s.id = r.scene_id
+             WHERE s.scene_key = ?1 AND r.revision = ?2",
+        )
+        .bind(scene_key)
+        .bind(revision)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        let (document_json,) = row.ok_or(RepositoryError::RevisionNotFound)?;
+        serde_json::from_str(&document_json).map_err(RepositoryError::Deserialize)
     }
 }
 
@@ -186,11 +298,18 @@ mod tests {
         })
     }
 
-    async fn test_repo(dir: &tempfile::TempDir) -> SqliteAnnotationRepository {
+    async fn test_repo_with_limit(
+        dir: &tempfile::TempDir,
+        limit: u32,
+    ) -> SqliteAnnotationRepository {
         let url = format!("sqlite:{}", dir.path().join("test.db").display());
-        SqliteAnnotationRepository::connect(&url)
+        SqliteAnnotationRepository::connect(&url, limit)
             .await
             .expect("connect")
+    }
+
+    async fn test_repo(dir: &tempfile::TempDir) -> SqliteAnnotationRepository {
+        test_repo_with_limit(dir, 50).await
     }
 
     #[tokio::test]
@@ -212,11 +331,21 @@ mod tests {
         .fetch_one(&pool)
         .await
         .expect("query documents");
+        let revisions: (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'annotation_revisions'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("query revisions");
 
         assert_eq!(scenes.0, 1, "таблица scenes должна существовать");
         assert_eq!(
             documents.0, 1,
             "таблица annotation_documents должна существовать"
+        );
+        assert_eq!(
+            revisions.0, 1,
+            "таблица annotation_revisions должна существовать"
         );
 
         connect(&url)
@@ -241,7 +370,7 @@ mod tests {
     async fn save_twice_increments_revision() {
         let dir = tempfile::tempdir().expect("tempdir");
         let url = format!("sqlite:{}", dir.path().join("test.db").display());
-        let repo = SqliteAnnotationRepository::connect(&url)
+        let repo = SqliteAnnotationRepository::connect(&url, 50)
             .await
             .expect("connect");
 
@@ -348,5 +477,182 @@ mod tests {
         let error = repo.delete_scene(42).await.expect_err("must fail");
 
         assert!(matches!(error, RepositoryError::NotFound));
+    }
+
+    fn valid_object(index: usize) -> Value {
+        json!({
+            "id": format!("cuboid-{index}"),
+            "class": { "label": "Объект" },
+            "shape": {
+                "type": "cuboid",
+                "cuboid": {
+                    "center": { "x": 0.0, "y": 0.0, "z": 0.0 },
+                    "size": { "x": 1.0, "y": 1.0, "z": 1.0 },
+                    "rotation": { "type": "euler-xyz-radians", "eulerXyz": { "x": 0.0, "y": 0.0, "z": 0.0 } }
+                }
+            }
+        })
+    }
+
+    fn document_with_objects(relative_path: &str, object_count: usize) -> Value {
+        json!({
+            "formatVersion": "1.0.0",
+            "scene": {
+                "id": relative_path,
+                "name": relative_path,
+                "sourcePointCloud": { "relativePath": relative_path, "format": "pcd" },
+                "metadata": { "lengthUnit": "m", "upAxis": "z" }
+            },
+            "objects": (0..object_count).map(valid_object).collect::<Vec<_>>()
+        })
+    }
+
+    #[tokio::test]
+    async fn save_keeps_every_revision_with_exact_document() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let v1 = document_with_objects("scene-a.pcd", 0);
+        let v2 = document_with_objects("scene-a.pcd", 1);
+        let v3 = document_with_objects("scene-a.pcd", 2);
+
+        repo.save(&v1).await.expect("save 1");
+        repo.save(&v2).await.expect("save 2");
+        repo.save(&v3).await.expect("save 3");
+
+        let revisions = repo.list_revisions("scene-a.pcd").await.expect("list");
+        assert_eq!(revisions.len(), 3);
+        assert_eq!(revisions[0].revision, 3, "сортировка DESC: новейшая первая");
+        assert_eq!(revisions[0].object_count, 2);
+        assert_eq!(revisions[2].revision, 1);
+
+        assert_eq!(
+            repo.load_revision("scene-a.pcd", 1).await.expect("rev 1"),
+            v1
+        );
+        assert_eq!(
+            repo.load_revision("scene-a.pcd", 2).await.expect("rev 2"),
+            v2
+        );
+        // Текущий документ — последняя ревизия.
+        assert_eq!(repo.load("scene-a.pcd").await.expect("load"), v3);
+    }
+
+    #[tokio::test]
+    async fn revisions_are_pruned_to_limit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo_with_limit(&dir, 2).await;
+
+        for count in 0..3 {
+            repo.save(&document_with_objects("scene-a.pcd", count))
+                .await
+                .expect("save");
+        }
+
+        let revisions = repo.list_revisions("scene-a.pcd").await.expect("list");
+        assert_eq!(
+            revisions.iter().map(|r| r.revision).collect::<Vec<_>>(),
+            vec![3, 2],
+            "при limit=2 остаются две новейшие ревизии"
+        );
+        let error = repo
+            .load_revision("scene-a.pcd", 1)
+            .await
+            .expect_err("pruned");
+        assert!(matches!(error, RepositoryError::RevisionNotFound));
+    }
+
+    #[tokio::test]
+    async fn zero_limit_disables_pruning() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo_with_limit(&dir, 0).await;
+
+        for count in 0..3 {
+            repo.save(&document_with_objects("scene-a.pcd", count))
+                .await
+                .expect("save");
+        }
+
+        let revisions = repo.list_revisions("scene-a.pcd").await.expect("list");
+        assert_eq!(revisions.len(), 3, "limit=0 — безлимитная история");
+    }
+
+    #[tokio::test]
+    async fn revisions_of_unknown_scene_return_not_found() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        let list_error = repo
+            .list_revisions("missing.pcd")
+            .await
+            .expect_err("must fail");
+        assert!(matches!(list_error, RepositoryError::NotFound));
+        let load_error = repo
+            .load_revision("missing.pcd", 1)
+            .await
+            .expect_err("must fail");
+        assert!(matches!(load_error, RepositoryError::NotFound));
+    }
+
+    #[tokio::test]
+    async fn delete_scene_removes_revisions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        repo.save(&document_with_objects("gone.pcd", 0))
+            .await
+            .expect("save 1");
+        repo.save(&document_with_objects("gone.pcd", 1))
+            .await
+            .expect("save 2");
+        let scenes = repo.list_scenes().await.expect("list scenes");
+
+        repo.delete_scene(scenes[0].id).await.expect("delete");
+
+        let error = repo
+            .list_revisions("gone.pcd")
+            .await
+            .expect_err("must fail");
+        assert!(matches!(error, RepositoryError::NotFound));
+    }
+
+    #[tokio::test]
+    async fn connect_backfills_revisions_for_pre_0003_documents() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let url = format!("sqlite:{}", dir.path().join("test.db").display());
+
+        // Имитируем БД времён до 0003: сцена + документ revision=3 без строк в annotation_revisions.
+        let pool = connect(&url).await.expect("connect (пустая БД)");
+        sqlx::query(
+            "INSERT INTO scenes (id, scene_key, file_name, format, created_at, updated_at)
+             VALUES (1, 'legacy.pcd', 'legacy.pcd', 'pcd', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .expect("insert scene");
+        sqlx::query(
+            "INSERT INTO annotation_documents (scene_id, document, revision, object_count, updated_at)
+             VALUES (1, '{\"formatVersion\":\"1.0.0\"}', 3, 0, '2026-01-01T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .expect("insert document");
+        drop(pool);
+
+        // Повторный connect — бэкфилл создаёт ревизию 3.
+        let repo = SqliteAnnotationRepository::connect(&url, 50)
+            .await
+            .expect("reconnect");
+        let revisions = repo.list_revisions("legacy.pcd").await.expect("list");
+        assert_eq!(revisions.len(), 1);
+        assert_eq!(revisions[0].revision, 3);
+
+        // Бэкфилл идемпотентен: ещё один connect не создаёт дублей.
+        let repo = SqliteAnnotationRepository::connect(&url, 50)
+            .await
+            .expect("reconnect 2");
+        assert_eq!(
+            repo.list_revisions("legacy.pcd").await.expect("list").len(),
+            1
+        );
     }
 }

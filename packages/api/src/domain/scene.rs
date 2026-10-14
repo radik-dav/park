@@ -28,6 +28,15 @@ pub struct SceneSummary {
 /// Источник облака сцены; сейчас единственный — локальный файл пользователя.
 pub const SCENE_SOURCE_LOCAL_FILE: &str = "local-file";
 
+/// Метаданные ревизии для `GET /api/annotations/{scene_id}/revisions`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevisionSummary {
+    pub revision: i64,
+    pub object_count: i64,
+    pub updated_at: String,
+}
+
 /// Извлекает метаданные сцены из документа; `None`, если нет/пустой `relativePath`.
 pub fn extract_scene_meta(document: &Value) -> Option<SceneMeta> {
     let source = document.get("scene")?.get("sourcePointCloud")?;
