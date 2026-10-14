@@ -120,11 +120,12 @@ async fn post_without_relative_path_returns_bad_request() {
     let dir = tempdir().expect("tempdir");
     let app = test_app(&dir).await;
 
+    // Ветка uri схемно-валидна: документ проходит валидацию и падает на извлечении scene_id.
     let payload = json!({
         "formatVersion": "1.0.0",
         "scene": {
             "id": "broken",
-            "sourcePointCloud": { "format": "pcd" }
+            "sourcePointCloud": { "uri": "s3://bucket/scene-a.pcd", "format": "pcd" }
         },
         "objects": []
     });
@@ -426,5 +427,90 @@ async fn cors_preflight_rejects_unknown_origin() {
             .is_none(),
         "unexpectedly allowed unknown origin: {:?}",
         response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN)
+    );
+}
+
+#[tokio::test]
+async fn post_schema_invalid_document_returns_unprocessable_entity() {
+    let dir = tempdir().expect("tempdir");
+    let app = test_app(&dir).await;
+
+    // shape без обязательного cuboid — JSON валиден, схема нарушена.
+    let payload = json!({
+        "formatVersion": "1.0.0",
+        "scene": {
+            "id": "scene-a.pcd",
+            "sourcePointCloud": { "relativePath": "scene-a.pcd", "format": "pcd" }
+        },
+        "objects": [
+            { "id": "obj-1", "class": { "label": "Объект" }, "shape": { "type": "cuboid" } }
+        ]
+    });
+
+    let response = app
+        .oneshot(
+            Request::post("/api/annotations")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    let status = response.status();
+    let body = response_body_text(response).await;
+
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "expected schema-invalid document to return 422, got {status} with body: {body}"
+    );
+
+    let parsed: Value = serde_json::from_str(&body).expect("error payload is JSON");
+    let message = parsed["error"].as_str().expect("error message is string");
+    assert!(
+        message.starts_with("Документ не соответствует схеме аннотаций v1 ("),
+        "русский заголовок со счётчиком: {message}"
+    );
+    assert!(
+        message.contains("/objects/0/shape"),
+        "перечень содержит путь нарушения: {message}"
+    );
+    assert!(
+        message.contains("cuboid"),
+        "перечень содержит причину: {message}"
+    );
+}
+
+#[tokio::test]
+async fn post_example_annotation_document_roundtrips() {
+    let dir = tempdir().expect("tempdir");
+    let app = test_app(&dir).await;
+
+    let payload: Value = serde_json::from_str(include_str!("../../../examples/annotation-v1.json"))
+        .expect("example doc parses");
+
+    let post_response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/annotations")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    let post_status = post_response.status();
+    let post_body = response_body_text(post_response).await;
+    assert_eq!(
+        post_status,
+        StatusCode::OK,
+        "example document must pass schema validation, got {post_status} with body: {post_body}"
+    );
+    assert_json_body(
+        &post_body,
+        &payload,
+        "POST should echo the saved example document",
     );
 }
