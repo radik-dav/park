@@ -9,6 +9,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use bytes::Bytes;
+use futures_util::stream::BoxStream;
 use pca_api::application::huggingface::{HuggingFaceService, MAX_CLOUD_FILE_SIZE_BYTES};
 use pca_api::application::repository::{AnnotationRepository, async_trait};
 use pca_api::domain::huggingface::{HfDatasetSummary, HfTreeEntry};
@@ -71,15 +72,18 @@ impl HuggingFaceClient for MockClient {
         Ok("sha1".to_string())
     }
 
-    async fn download_file(
+    async fn download_file_streaming(
         &self,
         _owner: &str,
         _dataset: &str,
         _revision: &str,
         _path: &str,
-    ) -> Result<Bytes, HuggingFaceError> {
+    ) -> Result<BoxStream<'static, Result<Bytes, HuggingFaceError>>, HuggingFaceError> {
         self.downloads.fetch_add(1, Ordering::SeqCst);
-        Ok(Bytes::from_static(b"points"))
+        Ok(Box::pin(futures_util::stream::iter(vec![
+            Ok(Bytes::from_static(b"poi")),
+            Ok(Bytes::from_static(b"nts")),
+        ])))
     }
 }
 
@@ -280,5 +284,131 @@ async fn upstream_errors_do_not_leak_hf_token() {
     assert!(
         !payload.contains("secret-token"),
         "токен не должен попадать в ответы API: {payload}"
+    );
+}
+
+async fn post_import(app: &axum::Router, paths: Vec<&str>) -> (StatusCode, Vec<Value>) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/huggingface/import")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({ "owner": "acme", "dataset": "scans", "paths": paths }).to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let text = String::from_utf8(bytes.to_vec()).expect("utf8");
+    let events = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter(|data| *data != "keep-alive")
+        .map(|data| serde_json::from_str::<Value>(data).expect("event json"))
+        .collect();
+    (status, events)
+}
+
+#[tokio::test]
+async fn import_streams_sse_events_in_spec_format() {
+    let dir = tempdir().expect("tempdir");
+    let (app, _client) = test_app(&dir).await;
+
+    let (status, events) = post_import(&app, vec!["data/scene.pcd"]).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let types: Vec<&str> = events
+        .iter()
+        .map(|event| event["type"].as_str().expect("type"))
+        .collect();
+    assert_eq!(
+        types,
+        vec![
+            "file_started",
+            "file_progress",
+            "file_progress",
+            "file_completed",
+            "import_done"
+        ]
+    );
+    assert_eq!(events[0]["filename"], "data/scene.pcd");
+    assert_eq!(events[0]["size"], 100);
+    assert_eq!(events[1]["bytes"], 3);
+    assert_eq!(events[2]["bytes"], 6);
+    assert!(events[3]["sceneId"].is_i64());
+    assert_eq!(events[4]["total"], 1);
+
+    let cached = dir.path().join("clouds/acme/scans/data/scene.pcd");
+    assert_eq!(
+        tokio::fs::read(&cached).await.expect("cached"),
+        b"points",
+        "чанки собраны в файл"
+    );
+}
+
+#[tokio::test]
+async fn import_empty_paths_is_400() {
+    let dir = tempdir().expect("tempdir");
+    let (app, _client) = test_app(&dir).await;
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/huggingface/import")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({ "owner": "acme", "dataset": "scans", "paths": [] }).to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn import_file_error_does_not_stop_others() {
+    let dir = tempdir().expect("tempdir");
+    let (app, _client) = test_app(&dir).await;
+
+    let (status, events) = post_import(&app, vec!["data/missing.pcd", "data/scene.pcd"]).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(events[0]["type"], "error");
+    assert_eq!(events[0]["filename"], "data/missing.pcd");
+    assert!(
+        events
+            .iter()
+            .any(|event| event["type"] == "file_completed"
+                && event["filename"] == "data/scene.pcd"),
+        "второй файл импортирован: {events:?}"
+    );
+    assert_eq!(events.last().expect("done")["total"], 1);
+}
+
+#[tokio::test]
+async fn import_cached_file_skips_progress_events() {
+    let dir = tempdir().expect("tempdir");
+    let (app, client) = test_app(&dir).await;
+    post_import(&app, vec!["data/scene.pcd"]).await;
+
+    let (status, events) = post_import(&app, vec!["data/scene.pcd"]).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let types: Vec<&str> = events
+        .iter()
+        .map(|event| event["type"].as_str().expect("type"))
+        .collect();
+    assert_eq!(types, vec!["file_started", "file_completed", "import_done"]);
+    assert_eq!(
+        client.downloads.load(Ordering::SeqCst),
+        1,
+        "кеш-хит не качает файл повторно"
     );
 }
