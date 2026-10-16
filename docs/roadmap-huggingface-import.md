@@ -1,8 +1,9 @@
-# Hugging Face Import — ROADMAP (не реализовано)
+# Hugging Face Import — ROADMAP
 
-**Статус: спека, кода нет.** Директории `packages/api/src/infrastructure/` и
-`packages/web/src/features/import-from-huggingface/` не существуют. Реализация — по отдельной
-issue + ADR (см. `docs/adr.md`).
+**Статус: частично реализовано.** Backend (#50) — search/tree/download, кеш облаков,
+`GET /api/scenes/{id}/cloud`: готово (ADR-012). SSE-прогресс (#51) и UI (#52) — открыты;
+директория `packages/web/src/features/import-from-huggingface/` не существует.
+Реализация оставшихся шагов — по своим issue + ADR (см. `docs/adr.md`).
 
 Зафиксированное видение (на момент проектирования):
 

@@ -1,6 +1,6 @@
 # HuggingFace Backend (issue #50) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Backend-клиент HuggingFace (search/tree/download), кеш облаков на диске, регистрация сцен с `source='huggingface'` и отдача облака фронту через `GET /api/scenes/{id}/cloud`.
 
@@ -40,7 +40,7 @@
   - `AnnotationRepository::scene_cloud_path(&self, id: i64) -> Result<Option<String>, RepositoryError>`
   - `AnnotationRepository::delete_scene(&self, id: i64) -> Result<Option<String>, RepositoryError>` (возвращает cloud_path удалённой сцены)
 
-- [ ] **Step 1: миграция** — `packages/api/migrations/0004_scene_clouds.sql`:
+- [x] **Step 1: миграция** — `packages/api/migrations/0004_scene_clouds.sql`:
 
 ```sql
 -- Источник облака и путь к кешированному файлу (issue #50).
@@ -49,14 +49,14 @@ ALTER TABLE scenes ADD COLUMN cloud_path TEXT;
 ALTER TABLE scenes ADD COLUMN hf_revision TEXT;
 ```
 
-- [ ] **Step 2: domain/scene.rs** — после `SCENE_SOURCE_LOCAL_FILE`:
+- [x] **Step 2: domain/scene.rs** — после `SCENE_SOURCE_LOCAL_FILE`:
 
 ```rust
 /// Источник облака: скачанный с HuggingFace файл (кеш на backend).
 pub const SCENE_SOURCE_HUGGINGFACE: &str = "huggingface";
 ```
 
-- [ ] **Step 3: repository.rs** — в трейт после `delete_scene`-сигнатуры (её заменить):
+- [x] **Step 3: repository.rs** — в трейт после `delete_scene`-сигнатуры (её заменить):
 
 ```rust
     /// Удаляет сцену и её документ аннотаций (NotFound, если сцены нет).
@@ -83,7 +83,7 @@ pub const SCENE_SOURCE_HUGGINGFACE: &str = "huggingface";
 
 Старая строка `async fn delete_scene(&self, id: i64) -> Result<(), RepositoryError>;` удаляется.
 
-- [ ] **Step 4: sqlite.rs** — реализации.
+- [x] **Step 4: sqlite.rs** — реализации.
 
 `list_scenes` — SELECT расширить `s.source` и маппить в SceneSummary:
 
@@ -235,7 +235,7 @@ pub const SCENE_SOURCE_HUGGINGFACE: &str = "huggingface";
 
 Импорт в sqlite.rs: убрать `SCENE_SOURCE_LOCAL_FILE` из use (больше не хардкодим), добавить `SCENE_SOURCE_HUGGINGFACE`.
 
-- [ ] **Step 5: handlers/scenes.rs** — delete handler под новую сигнатуру (файл кеша удалим в Task 5):
+- [x] **Step 5: handlers/scenes.rs** — delete handler под новую сигнатуру (файл кеша удалим в Task 5):
 
 ```rust
 pub async fn delete_scene(
@@ -250,7 +250,7 @@ pub async fn delete_scene(
 
 (тело не меняется — `?` отбрасывает Ok-значение).
 
-- [ ] **Step 6: FailingRepository в tests/annotations_api.rs** — в impl-трейт добавить стабы (сигнатуру delete_scene обновить: возвращает `Result<Option<String>, RepositoryError>` и `unreachable!()`):
+- [x] **Step 6: FailingRepository в tests/annotations_api.rs** — в impl-трейт добавить стабы (сигнатуру delete_scene обновить: возвращает `Result<Option<String>, RepositoryError>` и `unreachable!()`):
 
 ```rust
     async fn delete_scene(&self, _id: i64) -> Result<Option<String>, RepositoryError> {
@@ -282,7 +282,7 @@ pub async fn delete_scene(
 
 (импорт `SceneSummary` в файле теста должен резолвиться через `pca_api::domain::scene::SceneSummary` — проверить/добавить use.)
 
-- [ ] **Step 7: тесты sqlite.rs** (в конец `mod tests`):
+- [x] **Step 7: тесты sqlite.rs** (в конец `mod tests`):
 
 ```rust
     #[tokio::test]
@@ -360,7 +360,7 @@ pub async fn delete_scene(
     }
 ```
 
-- [ ] **Step 8: проверки (отдельными командами)**
+- [x] **Step 8: проверки (отдельными командами)**
 
 Run: `cargo fmt --all`
 Run: `cargo fmt --all --check`
@@ -368,7 +368,7 @@ Run: `cargo clippy --workspace --all-targets -- -D warnings`
 Run: `cargo test --workspace`
 Expected: все зелёные (4 новых теста).
 
-- [ ] **Step 9: коммит**
+- [x] **Step 9: коммит**
 
 ```bash
 git add packages/api/migrations/0004_scene_clouds.sql packages/api/src/domain/scene.rs packages/api/src/application/repository.rs packages/api/src/infrastructure/sqlite.rs packages/api/src/api/handlers/scenes.rs packages/api/tests/annotations_api.rs
@@ -393,7 +393,7 @@ git commit -m "#50 Add scene cloud columns and repository methods"
   - `CloudStore::exists(&self, relative: &Path) -> bool` (async)
   - `CloudStore::delete(&self, relative: &Path) -> Result<(), RepositoryError>` (async; отсутствующий файл — Ok)
 
-- [ ] **Step 1: `infrastructure/cloud_store.rs`**
+- [x] **Step 1: `infrastructure/cloud_store.rs`**
 
 ```rust
 use std::path::{Component, Path, PathBuf};
@@ -515,9 +515,9 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: `infrastructure/mod.rs`** — добавить `pub mod cloud_store;` (алфавитно первой строкой).
+- [x] **Step 2: `infrastructure/mod.rs`** — добавить `pub mod cloud_store;` (алфавитно первой строкой).
 
-- [ ] **Step 3: проверки (отдельными командами)**
+- [x] **Step 3: проверки (отдельными командами)**
 
 Run: `cargo fmt --all`
 Run: `cargo fmt --all --check`
@@ -525,7 +525,7 @@ Run: `cargo clippy --workspace --all-targets -- -D warnings`
 Run: `cargo test --workspace`
 Expected: зелёные (3 новых теста).
 
-- [ ] **Step 4: коммит**
+- [x] **Step 4: коммит**
 
 ```bash
 git add packages/api/src/infrastructure/cloud_store.rs packages/api/src/infrastructure/mod.rs
@@ -550,7 +550,7 @@ git commit -m "#50 Add CloudStore for downloaded point clouds"
   - `infrastructure::huggingface::{HuggingFaceError, HuggingFaceClient (трейт), HuggingFaceApiClient::new(token: Option<String>), HuggingFaceApiClient::with_base_url(base_url: String, token: Option<String>)}`
   - Методы трейта: `search_datasets(&self, query: &str, limit: u32)`, `list_files(&self, owner: &str, dataset: &str, path: &str)`, `current_revision(&self, owner: &str, dataset: &str) -> Result<String, _>`, `download_file(&self, owner: &str, dataset: &str, revision: &str, path: &str) -> Result<Bytes, _>` — все `Result<_, HuggingFaceError>`.
 
-- [ ] **Step 1: `domain/huggingface.rs`**
+- [x] **Step 1: `domain/huggingface.rs`**
 
 ```rust
 /// Расширения облаков, которые умеет парсить WASM (синхронизировано с packages/wasm).
@@ -610,9 +610,9 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: `domain/mod.rs`** — добавить `pub mod huggingface;` первой строкой.
+- [x] **Step 2: `domain/mod.rs`** — добавить `pub mod huggingface;` первой строкой.
 
-- [ ] **Step 3: `infrastructure/huggingface.rs`**
+- [x] **Step 3: `infrastructure/huggingface.rs`**
 
 ```rust
 use bytes::Bytes;
@@ -967,15 +967,15 @@ mod tests {
 }
 ```
 
-- [ ] **Step 4: `infrastructure/mod.rs`** — добавить `pub mod huggingface;` (после `pub mod cloud_store;`).
+- [x] **Step 4: `infrastructure/mod.rs`** — добавить `pub mod huggingface;` (после `pub mod cloud_store;`).
 
-- [ ] **Step 5: Cargo.toml** — в `[dev-dependencies]` добавить:
+- [x] **Step 5: Cargo.toml** — в `[dev-dependencies]` добавить:
 
 ```toml
 wiremock = "0.6"
 ```
 
-- [ ] **Step 6: проверки (отдельными командами)**
+- [x] **Step 6: проверки (отдельными командами)**
 
 Run: `cargo fmt --all`
 Run: `cargo fmt --all --check`
@@ -983,7 +983,7 @@ Run: `cargo clippy --workspace --all-targets -- -D warnings`
 Run: `cargo test --workspace`
 Expected: зелёные (2 domain-теста + 5 client-тестов).
 
-- [ ] **Step 7: коммит**
+- [x] **Step 7: коммит**
 
 ```bash
 git add packages/api/src/domain/huggingface.rs packages/api/src/domain/mod.rs packages/api/src/infrastructure/huggingface.rs packages/api/src/infrastructure/mod.rs packages/api/Cargo.toml Cargo.lock
@@ -1008,7 +1008,7 @@ git commit -m "#50 Add HuggingFace API client with wiremock tests"
   - `download(&self, owner: &str, dataset: &str, path: &str) -> Result<SceneSummary, ImportError>`
   - `pub enum ImportError { UnsafePath, InvalidExtension, NotFound, TooLarge, Upstream, Repository(RepositoryError) }`
 
-- [ ] **Step 1: `application/huggingface.rs`**
+- [x] **Step 1: `application/huggingface.rs`**
 
 ```rust
 use std::sync::Arc;
@@ -1324,9 +1324,9 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: `application/mod.rs`** — добавить `pub mod huggingface;` первой строкой.
+- [x] **Step 2: `application/mod.rs`** — добавить `pub mod huggingface;` первой строкой.
 
-- [ ] **Step 3: проверки (отдельными командами)**
+- [x] **Step 3: проверки (отдельными командами)**
 
 Run: `cargo fmt --all`
 Run: `cargo fmt --all --check`
@@ -1334,7 +1334,7 @@ Run: `cargo clippy --workspace --all-targets -- -D warnings`
 Run: `cargo test --workspace`
 Expected: зелёные (5 новых тестов).
 
-- [ ] **Step 4: коммит**
+- [x] **Step 4: коммит**
 
 ```bash
 git add packages/api/src/application/huggingface.rs packages/api/src/application/mod.rs
@@ -1364,7 +1364,7 @@ git commit -m "#50 Add HuggingFace import orchestration service"
   - `pca_api::build_app(database_url: &str, revision_limit: u32, storage_path: &Path, hf_token: Option<String>)`
   - `AppState { repo, huggingface, cloud_store }` — поля pub (тесты собирают state вручную).
 
-- [ ] **Step 1: errors.rs** — в enum `ApiError` после `UnsupportedMediaType`:
+- [x] **Step 1: errors.rs** — в enum `ApiError` после `UnsupportedMediaType`:
 
 ```rust
     PayloadTooLarge(String),
@@ -1407,7 +1407,7 @@ impl From<ImportError> for ApiError {
 
 (use-дополнения: `crate::application::huggingface::ImportError`, `crate::infrastructure::huggingface::HuggingFaceError`.)
 
-- [ ] **Step 2: `api/handlers/huggingface.rs`**
+- [x] **Step 2: `api/handlers/huggingface.rs`**
 
 ```rust
 use axum::{
@@ -1477,7 +1477,7 @@ pub async fn download(
 
 `handlers/mod.rs`: добавить `pub mod huggingface;` (после `pub mod annotations;`).
 
-- [ ] **Step 3: handlers/scenes.rs** — полная новая версия:
+- [x] **Step 3: handlers/scenes.rs** — полная новая версия:
 
 ```rust
 use std::path::Path as FsPath;
@@ -1525,7 +1525,7 @@ pub async fn get_scene_cloud(
 }
 ```
 
-- [ ] **Step 4: api/mod.rs** — маршруты после `/api/annotations/{scene_id}/revisions/{n}`:
+- [x] **Step 4: api/mod.rs** — маршруты после `/api/annotations/{scene_id}/revisions/{n}`:
 
 ```rust
         .route(
@@ -1543,7 +1543,7 @@ pub async fn get_scene_cloud(
         .route("/api/scenes/{id}/cloud", get(handlers::scenes::get_scene_cloud))
 ```
 
-- [ ] **Step 5: lib.rs** — полная новая версия:
+- [x] **Step 5: lib.rs** — полная новая версия:
 
 ```rust
 pub mod api;
@@ -1599,7 +1599,7 @@ pub async fn build_app(
 }
 ```
 
-- [ ] **Step 6: main.rs** — после разбора `revision_limit`:
+- [x] **Step 6: main.rs** — после разбора `revision_limit`:
 
 ```rust
     let storage_path = env::var("STORAGE_PATH").unwrap_or_else(|_| "./storage".to_string());
@@ -1610,7 +1610,7 @@ pub async fn build_app(
 
 (строку `let app = build_app(&database_url, revision_limit).await?;` заменить.)
 
-- [ ] **Step 7: Cargo.toml** — tower-http features `["cors", "fs"]`; в конец:
+- [x] **Step 7: Cargo.toml** — tower-http features `["cors", "fs"]`; в конец:
 
 ```toml
 [[test]]
@@ -1618,9 +1618,9 @@ name = "huggingface_api"
 path = "tests/huggingface_api.rs"
 ```
 
-- [ ] **Step 8: обновить вызовы build_app в существующих тестах** — в `tests/annotations_api.rs`, `tests/scenes_api.rs`, `tests/revisions_api.rs` каждый вызов `pca_api::build_app(&url, <limit>)` заменить на `pca_api::build_app(&url, <limit>, dir.path(), None)` (dir — существующий tempdir теста; где tempdir только для БД, добавить второй `tempfile::tempdir()` для storage).
+- [x] **Step 8: обновить вызовы build_app в существующих тестах** — в `tests/annotations_api.rs`, `tests/scenes_api.rs`, `tests/revisions_api.rs` каждый вызов `pca_api::build_app(&url, <limit>)` заменить на `pca_api::build_app(&url, <limit>, dir.path(), None)` (dir — существующий tempdir теста; где tempdir только для БД, добавить второй `tempfile::tempdir()` для storage).
 
-- [ ] **Step 9: `tests/huggingface_api.rs`**
+- [x] **Step 9: `tests/huggingface_api.rs`**
 
 ```rust
 // Интеграционные тесты HuggingFace-импорта: unwrap/expect допустимы.
@@ -1904,7 +1904,7 @@ async fn upstream_errors_do_not_leak_hf_token() {
 }
 ```
 
-- [ ] **Step 10: проверки (отдельными командами)**
+- [x] **Step 10: проверки (отдельными командами)**
 
 Run: `cargo fmt --all`
 Run: `cargo fmt --all --check`
@@ -1912,7 +1912,7 @@ Run: `cargo clippy --workspace --all-targets -- -D warnings`
 Run: `cargo test --workspace`
 Expected: зелёные (6 новых integration-тестов).
 
-- [ ] **Step 11: коммит**
+- [x] **Step 11: коммит**
 
 ```bash
 git add packages/api/src/api/ packages/api/src/lib.rs packages/api/src/main.rs packages/api/Cargo.toml Cargo.lock packages/api/tests/
@@ -1929,7 +1929,7 @@ git commit -m "#50 Expose HuggingFace search, tree, download and cloud endpoints
 - Modify: `AGENTS.md`
 - Modify: `README.md` (строка API)
 
-- [ ] **Step 1: ADR-012 в конец `docs/adr.md`**
+- [x] **Step 1: ADR-012 в конец `docs/adr.md`**
 
 ```markdown
 ---
@@ -1965,7 +1965,7 @@ HuggingFace (issue #50): backend-клиент, кеш, отдача облака
 - ⚠️ Обновление сцены при смене датасета — отдельная фича (hf_revision — задел).
 ```
 
-- [ ] **Step 2: `packages/api/AGENTS.md`**
+- [x] **Step 2: `packages/api/AGENTS.md`**
 
 В «## API (MVP)» после строки ревизий:
 
@@ -1978,7 +1978,7 @@ HuggingFace (issue #50): backend-клиент, кеш, отдача облака
 
 Структура: `main.rs # env: DATABASE_URL, PORT (8080), ANNOTATION_REVISION_LIMIT (50), STORAGE_PATH (./storage; clouds/ — кеш облаков), HF_TOKEN (опционально)`; migrations `… 0004_scene_clouds.sql`; infrastructure += `huggingface.rs (HuggingFaceClient + reqwest), cloud_store.rs (CloudStore)`; application += `huggingface.rs (HuggingFaceService)`.
 
-- [ ] **Step 3: корневой `AGENTS.md`**
+- [x] **Step 3: корневой `AGENTS.md`**
 
 M8-строка таблицы:
 
@@ -1992,19 +1992,19 @@ Env-секция backend:
 - Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит), `STORAGE_PATH` (по умолчанию `./storage`; `clouds/` — кеш облаков), `HF_TOKEN` (опционально).
 ```
 
-- [ ] **Step 4: `README.md`** — строку `packages/api` дополнить:
+- [x] **Step 4: `README.md`** — строку `packages/api` дополнить:
 
 ```markdown
 | `packages/api` | Rust, Axum 8, sqlx (SQLite) | REST API: `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `GET /api/scenes/{id}/cloud`, `DELETE /api/scenes/{id}`, `GET /api/huggingface/search`, `GET /api/huggingface/datasets/{owner}/{name}/tree`, `POST /api/huggingface/download`; хранилище SQLite + кеш облаков на FS |
 ```
 
-- [ ] **Step 5: полные проверки из корня (отдельными командами)**
+- [x] **Step 5: полные проверки из корня (отдельными командами)**
 
 Run: `corepack pnpm agent:check` (проверить exit code)
 Run: `corepack pnpm -F web test:e2e`
 Expected: зелёные; e2e без изменений (UI не менялся).
 
-- [ ] **Step 6: коммит, push, PR**
+- [x] **Step 6: коммит, push, PR**
 
 ```bash
 git add docs/adr.md packages/api/AGENTS.md AGENTS.md README.md docs/superpowers/plans/2026-10-16-huggingface-backend.md docs/superpowers/specs/2026-10-16-huggingface-backend-design.md
