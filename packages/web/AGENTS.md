@@ -18,10 +18,11 @@ corepack pnpm -F web typecheck
 ```
 src/
   main.tsx      # корневой App: переключение экранов library/editor + compose app-shell
-  shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser), model/ (app-view-store)
+  shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser), model/ (app-view-store),
+                # api/ (base-url: базовый URL backend — единственная точка)
   entities/     # cuboid-annotation, point-cloud (типы + мелкая логика)
   features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts,
-                # scene-library, open-scene, delete-scene, theme
+                # scene-library, open-scene, delete-scene, theme, import-from-huggingface
   widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, scene-library
 ```
 
@@ -49,13 +50,15 @@ src/
 - `widgets/point-cloud-viewer/` — Three.js viewer на весь экран (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`) + плавающий ViewerToolbar
 - `widgets/cuboid-annotation/` — сайдбар: список, свойства, `TransformControls` (translate/rotate/scale)
 - `features/scene-library/` — API `/api/scenes` + стор списка сцен
-- `features/open-scene/` — открытие сцены из библиотеки (строгое сопоставление имени файла)
+- `features/open-scene/` — открытие сцены из библиотеки: local-file — строгое сопоставление имени файла; huggingface — облако с `GET /api/scenes/{id}/cloud` (ADR-014)
 - `features/delete-scene/` — удаление сцены с подтверждением
+- `features/import-from-huggingface/` — диалог импорта с HF (поиск → дерево → SSE-прогресс, ADR-013/014); отмена = AbortController
 - `features/import-point-cloud/` — hook `use-point-cloud-import` + dropzone-overlay поверх viewer, валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`)
 - `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены
 - `features/export-annotation/` — выгрузка JSON по схеме v1
 - `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
 - `shared/model/app-view-store.ts` — переключение экранов library/editor (роутера нет)
+- `shared/api/base-url.ts` — базовый URL backend (env `VITE_ANNOTATION_API_BASE_URL`, dev-дефолт localhost:8080)
 - `shared/wasm/point-cloud-parser.ts` — обёртка над `@pca/wasm`
 
 ## Stores (Zustand, один на домен)
@@ -66,11 +69,12 @@ src/
 - `useSceneLibraryStore` — features/scene-library/model/ (список реестра)
 - `useDeleteSceneStore` — features/delete-scene/model/ (подтверждение удаления)
 - `useExpectedSceneFileStore` — features/open-scene/model/ (ожидаемое имя файла)
+- `useImportFromHuggingFaceStore` — features/import-from-huggingface/model/ (wizard: шаг, дерево, выбор, прогресс)
 - `useAppViewStore` — shared/model/ (экран library/editor)
 
 ## Соглашения
 
-- Серверные вызовы — только в `features/*/api` (fetch, base URL `VITE_ANNOTATION_API_BASE_URL`), не из компонентов.
+- Серверные вызовы — только в `features/*/api` (fetch, base URL из `shared/api/base-url.ts`), не из компонентов.
 - Ошибки, видимые пользователю, — на русском.
 - Naming: файлы kebab-case, компоненты PascalCase.tsx, сторы `use{Name}Store`.
 - Тесты требуют собранного `@pca/wasm` (артефакты wasm-pack не коммитятся) — CI собирает wasm перед vitest.

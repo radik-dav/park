@@ -6,14 +6,24 @@ import type { SceneSummary } from '@/features/scene-library'
 import { useExpectedSceneFileStore } from '../model/expected-scene-file-store'
 import { OpenSceneButton } from './open-scene-button'
 
-const SCENE: SceneSummary = {
-  id: 3,
-  sceneKey: 'warehouse.pcd',
-  fileName: 'warehouse.pcd',
+const LOCAL_SCENE: SceneSummary = {
+  id: 1,
+  sceneKey: 'demo.pcd',
+  fileName: 'demo.pcd',
   format: 'pcd',
   source: 'local-file',
-  objectCount: 5,
-  updatedAt: '2026-10-13T10:00:00Z',
+  objectCount: 0,
+  updatedAt: new Date().toISOString(),
+}
+
+const HF_SCENE: SceneSummary = {
+  id: 2,
+  sceneKey: 'huggingface/acme/scans/data/scene.pcd',
+  fileName: 'scene.pcd',
+  format: 'pcd',
+  source: 'huggingface',
+  objectCount: 0,
+  updatedAt: new Date().toISOString(),
 }
 
 describe('OpenSceneButton', () => {
@@ -21,13 +31,35 @@ describe('OpenSceneButton', () => {
     useExpectedSceneFileStore.setState({ expectedFileName: null })
   })
 
-  it('клик фиксирует ожидаемое имя файла и вызывает onPickFile', () => {
+  it('local-file: просит выбрать локальный файл', () => {
     const onPickFile = vi.fn()
-    render(<OpenSceneButton scene={SCENE} onPickFile={onPickFile} />)
+    const onOpenHfScene = vi.fn()
+    render(
+      <OpenSceneButton scene={LOCAL_SCENE} onPickFile={onPickFile} onOpenHfScene={onOpenHfScene} />
+    )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть сцену warehouse.pcd' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть сцену demo.pcd' }))
 
-    expect(useExpectedSceneFileStore.getState().expectedFileName).toBe('warehouse.pcd')
-    expect(onPickFile).toHaveBeenCalledTimes(1)
+    expect(onPickFile).toHaveBeenCalled()
+    expect(onOpenHfScene).not.toHaveBeenCalled()
+    expect(useExpectedSceneFileStore.getState().expectedFileName).toBe('demo.pcd')
+  })
+
+  it('huggingface: открывает сцену с backend без выбора файла', () => {
+    const onPickFile = vi.fn()
+    const onOpenHfScene = vi.fn()
+    render(
+      <OpenSceneButton scene={HF_SCENE} onPickFile={onPickFile} onOpenHfScene={onOpenHfScene} />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть сцену scene.pcd' }))
+
+    expect(onOpenHfScene).toHaveBeenCalledWith({
+      id: 2,
+      sceneKey: 'huggingface/acme/scans/data/scene.pcd',
+      fileName: 'scene.pcd',
+    })
+    expect(onPickFile).not.toHaveBeenCalled()
+    expect(useExpectedSceneFileStore.getState().expectedFileName).toBeNull()
   })
 })
