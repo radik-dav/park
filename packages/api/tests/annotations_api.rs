@@ -14,7 +14,7 @@ use tower::ServiceExt;
 
 async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
     let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT)
+    pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT, dir.path(), None)
         .await
         .expect("build app")
 }
@@ -345,8 +345,24 @@ async fn post_internal_error_returns_stable_message() {
         }
     }
 
+    let dir = tempdir().expect("tempdir");
+    let repo: std::sync::Arc<dyn pca_api::application::repository::AnnotationRepository> =
+        std::sync::Arc::new(FailingRepository);
+    let cloud_store = std::sync::Arc::new(pca_api::infrastructure::cloud_store::CloudStore::new(
+        dir.path().join("clouds"),
+    ));
+    let hf_client: std::sync::Arc<dyn pca_api::infrastructure::huggingface::HuggingFaceClient> =
+        std::sync::Arc::new(pca_api::infrastructure::huggingface::HuggingFaceApiClient::new(None));
     let state = pca_api::AppState {
-        repo: std::sync::Arc::new(FailingRepository),
+        repo: std::sync::Arc::clone(&repo),
+        huggingface: std::sync::Arc::new(
+            pca_api::application::huggingface::HuggingFaceService::new(
+                hf_client,
+                repo,
+                (*cloud_store).clone(),
+            ),
+        ),
+        cloud_store,
     };
     let app = pca_api::api::router(state);
     let payload = sample_document("scene-a.pcd");
@@ -386,9 +402,14 @@ async fn post_internal_error_returns_stable_message() {
 async fn post_twice_increments_revision() {
     let dir = tempdir().expect("tempdir");
     let database_url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let app = pca_api::build_app(&database_url, pca_api::DEFAULT_REVISION_LIMIT)
-        .await
-        .expect("build app");
+    let app = pca_api::build_app(
+        &database_url,
+        pca_api::DEFAULT_REVISION_LIMIT,
+        dir.path(),
+        None,
+    )
+    .await
+    .expect("build app");
     let payload = sample_document("scene-a.pcd");
 
     for attempt in 1..=2 {

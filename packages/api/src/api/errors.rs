@@ -7,13 +7,17 @@ use axum::{
 use serde_json::json;
 use tracing::error;
 
+use crate::application::huggingface::ImportError;
 use crate::application::repository::RepositoryError;
+use crate::infrastructure::huggingface::HuggingFaceError;
 
 pub enum ApiError {
     BadRequest(String),
     NotFound(String),
+    PayloadTooLarge(String),
     UnprocessableEntity(String),
     UnsupportedMediaType(String),
+    BadGateway(String),
     Internal,
 }
 
@@ -61,8 +65,10 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message),
+            Self::PayloadTooLarge(message) => (StatusCode::PAYLOAD_TOO_LARGE, message),
             Self::UnprocessableEntity(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
             Self::UnsupportedMediaType(message) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, message),
+            Self::BadGateway(message) => (StatusCode::BAD_GATEWAY, message),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Внутренняя ошибка сервера".to_string(),
@@ -70,5 +76,28 @@ impl IntoResponse for ApiError {
         };
 
         (status, Json(json!({ "error": message }))).into_response()
+    }
+}
+
+impl From<HuggingFaceError> for ApiError {
+    fn from(value: HuggingFaceError) -> Self {
+        match value {
+            HuggingFaceError::NotFound => Self::NotFound(value.to_string()),
+            HuggingFaceError::Upstream => Self::BadGateway(value.to_string()),
+        }
+    }
+}
+
+impl From<ImportError> for ApiError {
+    fn from(value: ImportError) -> Self {
+        match value {
+            ImportError::UnsafePath | ImportError::InvalidExtension => {
+                Self::UnprocessableEntity(value.to_string())
+            }
+            ImportError::NotFound => Self::NotFound(value.to_string()),
+            ImportError::TooLarge => Self::PayloadTooLarge(value.to_string()),
+            ImportError::Upstream => Self::BadGateway(value.to_string()),
+            ImportError::Repository(inner) => Self::from(inner),
+        }
     }
 }
