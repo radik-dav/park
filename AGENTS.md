@@ -82,7 +82,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | [M5](https://github.com/radik-dav/point-cloud-app/milestone/5) | Надёжность и качество базы (undo/redo, e2e, релизы) |
 | [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), валидация документов (сделано: #44), ревизии (сделано: #45) |
 | [M7](https://github.com/radik-dav/point-cloud-app/milestone/7) | Производительность больших облаков (Worker, LOD) |
-| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace (сделано: backend #50, SSE #51; UI #52 — открыт) — спека в `docs/roadmap-huggingface-import.md` |
+| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52 — спека в `docs/roadmap-huggingface-import.md` |
 | [M9](https://github.com/radik-dav/point-cloud-app/milestone/9) | Классы с цветами, экспорт KITTI/nuScenes, UX |
 | [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user, review workflow |
 

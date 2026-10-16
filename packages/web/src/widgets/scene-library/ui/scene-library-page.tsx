@@ -2,7 +2,11 @@ import { CloudUpload } from 'lucide-react'
 import type { ReactElement } from 'react'
 
 import { DeleteSceneButton, DeleteSceneConfirmDialog } from '@/features/delete-scene'
-import { OpenSceneButton } from '@/features/open-scene'
+import {
+  ImportFromHuggingFaceButton,
+  ImportFromHuggingFaceDialog,
+} from '@/features/import-from-huggingface'
+import { OpenSceneButton, type OpenHfSceneTarget } from '@/features/open-scene'
 import { useSceneLibraryStore } from '@/features/scene-library'
 import { Button } from '@/shared/ui/button'
 import { EmptyState } from '@/shared/ui/empty-state'
@@ -11,9 +15,13 @@ import { formatRelativeTime } from '../lib/format-relative-time'
 
 export interface SceneLibraryPageProps {
   onPickFile: () => void
+  onOpenHfScene: (target: OpenHfSceneTarget) => void
 }
 
-export function SceneLibraryPage({ onPickFile }: SceneLibraryPageProps): ReactElement {
+export function SceneLibraryPage({
+  onPickFile,
+  onOpenHfScene,
+}: SceneLibraryPageProps): ReactElement {
   const scenes = useSceneLibraryStore((state) => state.scenes)
   const status = useSceneLibraryStore((state) => state.status)
   const refresh = useSceneLibraryStore((state) => state.refresh)
@@ -22,10 +30,13 @@ export function SceneLibraryPage({ onPickFile }: SceneLibraryPageProps): ReactEl
     <section className="flex min-h-0 flex-1 flex-col bg-base" aria-label="Библиотека сцен">
       <div className="flex items-center justify-between border-b border-edge px-4 py-2">
         <h2 className="text-sm font-semibold text-fg">Библиотека сцен</h2>
-        <Button variant="primary" size="sm" onClick={onPickFile}>
-          <CloudUpload size={14} aria-hidden="true" />
-          Выбрать файл
-        </Button>
+        <div className="flex items-center gap-2">
+          <ImportFromHuggingFaceButton />
+          <Button variant="primary" size="sm" onClick={onPickFile}>
+            <CloudUpload size={14} aria-hidden="true" />
+            Выбрать файл
+          </Button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -64,7 +75,11 @@ export function SceneLibraryPage({ onPickFile }: SceneLibraryPageProps): ReactEl
                     {formatRelativeTime(scene.updatedAt)}
                   </div>
                 </div>
-                <OpenSceneButton scene={scene} onPickFile={onPickFile} />
+                <OpenSceneButton
+                  scene={scene}
+                  onPickFile={onPickFile}
+                  onOpenHfScene={onOpenHfScene}
+                />
                 <DeleteSceneButton scene={scene} />
               </li>
             ))}
@@ -77,6 +92,7 @@ export function SceneLibraryPage({ onPickFile }: SceneLibraryPageProps): ReactEl
           void refresh()
         }}
       />
+      <ImportFromHuggingFaceDialog onOpenScene={onOpenHfScene} />
     </section>
   )
 }

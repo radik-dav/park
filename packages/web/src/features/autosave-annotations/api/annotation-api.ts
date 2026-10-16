@@ -1,21 +1,9 @@
-function getAnnotationApiBaseUrl(): string {
-  const configuredBaseUrl = import.meta.env.VITE_ANNOTATION_API_BASE_URL?.trim()
-  if (configuredBaseUrl) {
-    return configuredBaseUrl.replace(/\/+$/, '')
-  }
-
-  return import.meta.env.MODE === 'development' ? 'http://localhost:8080' : ''
-}
-
-function buildAnnotationApiUrl(path: string): string {
-  const baseUrl = getAnnotationApiBaseUrl()
-  return baseUrl === '' ? path : `${baseUrl}${path}`
-}
+import { buildApiUrl } from '@/shared/api'
 
 export async function saveAnnotations<TDocument extends object>(
   document: TDocument
 ): Promise<TDocument> {
-  const response = await fetch(buildAnnotationApiUrl('/api/annotations'), {
+  const response = await fetch(buildApiUrl('/api/annotations'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(document),
@@ -31,9 +19,7 @@ export async function saveAnnotations<TDocument extends object>(
 export async function loadAnnotations<TDocument extends object>(
   sceneId: string
 ): Promise<TDocument | null> {
-  const response = await fetch(
-    buildAnnotationApiUrl(`/api/annotations/${encodeURIComponent(sceneId)}`)
-  )
+  const response = await fetch(buildApiUrl(`/api/annotations/${encodeURIComponent(sceneId)}`))
 
   if (response.status === 404) {
     return null
