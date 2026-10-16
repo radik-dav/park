@@ -4,7 +4,7 @@ export interface SceneSummary {
   sceneKey: string
   fileName: string
   format: string
-  /** Шов под server-side источники; сейчас всегда 'local-file'. */
+  /** Источник сцены: 'local-file' (выбор с диска) | 'huggingface' (облако с backend). */
   source: string
   objectCount: number
   updatedAt: string
