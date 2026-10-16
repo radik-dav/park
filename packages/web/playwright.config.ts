@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const baseURL = 'http://localhost:5173'
+// Порт можно переопределить (E2E_PORT), если 5173 занят другим dev-сервером.
+const port = process.env['E2E_PORT'] ?? '5173'
+const baseURL = `http://localhost:${port}`
 const isCI = Boolean(process.env['CI'])
 
 export default defineConfig({
@@ -22,7 +24,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'corepack pnpm dev --strictPort',
+    command: `corepack pnpm dev --strictPort --port ${port}`,
     url: baseURL,
     reuseExistingServer: !isCI,
     timeout: 120_000,
