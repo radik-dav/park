@@ -20,7 +20,11 @@ import {
   applySuccessfulSceneImport,
 } from '@/features/import-point-cloud/lib/apply-scene-import'
 import { ImportPointCloudOverlay, usePointCloudFileImport } from '@/features/import-point-cloud'
-import { useExpectedSceneFileStore } from '@/features/open-scene'
+import {
+  fetchSceneCloudFile,
+  useExpectedSceneFileStore,
+  type OpenHfSceneTarget,
+} from '@/features/open-scene'
 import { useSceneLibraryStore } from '@/features/scene-library'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
@@ -28,6 +32,7 @@ import type { PointCloudScene } from '@/entities/point-cloud'
 import { useAppViewStore } from '@/shared/model/app-view-store'
 import { ErrorBoundary } from '@/shared/ui/error-boundary'
 import { ToastViewport, useToastStore } from '@/shared/ui/toast'
+import { parsePointCloudFile } from '@/shared/wasm/point-cloud-parser'
 import { AppHeader, AppStatusBar } from '@/widgets/app-shell'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import {
@@ -151,6 +156,18 @@ function App(): ReactElement {
     openEditor()
   }
 
+  // HF-сцена: облако качается с backend, идентичность для аннотаций — sceneKey
+  // (совпадает со строкой реестра; ADR-014).
+  async function handleOpenHfScene(target: OpenHfSceneTarget): Promise<void> {
+    try {
+      const file = await fetchSceneCloudFile(target.id, target.fileName)
+      const scene = await parsePointCloudFile(file)
+      handleSceneParsed(scene, target.sceneKey)
+    } catch (error) {
+      showErrorMessage(error instanceof Error ? error.message : 'Не удалось открыть сцену')
+    }
+  }
+
   function handleCloudImportFailed(): void {
     runWithAnnotationAutosaveSuppressed(() => {
       useAnnotationSaveStatusStore.getState().reset()
@@ -203,7 +220,10 @@ function App(): ReactElement {
       />
       {view === 'library' ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <SceneLibraryPage onPickFile={openFilePicker} />
+          <SceneLibraryPage
+            onPickFile={openFilePicker}
+            onOpenHfScene={(target) => void handleOpenHfScene(target)}
+          />
           <input
             id="point-cloud-file-input"
             ref={setFileInputNode}

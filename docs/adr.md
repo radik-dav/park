@@ -353,3 +353,40 @@ HuggingFace (issue #50): backend-клиент, кеш, отдача облака
   повторный импорт перезапишет (идемпотентность). Приемлемо.
 - ⚠️ Переподключение к стриму (`Last-Event-ID`) не поддержано — шов описан,
   реализация отложена до multi-user.
+---
+
+## ADR-014: UI HuggingFace-импорта — fetch-SSE, открытие сцены через /cloud, shared/api
+
+**Status:** Accepted  
+**Date:** 2026-10-16  
+
+### Context
+
+Backend M8 готов (#50, #51): search/tree/download/import(SSE)/cloud. Нужен UI (issue #52).
+В проекте не было wizard-диалогов, SSE на клиенте и способа открыть server-side сцену
+(«открыть» означало повторный выбор локального файла).
+
+### Decision
+
+- Фича `features/import-from-huggingface/`: кнопка в шапке библиотеки сцен, диалог-wizard
+  (поиск → дерево → прогресс) по образцу ConfirmDialog; состояние — zustand-стор.
+- SSE читается через `fetch` + `ReadableStream` (`parseSseStream`): EventSource не
+  поддерживает POST. Отмена = `AbortController.abort()` — backend чистит `.part` (ADR-013).
+  На шаге прогресса клик по подложке диалог не закрывает.
+- Открытие HF-сцены (`source='huggingface'`): `GET /api/scenes/{id}/cloud` → File →
+  WASM-парсинг → тот же `applySuccessfulSceneImport`. Идентичность аннотаций — `sceneKey`
+  (`huggingface/{owner}/{dataset}/{path}`), чтобы аннотации попадали в строку реестра,
+  созданную импортом (для локальных сцен идентичность — fileName, как раньше).
+- Базовый URL API вынесен в `shared/api/base-url.ts`; фичи scene-library,
+  autosave-annotations, delete-scene, import-from-huggingface используют его
+  (четвёртая копия хелпера — порог для выноса).
+
+### Consequences
+
+- ✅ Полный круг: поиск датасета → импорт с прогрессом → сцена в реестре → открытие
+  во вьювере без локального файла.
+- ✅ `parseSseStream` переиспользуем для будущих SSE-эндпоинтов (M7).
+- ⚠️ Отображение имени HF-сцены в статус-баре — полный sceneKey (длинный);
+  человекочитаемое отображение — отдельная polish-задача (M9).
+- ⚠️ Дублирование сцен возможно, если один и тот же файл импортирован и с диска, и с HF
+  (разные scene_key) — осознанно, разрешение дублей не входит в M8.

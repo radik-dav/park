@@ -32,7 +32,7 @@ describe('SceneLibraryPage', () => {
   it('рендерит строки сцен с именем, форматом и числом объектов', () => {
     useSceneLibraryStore.setState({ scenes: [SCENE], status: 'loaded' })
 
-    render(<SceneLibraryPage onPickFile={vi.fn()} />)
+    render(<SceneLibraryPage onPickFile={vi.fn()} onOpenHfScene={vi.fn()} />)
 
     expect(screen.getByText('demo.pcd')).toBeInTheDocument()
     expect(screen.getByText(/PCD · объектов: 4/)).toBeInTheDocument()
@@ -43,7 +43,7 @@ describe('SceneLibraryPage', () => {
   it('показывает пустое состояние без сцен', () => {
     useSceneLibraryStore.setState({ scenes: [], status: 'loaded' })
 
-    render(<SceneLibraryPage onPickFile={vi.fn()} />)
+    render(<SceneLibraryPage onPickFile={vi.fn()} onOpenHfScene={vi.fn()} />)
 
     expect(screen.getByText('Нет размеченных сцен')).toBeInTheDocument()
   })
@@ -52,7 +52,7 @@ describe('SceneLibraryPage', () => {
     const onPickFile = vi.fn()
     useSceneLibraryStore.setState({ scenes: [SCENE], status: 'loaded' })
 
-    render(<SceneLibraryPage onPickFile={onPickFile} />)
+    render(<SceneLibraryPage onPickFile={onPickFile} onOpenHfScene={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /Выбрать файл/ }))
 
@@ -62,7 +62,7 @@ describe('SceneLibraryPage', () => {
   it('при ошибке показывает состояние ошибки и «Повторить» перезагружает список', async () => {
     useSceneLibraryStore.setState({ scenes: [], status: 'error' })
 
-    render(<SceneLibraryPage onPickFile={vi.fn()} />)
+    render(<SceneLibraryPage onPickFile={vi.fn()} onOpenHfScene={vi.fn()} />)
 
     expect(screen.getByText('Не удалось загрузить список сцен')).toBeInTheDocument()
 
