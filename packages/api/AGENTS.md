@@ -17,15 +17,18 @@ cargo run -p pca-api --bin import-storage -- --storage-path ./storage  # одн�
 
 ```
 src/
-  main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит)
-  lib.rs                # AppState { repo: Arc<dyn AnnotationRepository> }, async build_app(database_url)
-  domain/               # scene.rs: SceneMeta, extract_scene_meta
+  main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит),
+                        # STORAGE_PATH (./storage; clouds/ — кеш облаков), HF_TOKEN (опционально)
+  lib.rs                # AppState { repo, huggingface, cloud_store }, async build_app(database_url, revision_limit, storage_path, hf_token)
+  domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry
   application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
-                        # validation.rs: валидация документов по схеме v1 (jsonschema)
-  infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir)
-  api/                  # router + CORS, errors (ApiError), handlers/annotations.rs
+                        # validation.rs: валидация документов по схеме v1 (jsonschema);
+                        # huggingface.rs: HuggingFaceService (оркестрация импорта)
+  infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir),
+                        # huggingface.rs (трейт HuggingFaceClient + reqwest), cloud_store.rs (CloudStore)
+  api/                  # router + CORS, errors (ApiError), handlers/{annotations,revisions,scenes,huggingface}.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
-migrations/             # sqlx-миграции (0001_init.sql … 0003_annotation_revisions.sql), применяются при старте
+migrations/             # sqlx-миграции (0001_init.sql … 0004_scene_clouds.sql), применяются при старте
 ```
 
 ## API (MVP)
@@ -38,6 +41,10 @@ migrations/             # sqlx-миграции (0001_init.sql … 0003_annotati
 - `DELETE /api/scenes/{id}` — удалить сцену и её аннотации (204; 404, если нет)
 - `GET /api/annotations/{scene_id}/revisions` — история ревизий (RevisionSummary[], revision DESC)
 - `GET /api/annotations/{scene_id}/revisions/{n}` — документ ревизии (404 «Ревизия не найдена»)
+- `GET /api/huggingface/search?q=&limit=` — поиск датасетов HF (прокси; токен только backend)
+- `GET /api/huggingface/datasets/{owner}/{name}/tree?path=` — дерево файлов (importable: pcd/ply/las/laz)
+- `POST /api/huggingface/download` `{ owner, dataset, path }` → SceneSummary (идемпотентно; 404/413/422/502)
+- `GET /api/scenes/{id}/cloud` — байты кешированного облака (ServeFile, Range; 404 — local-file)
 
 ## Добавить endpoint
 
