@@ -14,6 +14,9 @@ pub enum HuggingFaceError {
     Upstream,
 }
 
+// async_trait ставит #[must_use] на сгенерированные методы, чьи типы и так must_use —
+// новый clippy (CI) считает это double_must_use.
+#[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait HuggingFaceClient: Send + Sync {
     /// Поиск датасетов по подстроке (HF: GET /api/datasets?search=...&limit=...).
