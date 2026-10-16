@@ -28,6 +28,9 @@ pub struct SceneSummary {
 /// Источник облака сцены; сейчас единственный — локальный файл пользователя.
 pub const SCENE_SOURCE_LOCAL_FILE: &str = "local-file";
 
+/// Источник облака: скачанный с HuggingFace файл (кеш на backend).
+pub const SCENE_SOURCE_HUGGINGFACE: &str = "huggingface";
+
 /// Метаданные ревизии для `GET /api/annotations/{scene_id}/revisions`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

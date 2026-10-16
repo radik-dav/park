@@ -37,7 +37,25 @@ pub trait AnnotationRepository: Send + Sync {
     /// Список сцен реестра (сортировка: updated_at DESC).
     async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError>;
     /// Удаляет сцену и её документ аннотаций (NotFound, если сцены нет).
-    async fn delete_scene(&self, id: i64) -> Result<(), RepositoryError>;
+    /// Возвращает cloud_path удалённой сцены (Some — надо удалить файл кеша).
+    async fn delete_scene(&self, id: i64) -> Result<Option<String>, RepositoryError>;
+    /// Регистрирует сцену с облаком из HuggingFace (upsert по scene_key).
+    async fn save_scene_cloud(
+        &self,
+        scene_key: &str,
+        file_name: &str,
+        format: &str,
+        cloud_path: &str,
+        hf_revision: &str,
+    ) -> Result<SceneSummary, RepositoryError>;
+    /// Сцена по ключу (None — нет).
+    async fn find_scene_by_key(
+        &self,
+        scene_key: &str,
+    ) -> Result<Option<SceneSummary>, RepositoryError>;
+    /// Относительный путь кешированного облака сцены (None — облака на сервере нет).
+    /// NotFound — сцены нет.
+    async fn scene_cloud_path(&self, id: i64) -> Result<Option<String>, RepositoryError>;
     /// История ревизий сцены (сортировка: revision DESC); NotFound, если сцены нет.
     async fn list_revisions(
         &self,

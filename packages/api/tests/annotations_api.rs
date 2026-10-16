@@ -291,7 +291,38 @@ async fn post_internal_error_returns_stable_message() {
         async fn delete_scene(
             &self,
             _id: i64,
-        ) -> Result<(), pca_api::application::repository::RepositoryError> {
+        ) -> Result<Option<String>, pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn save_scene_cloud(
+            &self,
+            _scene_key: &str,
+            _file_name: &str,
+            _format: &str,
+            _cloud_path: &str,
+            _hf_revision: &str,
+        ) -> Result<
+            pca_api::domain::scene::SceneSummary,
+            pca_api::application::repository::RepositoryError,
+        > {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn find_scene_by_key(
+            &self,
+            _scene_key: &str,
+        ) -> Result<
+            Option<pca_api::domain::scene::SceneSummary>,
+            pca_api::application::repository::RepositoryError,
+        > {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn scene_cloud_path(
+            &self,
+            _id: i64,
+        ) -> Result<Option<String>, pca_api::application::repository::RepositoryError> {
             unreachable!("в этом тесте вызывается только save")
         }
 

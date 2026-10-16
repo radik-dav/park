@@ -9,7 +9,7 @@ use sqlx::{
 
 use crate::application::repository::{AnnotationRepository, RepositoryError, async_trait};
 use crate::domain::scene::{
-    RevisionSummary, SCENE_SOURCE_LOCAL_FILE, SceneSummary, extract_scene_meta,
+    RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneSummary, extract_scene_meta,
 };
 
 /// Открывает (при необходимости создаёт) SQLite-пул и применяет миграции.
@@ -164,8 +164,8 @@ impl AnnotationRepository for SqliteAnnotationRepository {
     }
 
     async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError> {
-        let rows: Vec<(i64, String, String, String, i64, String)> = sqlx::query_as(
-            "SELECT s.id, s.scene_key, s.file_name, s.format,
+        let rows: Vec<(i64, String, String, String, String, i64, String)> = sqlx::query_as(
+            "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
                     COALESCE(d.object_count, 0), s.updated_at
              FROM scenes s
              LEFT JOIN annotation_documents d ON d.scene_id = s.id
@@ -177,20 +177,28 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         Ok(rows
             .into_iter()
             .map(
-                |(id, scene_key, file_name, format, object_count, updated_at)| SceneSummary {
-                    id,
-                    scene_key,
-                    file_name,
-                    format,
-                    source: SCENE_SOURCE_LOCAL_FILE.to_string(),
-                    object_count,
-                    updated_at,
+                |(id, scene_key, file_name, format, source, object_count, updated_at)| {
+                    SceneSummary {
+                        id,
+                        scene_key,
+                        file_name,
+                        format,
+                        source,
+                        object_count,
+                        updated_at,
+                    }
                 },
             )
             .collect())
     }
 
-    async fn delete_scene(&self, id: i64) -> Result<(), RepositoryError> {
+    async fn delete_scene(&self, id: i64) -> Result<Option<String>, RepositoryError> {
+        let cloud_path: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT cloud_path FROM scenes WHERE id = ?1")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+
         let mut tx = self.pool.begin().await?;
 
         sqlx::query("DELETE FROM annotation_revisions WHERE scene_id = ?1")
@@ -214,7 +222,81 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         }
 
         tx.commit().await?;
-        Ok(())
+        Ok(cloud_path.and_then(|(path,)| path))
+    }
+
+    async fn save_scene_cloud(
+        &self,
+        scene_key: &str,
+        file_name: &str,
+        format: &str,
+        cloud_path: &str,
+        hf_revision: &str,
+    ) -> Result<SceneSummary, RepositoryError> {
+        let now = Utc::now().to_rfc3339();
+
+        sqlx::query(
+            "INSERT INTO scenes (scene_key, file_name, format, source, cloud_path, hf_revision, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+             ON CONFLICT(scene_key) DO UPDATE SET
+                 file_name = excluded.file_name,
+                 format = excluded.format,
+                 source = excluded.source,
+                 cloud_path = excluded.cloud_path,
+                 hf_revision = excluded.hf_revision,
+                 updated_at = excluded.updated_at",
+        )
+        .bind(scene_key)
+        .bind(file_name)
+        .bind(format)
+        .bind(SCENE_SOURCE_HUGGINGFACE)
+        .bind(cloud_path)
+        .bind(hf_revision)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+
+        self.find_scene_by_key(scene_key)
+            .await?
+            .ok_or(RepositoryError::NotFound)
+    }
+
+    async fn find_scene_by_key(
+        &self,
+        scene_key: &str,
+    ) -> Result<Option<SceneSummary>, RepositoryError> {
+        let row: Option<(i64, String, String, String, String, i64, String)> = sqlx::query_as(
+            "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
+                    COALESCE(d.object_count, 0), s.updated_at
+             FROM scenes s
+             LEFT JOIN annotation_documents d ON d.scene_id = s.id
+             WHERE s.scene_key = ?1",
+        )
+        .bind(scene_key)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(row.map(
+            |(id, scene_key, file_name, format, source, object_count, updated_at)| SceneSummary {
+                id,
+                scene_key,
+                file_name,
+                format,
+                source,
+                object_count,
+                updated_at,
+            },
+        ))
+    }
+
+    async fn scene_cloud_path(&self, id: i64) -> Result<Option<String>, RepositoryError> {
+        let row: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT cloud_path FROM scenes WHERE id = ?1")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+
+        row.map(|(path,)| path).ok_or(RepositoryError::NotFound)
     }
 
     async fn list_revisions(
@@ -654,5 +736,78 @@ mod tests {
             repo.list_revisions("legacy.pcd").await.expect("list").len(),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn save_scene_cloud_registers_huggingface_scene() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        let summary = repo
+            .save_scene_cloud(
+                "huggingface/acme/scans/scene.pcd",
+                "scene.pcd",
+                "pcd",
+                "acme/scans/scene.pcd",
+                "abc123",
+            )
+            .await
+            .expect("save cloud scene");
+
+        assert_eq!(summary.source, "huggingface");
+        assert_eq!(summary.scene_key, "huggingface/acme/scans/scene.pcd");
+        assert_eq!(summary.file_name, "scene.pcd");
+        assert_eq!(summary.object_count, 0);
+
+        let listed = repo.list_scenes().await.expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].source, "huggingface", "source читается из БД");
+
+        let path = repo.scene_cloud_path(summary.id).await.expect("cloud path");
+        assert_eq!(path.as_deref(), Some("acme/scans/scene.pcd"));
+    }
+
+    #[tokio::test]
+    async fn local_scene_has_no_cloud_path_and_source_local_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        repo.save(&sample_document("local.pcd"))
+            .await
+            .expect("save");
+        let scenes = repo.list_scenes().await.expect("list");
+
+        assert_eq!(scenes[0].source, "local-file");
+        assert_eq!(
+            repo.scene_cloud_path(scenes[0].id).await.expect("path"),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn find_scene_by_key_returns_none_for_unknown() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        assert_eq!(
+            repo.find_scene_by_key("missing.pcd").await.expect("find"),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_scene_returns_cloud_path() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        let summary = repo
+            .save_scene_cloud("huggingface/a/b/c.laz", "c.laz", "laz", "a/b/c.laz", "rev")
+            .await
+            .expect("save");
+
+        let deleted_path = repo.delete_scene(summary.id).await.expect("delete");
+
+        assert_eq!(deleted_path.as_deref(), Some("a/b/c.laz"));
+        assert!(repo.list_scenes().await.expect("list").is_empty());
     }
 }
