@@ -98,6 +98,8 @@ impl From<ImportError> for ApiError {
             ImportError::TooLarge => Self::PayloadTooLarge(value.to_string()),
             ImportError::Upstream => Self::BadGateway(value.to_string()),
             ImportError::Repository(inner) => Self::from(inner),
+            // Не должен доходить до HTTP: отмена живёт только внутри SSE-задачи.
+            ImportError::Cancelled => Self::Internal,
         }
     }
 }

@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use futures_util::stream::{BoxStream, StreamExt};
 use serde::Deserialize;
 
 use crate::application::repository::async_trait;
@@ -6,7 +7,7 @@ use crate::domain::huggingface::{HfDatasetSummary, HfTreeEntry, is_importable_cl
 
 /// Ошибки обращения к HuggingFace. Токен сюда не попадает никогда:
 /// тело ответа HF в сообщения не копируется.
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 pub enum HuggingFaceError {
     #[error("Датасет или файл HuggingFace не найден")]
     NotFound,
@@ -39,14 +40,15 @@ pub trait HuggingFaceClient: Send + Sync {
         owner: &str,
         dataset: &str,
     ) -> Result<String, HuggingFaceError>;
-    /// Байты файла: HF GET /datasets/{owner}/{dataset}/resolve/{revision}/{path}.
-    async fn download_file(
+    /// Поток байтов файла: HF GET /datasets/{owner}/{dataset}/resolve/{revision}/{path}.
+    /// HTTP-статус проверяется до начала стрима; ошибки внутри стрима — Upstream.
+    async fn download_file_streaming(
         &self,
         owner: &str,
         dataset: &str,
         revision: &str,
         path: &str,
-    ) -> Result<Bytes, HuggingFaceError>;
+    ) -> Result<BoxStream<'static, Result<Bytes, HuggingFaceError>>, HuggingFaceError>;
 }
 
 /// HTTP-клиент huggingface.co; `HF_TOKEN` живёт только в Authorization-заголовке.
@@ -194,13 +196,13 @@ impl HuggingFaceClient for HuggingFaceApiClient {
         Ok(info.sha)
     }
 
-    async fn download_file(
+    async fn download_file_streaming(
         &self,
         owner: &str,
         dataset: &str,
         revision: &str,
         path: &str,
-    ) -> Result<Bytes, HuggingFaceError> {
+    ) -> Result<BoxStream<'static, Result<Bytes, HuggingFaceError>>, HuggingFaceError> {
         let url = format!(
             "{}/datasets/{}/{}/resolve/{}/{}",
             self.base_url,
@@ -221,10 +223,10 @@ impl HuggingFaceClient for HuggingFaceApiClient {
                 Some(reqwest::StatusCode::NOT_FOUND) => HuggingFaceError::NotFound,
                 _ => HuggingFaceError::Upstream,
             })?;
-        response
-            .bytes()
-            .await
-            .map_err(|_| HuggingFaceError::Upstream)
+        Ok(response
+            .bytes_stream()
+            .map(|chunk| chunk.map_err(|_| HuggingFaceError::Upstream))
+            .boxed())
     }
 }
 
@@ -323,7 +325,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn download_returns_bytes_and_sends_token_only_to_hf() {
+    async fn download_streams_bytes_and_sends_token_only_to_hf() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path("/datasets/acme/scans/resolve/deadbeef/data/scene.pcd"))
@@ -333,12 +335,35 @@ mod tests {
             .await;
 
         let client = HuggingFaceApiClient::with_base_url(server.uri(), Some("secret-token".into()));
-        let bytes = client
-            .download_file("acme", "scans", "deadbeef", "data/scene.pcd")
+        let stream = client
+            .download_file_streaming("acme", "scans", "deadbeef", "data/scene.pcd")
             .await
             .expect("download");
+        let chunks: Vec<Bytes> = stream
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .expect("chunks");
 
-        assert_eq!(&bytes[..], b"points");
+        assert_eq!(chunks.concat(), b"points");
+    }
+
+    #[tokio::test]
+    async fn download_404_fails_before_stream_starts() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/datasets/acme/scans/resolve/deadbeef/missing.pcd"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(&server)
+            .await;
+
+        let client = HuggingFaceApiClient::with_base_url(server.uri(), None);
+        let result = client
+            .download_file_streaming("acme", "scans", "deadbeef", "missing.pcd")
+            .await;
+
+        assert!(matches!(result, Err(HuggingFaceError::NotFound)));
     }
 
     #[tokio::test]
