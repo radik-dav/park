@@ -37,6 +37,22 @@ pub fn router(state: AppState) -> Router {
             "/api/annotations/{scene_id}/revisions/{n}",
             get(handlers::revisions::get_revision),
         )
+        .route(
+            "/api/huggingface/search",
+            get(handlers::huggingface::search),
+        )
+        .route(
+            "/api/huggingface/datasets/{owner}/{name}/tree",
+            get(handlers::huggingface::tree),
+        )
+        .route(
+            "/api/huggingface/download",
+            post(handlers::huggingface::download),
+        )
+        .route(
+            "/api/scenes/{id}/cloud",
+            get(handlers::scenes::get_scene_cloud),
+        )
         .route("/api/scenes", get(handlers::scenes::list_scenes))
         .route("/api/scenes/{id}", delete(handlers::scenes::delete_scene))
         .layer(cors)

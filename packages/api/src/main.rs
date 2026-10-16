@@ -35,7 +35,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .unwrap_or(pca_api::DEFAULT_REVISION_LIMIT);
 
-    let app = build_app(&database_url, revision_limit).await?;
+    let storage_path = env::var("STORAGE_PATH").unwrap_or_else(|_| "./storage".to_string());
+    let hf_token = env::var("HF_TOKEN").ok().filter(|value| !value.is_empty());
+
+    let app = build_app(
+        &database_url,
+        revision_limit,
+        Path::new(&storage_path),
+        hf_token,
+    )
+    .await?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
     axum::serve(listener, app).await?;
 
