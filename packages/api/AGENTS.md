@@ -20,12 +20,13 @@ src/
   main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит),
                         # STORAGE_PATH (./storage; clouds/ — кеш облаков), HF_TOKEN (опционально)
   lib.rs                # AppState { repo, huggingface, cloud_store }, async build_app(database_url, revision_limit, storage_path, hf_token)
-  domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry
+  domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry, ImportEvent
   application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
                         # validation.rs: валидация документов по схеме v1 (jsonschema);
-                        # huggingface.rs: HuggingFaceService (оркестрация импорта)
+                        # huggingface.rs: HuggingFaceService (оркестрация импорта, import_one/import_many)
   infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir),
-                        # huggingface.rs (трейт HuggingFaceClient + reqwest), cloud_store.rs (CloudStore)
+                        # huggingface.rs (трейт HuggingFaceClient + reqwest, download_file_streaming),
+                        # cloud_store.rs (CloudStore, write_streaming: .part + rename)
   api/                  # router + CORS, errors (ApiError), handlers/{annotations,revisions,scenes,huggingface}.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
 migrations/             # sqlx-миграции (0001_init.sql … 0004_scene_clouds.sql), применяются при старте
@@ -44,6 +45,8 @@ migrations/             # sqlx-миграции (0001_init.sql … 0004_scene_cl
 - `GET /api/huggingface/search?q=&limit=` — поиск датасетов HF (прокси; токен только backend)
 - `GET /api/huggingface/datasets/{owner}/{name}/tree?path=` — дерево файлов (importable: pcd/ply/las/laz)
 - `POST /api/huggingface/download` `{ owner, dataset, path }` → SceneSummary (идемпотентно; 404/413/422/502)
+- `POST /api/huggingface/import` `{ owner, dataset, paths[] }` → SSE-стрим `ImportEvent`
+  (`file_started/file_progress/file_completed/import_done/error`, ADR-013; отмена — разрыв соединения; 400 на пустой `paths`)
 - `GET /api/scenes/{id}/cloud` — байты кешированного облака (ServeFile, Range; 404 — local-file)
 
 ## Добавить endpoint
@@ -57,5 +60,4 @@ migrations/             # sqlx-миграции (0001_init.sql … 0004_scene_cl
 
 - thiserror; сообщения пользовательских ошибок — на русском
 - Не `unwrap()`/`expect()` в прод-коде; ошибки — через `?` c маппингом в ApiError
-- `DATABASE_URL` — строка подключения SQLite; `HF_TOKEN` не используется (HuggingFace-клиента нет;
-  cargo watch не установлен). Runtime-запросы sqlx (без `query!`-макросов и `.sqlx/`-кэша)
+- `DATABASE_URL` — строка подключения SQLite; `HF_TOKEN` — опциональный токен HF (только Authorization-заголовок, в ответы не попадает); cargo watch не установлен. Runtime-запросы sqlx (без `query!`-макросов и `.sqlx/`-кэша)

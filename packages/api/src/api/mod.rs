@@ -50,6 +50,10 @@ pub fn router(state: AppState) -> Router {
             post(handlers::huggingface::download),
         )
         .route(
+            "/api/huggingface/import",
+            post(handlers::huggingface::import),
+        )
+        .route(
             "/api/scenes/{id}/cloud",
             get(handlers::scenes::get_scene_cloud),
         )

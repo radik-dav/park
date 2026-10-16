@@ -1,9 +1,11 @@
 # Hugging Face Import — ROADMAP
 
 **Статус: частично реализовано.** Backend (#50) — search/tree/download, кеш облаков,
-`GET /api/scenes/{id}/cloud`: готово (ADR-012). SSE-прогресс (#51) и UI (#52) — открыты;
-директория `packages/web/src/features/import-from-huggingface/` не существует.
-Реализация оставшихся шагов — по своим issue + ADR (см. `docs/adr.md`).
+`GET /api/scenes/{id}/cloud`: готово (ADR-012). SSE-прогресс (#51): готов (ADR-013) —
+`POST /api/huggingface/import` стримит события формата ниже с дополнениями
+`file_completed.sceneId` и `error.filename`; отмена — разрыв SSE-соединения.
+UI (#52) — открыт; директория `packages/web/src/features/import-from-huggingface/`
+не существует. Реализация оставшихся шагов — по своим issue + ADR (см. `docs/adr.md`).
 
 Зафиксированное видение (на момент проектирования):
 
