@@ -6,8 +6,8 @@ export type EulerRadiansTuple = readonly [number, number, number]
 
 export interface CuboidAnnotation {
   readonly id: string
-  /** Класс / метка экземпляра */
-  className: string
+  /** Ссылка на класс из справочника (slug, issue #53) */
+  classId: string
   position: Vec3Tuple
   rotation: EulerRadiansTuple
   scale: Vec3Tuple

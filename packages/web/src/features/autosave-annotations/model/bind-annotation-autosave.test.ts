@@ -5,7 +5,7 @@ import { bindAnnotationAutosave } from './bind-annotation-autosave'
 
 const sampleCuboid: CuboidAnnotation = {
   id: 'c-1',
-  className: 'Тест',
+  classId: 'Тест',
   position: [0, 0, 0],
   rotation: [0, 0, 0],
   scale: [1, 1, 1],

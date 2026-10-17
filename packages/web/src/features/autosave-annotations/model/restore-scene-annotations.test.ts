@@ -66,7 +66,7 @@ describe('restoreSceneAnnotations', () => {
     expect(useCuboidAnnotationStore.getState().cuboids).toEqual([
       {
         id: 'saved-1',
-        className: 'Из HTTP API',
+        classId: 'Из HTTP API',
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: [1, 1, 1],
@@ -133,7 +133,7 @@ describe('restoreSceneAnnotations', () => {
     })
 
     await expect(secondRestore).resolves.toBe(true)
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Сцена B')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Сцена B')
 
     firstRequest.resolve({
       objects: [
@@ -157,7 +157,7 @@ describe('restoreSceneAnnotations', () => {
 
     await expect(firstRestore).resolves.toBe(false)
     expect(replaceCuboids).toHaveBeenCalledTimes(1)
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Сцена B')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Сцена B')
   })
 })
 
@@ -227,6 +227,6 @@ describe('restoreSceneAnnotations with apply-scene-import', () => {
     await Promise.resolve()
 
     expect(setScene).toHaveBeenCalledWith(scene, 'beta.pcd')
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Бета')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Бета')
   })
 })

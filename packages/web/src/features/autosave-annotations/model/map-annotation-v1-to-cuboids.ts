@@ -35,7 +35,7 @@ export function mapAnnotationV1ToCuboids(
 ): readonly CuboidAnnotation[] {
   return document.objects.map((object) => ({
     id: object.id,
-    className: object.class.label,
+    classId: object.class.label,
     position: [
       object.shape.cuboid.center.x,
       object.shape.cuboid.center.y,

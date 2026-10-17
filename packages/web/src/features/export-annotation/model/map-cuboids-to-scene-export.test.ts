@@ -7,7 +7,7 @@ describe('mapCuboidsToSceneExportArray', () => {
     const result = mapCuboidsToSceneExportArray([
       {
         id: 'c-1',
-        className: 'Авто',
+        classId: 'Авто',
         position: [1, 2, 3],
         rotation: [0, 0, 0.5],
         scale: [4, 2, 1.5],
@@ -33,7 +33,7 @@ describe('mapCuboidsToSceneExportArray', () => {
     const payload = mapCuboidsToSceneExportArray([
       {
         id: 'c-2',
-        className: 'Пешеход',
+        classId: 'Пешеход',
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: [1, 1, 2],

@@ -31,7 +31,7 @@ describe('ExportAnnotationButton', () => {
       'demo.ply'
     )
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Транспорт',
+      classId: 'Транспорт',
       position: [1, 2, 3],
       rotation: [0, 0, 0],
       scale: [2, 1, 1],

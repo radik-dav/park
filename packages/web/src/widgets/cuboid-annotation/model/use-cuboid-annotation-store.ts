@@ -33,7 +33,7 @@ interface CuboidAnnotationWidgetState {
   removeCuboid: (id: string) => void
   selectCuboid: (id: string | null) => void
   setTransformMode: (mode: TransformControlMode) => void
-  updateCuboidClass: (id: string, className: string) => void
+  updateCuboidClass: (id: string, classId: string) => void
   updateCuboidTransform: (
     id: string,
     partial: Partial<Pick<CuboidAnnotation, 'position' | 'rotation' | 'scale'>>
@@ -55,7 +55,7 @@ function newId(): string {
 function cloneCuboids(cuboids: readonly CuboidAnnotation[]): CuboidAnnotation[] {
   return cuboids.map((cuboid) => ({
     id: cuboid.id,
-    className: cuboid.className,
+    classId: cuboid.classId,
     position: [cuboid.position[0], cuboid.position[1], cuboid.position[2]],
     rotation: [cuboid.rotation[0], cuboid.rotation[1], cuboid.rotation[2]],
     scale: [cuboid.scale[0], cuboid.scale[1], cuboid.scale[2]],
@@ -96,7 +96,7 @@ export const useCuboidAnnotationStore = create<CuboidAnnotationWidgetState>((set
     const id = input.id ?? newId()
     const cuboid: CuboidAnnotation = {
       id,
-      className: input.className,
+      classId: input.classId,
       position: [input.position[0], input.position[1], input.position[2]],
       rotation: [input.rotation[0], input.rotation[1], input.rotation[2]],
       scale: [input.scale[0], input.scale[1], input.scale[2]],
@@ -139,9 +139,9 @@ export const useCuboidAnnotationStore = create<CuboidAnnotationWidgetState>((set
     set({ transformMode: mode })
   },
 
-  updateCuboidClass: (id, className) => {
+  updateCuboidClass: (id, classId) => {
     set((state) => ({
-      cuboids: state.cuboids.map((c) => (c.id === id ? { ...c, className } : c)),
+      cuboids: state.cuboids.map((c) => (c.id === id ? { ...c, classId } : c)),
       undoStack: pushHistoryEntry(
         state.undoStack,
         state.cuboids,
@@ -185,7 +185,7 @@ export const useCuboidAnnotationStore = create<CuboidAnnotationWidgetState>((set
     set({
       cuboids: cuboids.map((cuboid) => ({
         id: cuboid.id,
-        className: cuboid.className,
+        classId: cuboid.classId,
         position: [cuboid.position[0], cuboid.position[1], cuboid.position[2]],
         rotation: [cuboid.rotation[0], cuboid.rotation[1], cuboid.rotation[2]],
         scale: [cuboid.scale[0], cuboid.scale[1], cuboid.scale[2]],

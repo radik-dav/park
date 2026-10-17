@@ -13,7 +13,7 @@ export function mapCuboidsToSceneExportArray(
 ): readonly SceneAnnotationExportItem[] {
   return cuboids.map((cuboid) => ({
     id: cuboid.id,
-    class: cuboid.className,
+    class: cuboid.classId,
     position: [cuboid.position[0], cuboid.position[1], cuboid.position[2]],
     rotation: [cuboid.rotation[0], cuboid.rotation[1], cuboid.rotation[2]],
     size: [cuboid.scale[0], cuboid.scale[1], cuboid.scale[2]],

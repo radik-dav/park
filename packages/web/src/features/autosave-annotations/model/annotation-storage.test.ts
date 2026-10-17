@@ -9,7 +9,7 @@ import {
 
 const sampleCuboid: CuboidAnnotation = {
   id: 'cuboid-1',
-  className: 'Авто',
+  classId: 'Авто',
   position: [1, 2, 3],
   rotation: [0, 0, 0.5],
   scale: [4, 2, 1.5],
@@ -62,12 +62,12 @@ describe('annotation-storage', () => {
     saveAnnotationsToStorage('a.pcd', [sampleCuboid], storage)
     saveAnnotationsToStorage(
       'b.pcd',
-      [{ ...sampleCuboid, id: 'cuboid-2', className: 'Другое' }],
+      [{ ...sampleCuboid, id: 'cuboid-2', classId: 'Другое' }],
       storage
     )
 
-    expect(loadAnnotationsFromStorage('a.pcd', storage)?.[0]?.className).toBe('Авто')
-    expect(loadAnnotationsFromStorage('b.pcd', storage)?.[0]?.className).toBe('Другое')
+    expect(loadAnnotationsFromStorage('a.pcd', storage)?.[0]?.classId).toBe('Авто')
+    expect(loadAnnotationsFromStorage('b.pcd', storage)?.[0]?.classId).toBe('Другое')
   })
 
   it('возвращает null при повреждённом JSON', () => {

@@ -68,7 +68,7 @@ describe('applySceneImport (stores)', () => {
       .getState()
       .setScene({ format: 'pcd', points: [{ x: 0, y: 0, z: 0 }] }, 'old.pcd')
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Старый',
+      classId: 'Старый',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],

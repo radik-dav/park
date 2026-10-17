@@ -10,7 +10,8 @@ import type { CuboidAnnotation } from '../model/types'
 export function createDefaultCuboid(scene: PointCloudScene | null): Omit<CuboidAnnotation, 'id'> {
   const center = scene === null ? [0, 0, 0] : computePointCloudBBoxCenter(scene)
   return {
-    className: 'Объект',
+    // Дефолтный класс — первый из seed-справочника (сортировка label ASC).
+    classId: 'car',
     position: [center[0], center[1], center[2]],
     rotation: [0, 0, 0],
     scale: [2, 1, 1.5],
