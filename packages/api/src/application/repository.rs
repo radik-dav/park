@@ -1,6 +1,7 @@
 pub use async_trait::async_trait;
 use serde_json::Value;
 
+use crate::domain::class_definition::ClassDefinition;
 use crate::domain::scene::{RevisionSummary, SceneSummary};
 
 /// Ошибки хранилища аннотаций.
@@ -12,6 +13,10 @@ pub enum RepositoryError {
     NotFound,
     #[error("Ревизия не найдена")]
     RevisionNotFound,
+    #[error("Класс не найден")]
+    ClassNotFound,
+    #[error("Класс с таким id или названием уже существует")]
+    ClassConflict,
     #[error("Не удалось сериализовать JSON аннотаций: {0}")]
     Serialize(serde_json::Error),
     #[error("Не удалось десериализовать JSON аннотаций: {0}")]
@@ -64,4 +69,13 @@ pub trait AnnotationRepository: Send + Sync {
     /// Документ конкретной ревизии; NotFound — сцены нет, RevisionNotFound — ревизии нет.
     async fn load_revision(&self, scene_key: &str, revision: i64)
     -> Result<Value, RepositoryError>;
+    /// Справочник классов (сортировка: label ASC).
+    async fn list_classes(&self) -> Result<Vec<ClassDefinition>, RepositoryError>;
+    /// Создаёт класс; ClassConflict — дубликат id или label.
+    async fn create_class(&self, class: &ClassDefinition) -> Result<(), RepositoryError>;
+    /// Обновляет label/color; ClassNotFound — нет класса, ClassConflict — дубликат label.
+    async fn update_class(&self, id: &str, label: &str, color: &str)
+    -> Result<(), RepositoryError>;
+    /// Удаляет класс; ClassNotFound — нет класса. Документы аннотаций не затрагиваются.
+    async fn delete_class(&self, id: &str) -> Result<(), RepositoryError>;
 }
