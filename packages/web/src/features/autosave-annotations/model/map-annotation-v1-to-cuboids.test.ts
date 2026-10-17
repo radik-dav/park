@@ -27,7 +27,7 @@ describe('mapAnnotationV1ToCuboids', () => {
     expect(cuboids).toEqual([
       {
         id: 'cuboid-1',
-        className: 'Авто',
+        classId: 'Авто',
         position: [1, 2, 3],
         rotation: [0.1, 0.2, 0.3],
         scale: [4, 5, 6],

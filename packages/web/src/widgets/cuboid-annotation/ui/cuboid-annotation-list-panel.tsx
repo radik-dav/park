@@ -60,8 +60,8 @@ export function CuboidAnnotationListPanel(): ReactElement {
                   <div className="truncate font-mono text-xs text-fg" title={item.id}>
                     {formatCuboidAnnotationId(item.id)}
                   </div>
-                  <div className="truncate text-muted" title={item.className}>
-                    Класс: {item.className}
+                  <div className="truncate text-muted" title={item.classId}>
+                    Класс: {item.classId}
                   </div>
                 </button>
                 <IconButton

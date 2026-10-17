@@ -9,7 +9,7 @@ describe('createDefaultCuboid', () => {
     const cuboid = createDefaultCuboid(null)
 
     expect(cuboid).toEqual({
-      className: 'Объект',
+      classId: 'car',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [2, 1, 1.5],

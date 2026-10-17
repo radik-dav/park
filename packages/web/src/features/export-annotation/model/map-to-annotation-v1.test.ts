@@ -35,7 +35,7 @@ describe('mapToAnnotationV1', () => {
       cuboids: [
         {
           id: 'cuboid-1',
-          className: 'Транспорт',
+          classId: 'Транспорт',
           position: [1, 2, 3],
           rotation: [0, 0, 0.5],
           scale: [4, 2, 1.5],

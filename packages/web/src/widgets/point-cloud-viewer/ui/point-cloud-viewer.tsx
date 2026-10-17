@@ -44,9 +44,7 @@ function applyCuboidToGroup(payload: CuboidGroupPayload, data: CuboidAnnotation)
   group.scale.set(data.scale[0], data.scale[1], data.scale[2])
 }
 
-function readCuboidFromGroup(
-  groupNode: THREE.Object3D
-): Omit<CuboidAnnotation, 'className' | 'id'> {
+function readCuboidFromGroup(groupNode: THREE.Object3D): Omit<CuboidAnnotation, 'classId' | 'id'> {
   return {
     position: [groupNode.position.x, groupNode.position.y, groupNode.position.z],
     rotation: [groupNode.rotation.x, groupNode.rotation.y, groupNode.rotation.z],

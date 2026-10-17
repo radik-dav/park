@@ -68,7 +68,7 @@ export function CuboidAnnotationSidebar(): ReactElement {
             Класс
             <input
               type="text"
-              value={selectedCuboid.className}
+              value={selectedCuboid.classId}
               onChange={handleClassInput}
               className="rounded border border-edge bg-base px-2 py-1 font-normal text-fg focus-visible:outline-2 focus-visible:outline-accent"
               aria-label="Класс аннотации"

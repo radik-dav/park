@@ -15,7 +15,7 @@ describe('CuboidAnnotationListPanel', () => {
     expect(screen.getByRole('heading', { name: /Список аннотаций \(0\)/ })).toBeTruthy()
 
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'A',
+      classId: 'A',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -27,7 +27,7 @@ describe('CuboidAnnotationListPanel', () => {
 
   it('кнопка «Удалить» убирает аннотацию из списка', () => {
     const idAdded = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'УдалитьМеня',
+      classId: 'УдалитьМеня',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -47,7 +47,7 @@ describe('CuboidAnnotationListPanel', () => {
 
   it('клик по строке задаёт выбор в сторе', () => {
     const idAdded = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Выбор',
+      classId: 'Выбор',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],

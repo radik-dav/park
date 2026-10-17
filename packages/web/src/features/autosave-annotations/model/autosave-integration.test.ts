@@ -54,7 +54,7 @@ describe('autosave integration', () => {
     })
 
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Автосохранено',
+      classId: 'Автосохранено',
       position: [3, 2, 1],
       rotation: [0, 0, 0],
       scale: [1, 2, 3],
@@ -64,7 +64,7 @@ describe('autosave integration', () => {
 
     expect(persistAnnotations).toHaveBeenCalledTimes(1)
     expect(persistAnnotations).toHaveBeenCalledWith('edit.pcd', [
-      expect.objectContaining({ className: 'Автосохранено' }),
+      expect.objectContaining({ classId: 'Автосохранено' }),
     ])
     expect(useAnnotationSaveStatusStore.getState().status).toBe('saved')
     unbind()
@@ -95,7 +95,7 @@ describe('autosave integration', () => {
       useCuboidAnnotationStore.getState().replaceCuboids([
         {
           id: 'persisted-1',
-          className: 'После перезагрузки',
+          classId: 'После перезагрузки',
           position: [3, 2, 1],
           rotation: [0, 0, 0],
           scale: [1, 2, 3],
@@ -106,7 +106,7 @@ describe('autosave integration', () => {
     await flushMicrotasks()
 
     expect(persistAnnotations).not.toHaveBeenCalled()
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('После перезагрузки')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('После перезагрузки')
     unbind()
   })
 
@@ -131,7 +131,7 @@ describe('autosave integration', () => {
     })
 
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'A',
+      classId: 'A',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -171,7 +171,7 @@ describe('autosave integration', () => {
     })
 
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Первая правка',
+      classId: 'Первая правка',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],

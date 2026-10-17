@@ -84,7 +84,7 @@ export function mapToAnnotationV1(input: MapToAnnotationV1Input): AnnotationV1 {
     },
     objects: cuboids.map((cuboid) => ({
       id: cuboid.id,
-      class: { label: cuboid.className },
+      class: { label: cuboid.classId },
       shape: {
         type: 'cuboid' as const,
         cuboid: {
