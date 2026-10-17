@@ -13,6 +13,7 @@ use crate::infrastructure::huggingface::HuggingFaceError;
 
 pub enum ApiError {
     BadRequest(String),
+    Conflict(String),
     NotFound(String),
     PayloadTooLarge(String),
     UnprocessableEntity(String),
@@ -31,6 +32,10 @@ impl From<RepositoryError> for ApiError {
                 Self::NotFound("Аннотации для сцены не найдены".to_string())
             }
             RepositoryError::RevisionNotFound => Self::NotFound("Ревизия не найдена".to_string()),
+            RepositoryError::ClassNotFound => Self::NotFound("Класс не найден".to_string()),
+            RepositoryError::ClassConflict => {
+                Self::Conflict("Класс с таким id или названием уже существует".to_string())
+            }
             other => {
                 error!(error = %other, "Ошибка хранилища аннотаций");
                 Self::Internal
@@ -64,6 +69,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
+            Self::Conflict(message) => (StatusCode::CONFLICT, message),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message),
             Self::PayloadTooLarge(message) => (StatusCode::PAYLOAD_TOO_LARGE, message),
             Self::UnprocessableEntity(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
