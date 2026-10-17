@@ -418,15 +418,19 @@ fn parse_las(bytes: &[u8], format: &str) -> Result<PointCloudScene, ParseError> 
     let cursor = std::io::Cursor::new(bytes.to_vec());
     let mut reader = las::Reader::new(cursor).map_err(|_| ParseError::InvalidLas)?;
 
-    let mut points = Vec::new();
-    for point in reader.points() {
-        let point = point.map_err(|_| ParseError::InvalidLas)?;
-        points.push(PointCloudPoint {
-            x: point.x as f32,
-            y: point.y as f32,
-            z: point.z as f32,
-        });
-    }
+    // las 0.11: читаем все записи разом, координаты — колоночными аксессорами
+    // (пропускают декодирование остальных полей записи).
+    let data = reader.read_all().map_err(|_| ParseError::InvalidLas)?;
+    let points: Vec<PointCloudPoint> = data
+        .x()
+        .zip(data.y())
+        .zip(data.z())
+        .map(|((x, y), z)| PointCloudPoint {
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+        })
+        .collect();
 
     if points.is_empty() {
         return Err(ParseError::InvalidLas);
