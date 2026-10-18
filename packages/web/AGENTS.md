@@ -58,6 +58,7 @@ src/
 - `features/annotation-classes/` — справочник классов (CRUD `/api/classes`, ClassSelect, менеджер классов, палитра/slugify, ADR-015)
 - `features/export-annotation/` — выгрузка JSON по схеме v1
 - `features/export-kitti/` — выгрузка KITTI label `.txt` (velodyne-конвенция, ADR-016)
+- `features/export-nuscenes/` — выгрузка nuScenes zip (13 devkit-таблиц, fflate, ADR-017)
 - `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
 - `shared/model/app-view-store.ts` — переключение экранов library/editor (роутера нет)
 - `shared/api/base-url.ts` — базовый URL backend (env `VITE_ANNOTATION_API_BASE_URL`, dev-дефолт localhost:8080)
