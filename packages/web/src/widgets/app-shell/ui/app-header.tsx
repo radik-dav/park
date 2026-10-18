@@ -2,6 +2,7 @@ import { Library, PanelRight, PanelRightClose, PencilRuler, Redo2, Undo2 } from 
 import type { ReactElement } from 'react'
 
 import { ExportAnnotationButton } from '@/features/export-annotation'
+import { ExportKittiButton } from '@/features/export-kitti'
 import { ThemeToggleButton } from '@/features/theme'
 import { IconButton } from '@/shared/ui/icon-button'
 import { ToolbarDivider } from '@/shared/ui/toolbar'
@@ -46,6 +47,7 @@ export function AppHeader({
         </IconButton>
         <ToolbarDivider />
         <ExportAnnotationButton />
+        <ExportKittiButton />
         <ToolbarDivider />
         <IconButton label="Отменить (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
           <Undo2 size={16} aria-hidden="true" />
