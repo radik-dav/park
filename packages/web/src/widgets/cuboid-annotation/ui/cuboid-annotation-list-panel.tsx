@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import type { MouseEvent as ReactMouseEvent, ReactElement } from 'react'
 
+import { ClassColorDot, useAnnotationClassesStore } from '@/features/annotation-classes'
 import { IconButton } from '@/shared/ui/icon-button'
 
 import { useCuboidAnnotationStore } from '../model/use-cuboid-annotation-store'
@@ -17,6 +18,7 @@ export function CuboidAnnotationListPanel(): ReactElement {
   const selectedId = useCuboidAnnotationStore((state) => state.selectedId)
   const selectCuboid = useCuboidAnnotationStore((state) => state.selectCuboid)
   const removeCuboid = useCuboidAnnotationStore((state) => state.removeCuboid)
+  const classes = useAnnotationClassesStore((state) => state.classes)
 
   const count = cuboids.length
 
@@ -60,8 +62,19 @@ export function CuboidAnnotationListPanel(): ReactElement {
                   <div className="truncate font-mono text-xs text-fg" title={item.id}>
                     {formatCuboidAnnotationId(item.id)}
                   </div>
-                  <div className="truncate text-muted" title={item.classId}>
-                    Класс: {item.classId}
+                  <div
+                    className="flex items-center gap-1.5 truncate text-muted"
+                    title={item.classId}
+                  >
+                    <ClassColorDot
+                      color={
+                        classes.find((classItem) => classItem.id === item.classId)?.color ?? null
+                      }
+                    />
+                    <span className="truncate">
+                      {classes.find((classItem) => classItem.id === item.classId)?.label ??
+                        item.classId}
+                    </span>
                   </div>
                 </button>
                 <IconButton
