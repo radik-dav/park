@@ -1,4 +1,5 @@
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
+import { findClassById, useAnnotationClassesStore } from '@/features/annotation-classes'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -44,9 +45,7 @@ function applyCuboidToGroup(payload: CuboidGroupPayload, data: CuboidAnnotation)
   group.scale.set(data.scale[0], data.scale[1], data.scale[2])
 }
 
-function readCuboidFromGroup(
-  groupNode: THREE.Object3D
-): Omit<CuboidAnnotation, 'className' | 'id'> {
+function readCuboidFromGroup(groupNode: THREE.Object3D): Omit<CuboidAnnotation, 'classId' | 'id'> {
   return {
     position: [groupNode.position.x, groupNode.position.y, groupNode.position.z],
     rotation: [groupNode.rotation.x, groupNode.rotation.y, groupNode.rotation.z],
@@ -268,11 +267,19 @@ export function PointCloudViewer(): ReactElement {
         if (strokedOutlineEdgeMaterialVisualization instanceof THREE.LineBasicMaterial) {
           if (widgetCuboidAnnot.id === selectedCuboidIdentification) {
             strokedOutlineEdgeMaterialVisualization.color.setHex(EDGE_COLOR_SELECTED)
-            strokedOutlineEdgeMaterialVisualization.needsUpdate = true
           } else {
-            strokedOutlineEdgeMaterialVisualization.color.setHex(EDGE_COLOR_REST)
-            strokedOutlineEdgeMaterialVisualization.needsUpdate = true
+            // Рёбра невыделенного кубоида — цвет класса; неизвестный класс — нейтральный.
+            const classDefinition = findClassById(
+              useAnnotationClassesStore.getState().classes,
+              widgetCuboidAnnot.classId
+            )
+            if (classDefinition !== undefined) {
+              strokedOutlineEdgeMaterialVisualization.color.set(classDefinition.color)
+            } else {
+              strokedOutlineEdgeMaterialVisualization.color.setHex(EDGE_COLOR_REST)
+            }
           }
+          strokedOutlineEdgeMaterialVisualization.needsUpdate = true
         }
         pickMeshes.push(visualizationPayloadStored.hitSurface)
       }
@@ -293,6 +300,10 @@ export function PointCloudViewer(): ReactElement {
     reconcileVisualization()
 
     const unsubscribeAnnotations = useCuboidAnnotationStore.subscribe(() => {
+      reconcileVisualization()
+    })
+    // Смена цвета/label класса — тоже повод перекрасить рёбра.
+    const unsubscribeClasses = useAnnotationClassesStore.subscribe(() => {
       reconcileVisualization()
     })
 
@@ -362,6 +373,7 @@ export function PointCloudViewer(): ReactElement {
       cancelAnimationFrame(animationFrameLoopIdVal)
       resizeObserverWatching.disconnect()
       unsubscribeAnnotations()
+      unsubscribeClasses()
       detachTransformControls(transformControls)
       threeScene.remove(transformOverlayAsObject3d)
       transformControls.dispose()

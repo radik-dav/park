@@ -27,9 +27,9 @@ src/
   infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir),
                         # huggingface.rs (трейт HuggingFaceClient + reqwest, download_file_streaming),
                         # cloud_store.rs (CloudStore, write_streaming: .part + rename)
-  api/                  # router + CORS, errors (ApiError), handlers/{annotations,revisions,scenes,huggingface}.rs
+  api/                  # router + CORS, errors (ApiError), handlers/{annotations,classes,revisions,scenes,huggingface}.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
-migrations/             # sqlx-миграции (0001_init.sql … 0004_scene_clouds.sql), применяются при старте
+migrations/             # sqlx-миграции (0001_init.sql … 0005_class_definitions.sql), применяются при старте
 ```
 
 ## API (MVP)
@@ -48,6 +48,10 @@ migrations/             # sqlx-миграции (0001_init.sql … 0004_scene_cl
 - `POST /api/huggingface/import` `{ owner, dataset, paths[] }` → SSE-стрим `ImportEvent`
   (`file_started/file_progress/file_completed/import_done/error`, ADR-013; отмена — разрыв соединения; 400 на пустой `paths`)
 - `GET /api/scenes/{id}/cloud` — байты кешированного облака (ServeFile, Range; 404 — local-file)
+- `GET /api/classes` — справочник классов (ClassDefinition[], сортировка label ASC; ADR-015)
+- `POST /api/classes` `{ id?, label, color }` — создать класс (201; 409 дубликат id/label, 422 валидация slug/цвета; без id — генерируется из label)
+- `PUT /api/classes/{id}` `{ label, color }` — править label/цвет (404; 409 дубликат label; slug неизменяем)
+- `DELETE /api/classes/{id}` — удалить класс (204; 404; документы аннотаций не затрагиваются)
 
 ## Добавить endpoint
 

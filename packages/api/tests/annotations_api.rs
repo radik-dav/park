@@ -343,6 +343,38 @@ async fn post_internal_error_returns_stable_message() {
         ) -> Result<Value, pca_api::application::repository::RepositoryError> {
             unreachable!("в этом тесте вызывается только save")
         }
+
+        async fn list_classes(
+            &self,
+        ) -> Result<
+            Vec<pca_api::domain::class_definition::ClassDefinition>,
+            pca_api::application::repository::RepositoryError,
+        > {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn create_class(
+            &self,
+            _class: &pca_api::domain::class_definition::ClassDefinition,
+        ) -> Result<(), pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn update_class(
+            &self,
+            _id: &str,
+            _label: &str,
+            _color: &str,
+        ) -> Result<(), pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn delete_class(
+            &self,
+            _id: &str,
+        ) -> Result<(), pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
     }
 
     let dir = tempdir().expect("tempdir");

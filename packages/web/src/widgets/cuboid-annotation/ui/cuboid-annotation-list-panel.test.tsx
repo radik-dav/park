@@ -1,12 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { useAnnotationClassesStore } from '@/features/annotation-classes'
+
 import { useCuboidAnnotationStore } from '../model/use-cuboid-annotation-store'
 import { CuboidAnnotationListPanel } from './cuboid-annotation-list-panel'
 
 describe('CuboidAnnotationListPanel', () => {
   beforeEach(() => {
     useCuboidAnnotationStore.getState().clearAll()
+    useAnnotationClassesStore.setState({ classes: [], status: 'ready' })
   })
 
   it('отображает количество в заголовке и обновляется при добавлении', () => {
@@ -15,7 +18,7 @@ describe('CuboidAnnotationListPanel', () => {
     expect(screen.getByRole('heading', { name: /Список аннотаций \(0\)/ })).toBeTruthy()
 
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'A',
+      classId: 'A',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -27,7 +30,7 @@ describe('CuboidAnnotationListPanel', () => {
 
   it('кнопка «Удалить» убирает аннотацию из списка', () => {
     const idAdded = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'УдалитьМеня',
+      classId: 'УдалитьМеня',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -47,7 +50,7 @@ describe('CuboidAnnotationListPanel', () => {
 
   it('клик по строке задаёт выбор в сторе', () => {
     const idAdded = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Выбор',
+      classId: 'Выбор',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -55,8 +58,26 @@ describe('CuboidAnnotationListPanel', () => {
 
     render(<CuboidAnnotationListPanel />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Класс: Выбор/u }))
+    fireEvent.click(screen.getByRole('button', { name: /Выбор/u }))
 
     expect(useCuboidAnnotationStore.getState().selectedId).toBe(idAdded)
+  })
+
+  it('показывает label класса из справочника вместо сырого id', () => {
+    useAnnotationClassesStore.setState({
+      classes: [{ id: 'car', label: 'Автомобиль', color: '#3b82f6' }],
+      status: 'ready',
+    })
+    useCuboidAnnotationStore.getState().addCuboid({
+      classId: 'car',
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    })
+
+    render(<CuboidAnnotationListPanel />)
+
+    expect(screen.getByText('Автомобиль')).toBeTruthy()
+    expect(screen.queryByText('car')).toBeNull()
   })
 })
