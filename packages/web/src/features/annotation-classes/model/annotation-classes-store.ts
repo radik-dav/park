@@ -33,9 +33,13 @@ interface AnnotationClassesState {
   ensureClassForLabel: (label: string) => Promise<string | null>
   /**
    * Регистрирует класс из документного `classDefinitions`, если его нет
-   * глобально (цвет берётся из документа).
+   * глобально (цвет — из документа, без цвета — из палитры).
    */
-  ensureClassFromDefinition: (definition: ClassDefinition) => Promise<void>
+  ensureClassFromDefinition: (definition: {
+    id: string
+    label: string
+    color?: string
+  }) => Promise<void>
 }
 
 function sortByLabel(classes: readonly ClassDefinition[]): ClassDefinition[] {
@@ -119,7 +123,11 @@ export const useAnnotationClassesStore = create<AnnotationClassesState>((set, ge
     if (get().classes.some((item) => item.id === definition.id)) {
       return
     }
-    await get().createClass(definition)
+    await get().createClass(
+      definition.color === undefined
+        ? { id: definition.id, label: definition.label }
+        : { id: definition.id, label: definition.label, color: definition.color }
+    )
   },
 }))
 

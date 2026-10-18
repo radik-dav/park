@@ -10,6 +10,7 @@ import {
   useAnnotationAutosave,
   useAnnotationSaveStatusStore,
 } from '@/features/autosave-annotations'
+import { useAnnotationClassesStore } from '@/features/annotation-classes'
 import { mapToAnnotationV1 } from '@/features/export-annotation'
 import {
   useAnnotationKeyboardShortcuts,
@@ -56,7 +57,9 @@ function App(): ReactElement {
   const openEditor = useAppViewStore((state) => state.openEditor)
 
   // Стартовый экран: если реестр непуст — показываем библиотеку (один раз на маунт).
+  // Параллельно грузим справочник классов (для цветов сцены и автосохранения).
   useEffect(() => {
+    void useAnnotationClassesStore.getState().refresh()
     void useSceneLibraryStore
       .getState()
       .refresh()
@@ -85,6 +88,7 @@ function App(): ReactElement {
 
         const document = mapToAnnotationV1({
           cuboids,
+          classes: useAnnotationClassesStore.getState().classes,
           sceneId: fileName,
           fileName,
           format: scene.format,

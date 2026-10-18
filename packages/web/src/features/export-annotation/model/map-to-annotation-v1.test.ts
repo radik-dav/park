@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 import Ajv from 'ajv'
 import { describe, expect, it } from 'vitest'
 
+import type { ClassDefinition } from '@/entities/annotation-class'
+
 import { mapToAnnotationV1, type AnnotationV1 } from './map-to-annotation-v1'
 
 function loadPcaAnnotationV1Schema(): object {
@@ -17,6 +19,9 @@ function loadPcaAnnotationV1Schema(): object {
 const ajv = new Ajv({ allErrors: true, strict: false })
 const validateAnnotationV1 = ajv.compile(loadPcaAnnotationV1Schema())
 
+const CAR: ClassDefinition = { id: 'car', label: 'Автомобиль', color: '#3b82f6' }
+const PEDESTRIAN: ClassDefinition = { id: 'pedestrian', label: 'Пешеход', color: '#ef4444' }
+
 function expectValidAnnotationV1(document: AnnotationV1): void {
   const valid = validateAnnotationV1(document)
   if (!valid) {
@@ -27,11 +32,39 @@ function expectValidAnnotationV1(document: AnnotationV1): void {
 }
 
 describe('mapToAnnotationV1', () => {
-  it('формирует документ, валидный по pca-annotation.v1.schema.json', () => {
+  it('пишет class {id} и встраивает только использованные classDefinitions', () => {
     const document = mapToAnnotationV1({
       sceneId: 'scene-test-uuid',
       fileName: 'demo.ply',
       format: 'ply',
+      classes: [CAR, PEDESTRIAN],
+      cuboids: [
+        {
+          id: 'cuboid-1',
+          classId: 'car',
+          position: [1, 2, 3],
+          rotation: [0, 0, 0.5],
+          scale: [4, 2, 1.5],
+        },
+      ],
+    })
+
+    expect(document.formatVersion).toBe('1.0.0')
+    expect(document.scene.sourcePointCloud.format).toBe('ply')
+    expect(document.objects).toHaveLength(1)
+    expect(document.objects[0]?.class).toEqual({ id: 'car' })
+    expect(document.classDefinitions).toEqual([
+      { id: 'car', label: 'Автомобиль', color: '#3b82f6' },
+    ])
+    expectValidAnnotationV1(document)
+  })
+
+  it('для класса вне справочника — защитный fallback {label} без classDefinitions', () => {
+    const document = mapToAnnotationV1({
+      sceneId: 'scene-test-uuid',
+      fileName: 'demo.ply',
+      format: 'ply',
+      classes: [CAR],
       cuboids: [
         {
           id: 'cuboid-1',
@@ -43,10 +76,8 @@ describe('mapToAnnotationV1', () => {
       ],
     })
 
-    expect(document.formatVersion).toBe('1.0.0')
-    expect(document.scene.sourcePointCloud.format).toBe('ply')
-    expect(document.objects).toHaveLength(1)
     expect(document.objects[0]?.class).toEqual({ label: 'Транспорт' })
+    expect(document.classDefinitions).toEqual([])
     expectValidAnnotationV1(document)
   })
 
@@ -55,6 +86,7 @@ describe('mapToAnnotationV1', () => {
       sceneId: 'scene-empty',
       fileName: 'empty.pcd',
       format: 'pcd',
+      classes: [],
       cuboids: [],
     })
 
