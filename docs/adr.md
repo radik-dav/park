@@ -472,3 +472,46 @@ lidar-only: изображений и калибровки камеры (Velo2Ca
   осознанное ограничение lidar-only инструмента, снимается только с появлением
   изображений и калибровки.
 - ⚠️ Наклонные боксы (rx/ry ≠ 0) экспортируются как вертикальные с потерей наклона.
+
+## ADR-017: Экспорт nuScenes — zip devkit-таблиц, детерминированные токены
+
+**Status:** Accepted  
+**Date:** 2026-10-18  
+
+### Context
+
+Нужен экспорт в формат nuScenes (issue #55). Devkit ожидает реляционный набор
+из 13 JSON-таблиц (`category`, `instance`, `sample_annotation`, `scene`,
+`sample`, `sample_data`, `ego_pose`, `calibrated_sensor`, `sensor`, `log`,
+`attribute`, `visibility`, `map`) в папке версии (`v1.0-mini/` и т.п.).
+Инструмент single-scene, lidar-only: один загруженный файл = одна сцена с
+одним sample; изображений, калибровки и GPS нет.
+
+### Decision
+
+- **Артефакт — zip** (fflate `zipSync`, браузерный, без сервера) с папкой
+  `v1.0-pca/`: пользователь распаковывает и указывает devkit `dataroot` на корень.
+  13 таблиц, даже пустые (`attribute.json`, `map.json`) — devkit читает все.
+- **Токены — детерминированные:** sync-хеш cyrb128 от строки
+  `pca-nuscenes:<тип>:<ключ>` → 32 hex-символа. Повторный экспорт той же сцены
+  даёт идентичные токены — diff-дружелюбно, без UUID-генератора.
+- **Координаты:** translation = центр бокса как есть (z-up, схема v1); size
+  `[sy, sx, sz]` = `[w, l, h]` nuScenes; кватернион `[cos(yaw/2), 0, 0, sin(yaw/2)]`
+  из yaw_z **без инверсии знака** (у nuScenes z-up, как у нас); rx/ry игнорируются.
+- **attribute_tokens = []:** у нас нет атрибутов (parked/moving и т.п.);
+  `visibility_token = '1'` + полная таблица из 4 записей для валидности ссылок.
+- **Синтетические ego_pose/calibrated_sensor:** identity-поза, LIDAR_TOP —
+  иначе devkit не загрузит сцену. timestamp = 0 (один кадр).
+- **Категории:** slug → полное имя nuScenes (`nuscenes-category-map.ts`:
+  car/van→vehicle.car, truck→vehicle.truck, pedestrian→human.pedestrian.adult,
+  cyclist→vehicle.bicycle, misc→movable_object.debris); неизвестный id → label
+  справочника → сырой id, категория создаётся на лету с токеном от имени.
+
+### Consequences
+
+- ✅ Zip открывается nuscenes-devkit (`NuScenes(dataroot=..., version='v1.0-pca')`)
+  и mmdetection3d-конвертером: все обязательные ссылки между таблицами валидны.
+- ✅ Повторный экспорт детерминирован — удобно сравнивать выгрузки в git/diff.
+- ⚠️ Одна сцена = один sample: для последовательностей (tracking) формат
+  пригоден частично — prev/next пустые.
+- ⚠️ Атрибуты и уровень видимости не переносятся (у нас их нет в модели).

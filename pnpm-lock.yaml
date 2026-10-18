@@ -28,6 +28,9 @@ importers:
       '@pca/wasm':
         specifier: workspace:*
         version: link:../wasm
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       lucide-react:
         specifier: ^1.54.0
         version: 1.54.0(@types/react@19.3.0)(react@19.3.0)
