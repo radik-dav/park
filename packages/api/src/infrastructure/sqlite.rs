@@ -8,6 +8,7 @@ use sqlx::{
 };
 
 use crate::application::repository::{AnnotationRepository, RepositoryError, async_trait};
+use crate::domain::class_definition::ClassDefinition;
 use crate::domain::scene::{
     RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneSummary, extract_scene_meta,
 };
@@ -354,6 +355,81 @@ impl AnnotationRepository for SqliteAnnotationRepository {
 
         let (document_json,) = row.ok_or(RepositoryError::RevisionNotFound)?;
         serde_json::from_str(&document_json).map_err(RepositoryError::Deserialize)
+    }
+
+    async fn list_classes(&self) -> Result<Vec<ClassDefinition>, RepositoryError> {
+        let rows: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT id, label, color FROM class_definitions ORDER BY label ASC")
+                .fetch_all(&self.pool)
+                .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(id, label, color)| ClassDefinition { id, label, color })
+            .collect())
+    }
+
+    async fn create_class(&self, class: &ClassDefinition) -> Result<(), RepositoryError> {
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "INSERT INTO class_definitions (id, label, color, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?4)",
+        )
+        .bind(&class.id)
+        .bind(&class.label)
+        .bind(&class.color)
+        .bind(&now)
+        .execute(&self.pool)
+        .await
+        .map_err(class_write_error)?;
+
+        Ok(())
+    }
+
+    async fn update_class(
+        &self,
+        id: &str,
+        label: &str,
+        color: &str,
+    ) -> Result<(), RepositoryError> {
+        let now = Utc::now().to_rfc3339();
+        let result = sqlx::query(
+            "UPDATE class_definitions SET label = ?2, color = ?3, updated_at = ?4 WHERE id = ?1",
+        )
+        .bind(id)
+        .bind(label)
+        .bind(color)
+        .bind(&now)
+        .execute(&self.pool)
+        .await
+        .map_err(class_write_error)?;
+
+        if result.rows_affected() == 0 {
+            return Err(RepositoryError::ClassNotFound);
+        }
+        Ok(())
+    }
+
+    async fn delete_class(&self, id: &str) -> Result<(), RepositoryError> {
+        let result = sqlx::query("DELETE FROM class_definitions WHERE id = ?1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(RepositoryError::ClassNotFound);
+        }
+        Ok(())
+    }
+}
+
+/// UNIQUE-конфликт (id или label) → ClassConflict, остальное — как есть.
+fn class_write_error(error: sqlx::Error) -> RepositoryError {
+    match &error {
+        sqlx::Error::Database(database_error) if database_error.is_unique_violation() => {
+            RepositoryError::ClassConflict
+        }
+        _ => RepositoryError::Database(error),
     }
 }
 
@@ -809,5 +885,118 @@ mod tests {
 
         assert_eq!(deleted_path.as_deref(), Some("a/b/c.laz"));
         assert!(repo.list_scenes().await.expect("list").is_empty());
+    }
+
+    fn sample_class(id: &str, label: &str) -> ClassDefinition {
+        ClassDefinition {
+            id: id.to_string(),
+            label: label.to_string(),
+            color: "#112233".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn migration_seeds_default_classes_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        let classes = repo.list_classes().await.expect("list");
+        let ids: Vec<&str> = classes.iter().map(|class| class.id.as_str()).collect();
+
+        for expected in ["car", "pedestrian", "cyclist", "truck", "van", "misc"] {
+            assert!(ids.contains(&expected), "seed-класс {expected} должен быть");
+        }
+
+        // Повторный connect (миграции прогоняются снова) не дублирует seed.
+        let repo_again = test_repo(&dir).await;
+        let classes_again = repo_again.list_classes().await.expect("list again");
+        assert_eq!(classes.len(), classes_again.len());
+    }
+
+    #[tokio::test]
+    async fn class_crud_roundtrip() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        repo.create_class(&sample_class("tram", "Трамвай"))
+            .await
+            .expect("create");
+        repo.update_class("tram", "Трамвайчик", "#abcdef")
+            .await
+            .expect("update");
+
+        let classes = repo.list_classes().await.expect("list");
+        let tram = classes
+            .iter()
+            .find(|class| class.id == "tram")
+            .expect("tram exists");
+        assert_eq!(tram.label, "Трамвайчик");
+        assert_eq!(tram.color, "#abcdef");
+
+        repo.delete_class("tram").await.expect("delete");
+        assert!(
+            repo.list_classes()
+                .await
+                .expect("list")
+                .iter()
+                .all(|class| class.id != "tram")
+        );
+    }
+
+    #[tokio::test]
+    async fn create_class_conflicts_on_duplicate_id_or_label() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        repo.create_class(&sample_class("tram", "Трамвай"))
+            .await
+            .expect("create");
+
+        let duplicate_id = repo
+            .create_class(&sample_class("tram", "Другое"))
+            .await
+            .expect_err("duplicate id");
+        assert!(matches!(duplicate_id, RepositoryError::ClassConflict));
+
+        let duplicate_label = repo
+            .create_class(&sample_class("other", "Трамвай"))
+            .await
+            .expect_err("duplicate label");
+        assert!(matches!(duplicate_label, RepositoryError::ClassConflict));
+    }
+
+    #[tokio::test]
+    async fn update_and_delete_missing_class_return_not_found() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        let updated = repo
+            .update_class("missing", "X", "#112233")
+            .await
+            .expect_err("update missing");
+        assert!(matches!(updated, RepositoryError::ClassNotFound));
+
+        let deleted = repo
+            .delete_class("missing")
+            .await
+            .expect_err("delete missing");
+        assert!(matches!(deleted, RepositoryError::ClassNotFound));
+    }
+
+    #[tokio::test]
+    async fn delete_class_does_not_touch_annotation_documents() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        repo.save(&sample_document("with-class.pcd"))
+            .await
+            .expect("save");
+        repo.create_class(&sample_class("tram", "Трамвай"))
+            .await
+            .expect("create");
+        repo.delete_class("tram").await.expect("delete");
+
+        let document = repo.load("with-class.pcd").await.expect("load");
+        assert_eq!(document["scene"]["id"], "with-class.pcd");
     }
 }

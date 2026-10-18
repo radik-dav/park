@@ -1,3 +1,4 @@
+import type { ClassDefinition } from '@/entities/annotation-class'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudFormat } from '@/entities/point-cloud'
 
@@ -16,13 +17,22 @@ interface AnnotationCuboid {
   }
 }
 
+/** Ссылка на класс по схеме v1: id из справочника, либо свободный label (fallback). */
+type ClassRef = { readonly id: string } | { readonly label: string }
+
 interface AnnotatedObject {
   readonly id: string
-  readonly class: { readonly label: string }
+  readonly class: ClassRef
   readonly shape: {
     readonly type: 'cuboid'
     readonly cuboid: AnnotationCuboid
   }
+}
+
+interface ClassDefinitionValue {
+  readonly id: string
+  readonly label: string
+  readonly color?: string
 }
 
 interface AnnotationScene {
@@ -48,18 +58,27 @@ export interface AnnotationV1 {
     }
   }
   readonly scene: AnnotationScene
+  /** Снимок использованных классов — документ самодостаточен по схеме v1. */
+  readonly classDefinitions: readonly ClassDefinitionValue[]
   readonly objects: readonly AnnotatedObject[]
 }
 
 export interface MapToAnnotationV1Input {
   readonly cuboids: readonly CuboidAnnotation[]
+  readonly classes: readonly ClassDefinition[]
   readonly sceneId: string
   readonly fileName: string
   readonly format: PointCloudFormat
 }
 
 export function mapToAnnotationV1(input: MapToAnnotationV1Input): AnnotationV1 {
-  const { cuboids, sceneId, fileName, format } = input
+  const { cuboids, classes, sceneId, fileName, format } = input
+
+  const classById = new Map(classes.map((item) => [item.id, item]))
+  const usedIds = new Set(cuboids.map((cuboid) => cuboid.classId).filter((id) => classById.has(id)))
+  const classDefinitions: ClassDefinitionValue[] = classes
+    .filter((item) => usedIds.has(item.id))
+    .map((item) => ({ id: item.id, label: item.label, color: item.color }))
 
   return {
     formatVersion: '1.0.0',
@@ -82,9 +101,11 @@ export function mapToAnnotationV1(input: MapToAnnotationV1Input): AnnotationV1 {
         upAxis: 'z',
       },
     },
+    classDefinitions,
     objects: cuboids.map((cuboid) => ({
       id: cuboid.id,
-      class: { label: cuboid.className },
+      // Известный справочнику класс — ссылка по id; иначе защитный fallback на label.
+      class: classById.has(cuboid.classId) ? { id: cuboid.classId } : { label: cuboid.classId },
       shape: {
         type: 'cuboid' as const,
         cuboid: {

@@ -1,7 +1,7 @@
 use axum::{
     Router,
     http::{HeaderValue, Method, header::CONTENT_TYPE},
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -17,7 +17,7 @@ pub fn router(state: AppState) -> Router {
     ]);
     let cors = CorsLayer::new()
         .allow_origin(allowed_origins)
-        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
         .allow_headers([CONTENT_TYPE]);
 
     Router::new()
@@ -56,6 +56,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/scenes/{id}/cloud",
             get(handlers::scenes::get_scene_cloud),
+        )
+        .route(
+            "/api/classes",
+            get(handlers::classes::list_classes).post(handlers::classes::create_class),
+        )
+        .route(
+            "/api/classes/{id}",
+            put(handlers::classes::update_class).delete(handlers::classes::delete_class),
         )
         .route("/api/scenes", get(handlers::scenes::list_scenes))
         .route("/api/scenes/{id}", delete(handlers::scenes::delete_scene))

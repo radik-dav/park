@@ -13,7 +13,7 @@ describe('useCuboidAnnotationStore', () => {
 
   it('после добавления бокса выбран добавленный и класс сохраняется', () => {
     const newIdent = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Тест',
+      classId: 'Тест',
       position: [1, 2, 3],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -22,16 +22,16 @@ describe('useCuboidAnnotationStore', () => {
     const snapshot = useCuboidAnnotationStore.getState()
     expect(snapshot.cuboids).toHaveLength(1)
     expect(snapshot.selectedId).toBe(newIdent)
-    expect(snapshot.cuboids[0]?.className).toBe('Тест')
+    expect(snapshot.cuboids[0]?.classId).toBe('Тест')
 
     useCuboidAnnotationStore.getState().updateCuboidClass(newIdent, 'Авто')
 
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Авто')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Авто')
   })
 
   it('removeCuboid удаляет бокс и снимает выделение только для этого id', () => {
     const firstId = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Первый',
+      classId: 'Первый',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -43,13 +43,13 @@ describe('useCuboidAnnotationStore', () => {
     expect(useCuboidAnnotationStore.getState().selectedId).toBeNull()
 
     const alphaId = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Альфа',
+      classId: 'Альфа',
       position: [1, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
     })
     const betaId = useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Бета',
+      classId: 'Бета',
       position: [2, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -66,7 +66,7 @@ describe('useCuboidAnnotationStore', () => {
 
   it('replaceCuboids заменяет список и сбрасывает выделение', () => {
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Старый',
+      classId: 'Старый',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -75,7 +75,7 @@ describe('useCuboidAnnotationStore', () => {
     useCuboidAnnotationStore.getState().replaceCuboids([
       {
         id: 'new-id',
-        className: 'Новый',
+        classId: 'Новый',
         position: [1, 1, 1],
         rotation: [0, 0, 0],
         scale: [2, 2, 2],
@@ -84,7 +84,7 @@ describe('useCuboidAnnotationStore', () => {
 
     const snapshot = useCuboidAnnotationStore.getState()
     expect(snapshot.cuboids).toHaveLength(1)
-    expect(snapshot.cuboids[0]?.className).toBe('Новый')
+    expect(snapshot.cuboids[0]?.classId).toBe('Новый')
     expect(snapshot.selectedId).toBeNull()
   })
 
@@ -106,7 +106,7 @@ describe('undo/redo история cuboids', () => {
   it('undo отменяет добавление, redo возвращает', () => {
     const store = useCuboidAnnotationStore.getState()
     store.addCuboid({
-      className: 'Объект',
+      classId: 'Объект',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -118,13 +118,13 @@ describe('undo/redo история cuboids', () => {
 
     useCuboidAnnotationStore.getState().redo()
     expect(useCuboidAnnotationStore.getState().cuboids).toHaveLength(1)
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Объект')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Объект')
   })
 
   it('undo восстанавливает удалённый бокс', () => {
     const store = useCuboidAnnotationStore.getState()
     const id = store.addCuboid({
-      className: 'Объект',
+      classId: 'Объект',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -140,7 +140,7 @@ describe('undo/redo история cuboids', () => {
   it('склеивает серию transform-обновлений одного бокса в один шаг undo', () => {
     const store = useCuboidAnnotationStore.getState()
     const id = store.addCuboid({
-      className: 'Объект',
+      classId: 'Объект',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -160,13 +160,13 @@ describe('undo/redo история cuboids', () => {
   it('разные бокы — отдельные шаги undo', () => {
     const store = useCuboidAnnotationStore.getState()
     const a = store.addCuboid({
-      className: 'A',
+      classId: 'A',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
     })
     const b = store.addCuboid({
-      className: 'B',
+      classId: 'B',
       position: [5, 5, 5],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -187,7 +187,7 @@ describe('undo/redo история cuboids', () => {
   it('новое действие после undo очищает redo-стек', () => {
     const store = useCuboidAnnotationStore.getState()
     store.addCuboid({
-      className: 'Объект',
+      classId: 'Объект',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -196,7 +196,7 @@ describe('undo/redo история cuboids', () => {
     expect(useCuboidAnnotationStore.getState().redoStack).toHaveLength(1)
 
     useCuboidAnnotationStore.getState().addCuboid({
-      className: 'Другой',
+      classId: 'Другой',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -207,7 +207,7 @@ describe('undo/redo история cuboids', () => {
   it('clearAll и replaceCuboids сбрасывают историю (смена сцены)', () => {
     const store = useCuboidAnnotationStore.getState()
     store.addCuboid({
-      className: 'Объект',
+      classId: 'Объект',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -220,7 +220,7 @@ describe('undo/redo история cuboids', () => {
 
     useCuboidAnnotationStore
       .getState()
-      .addCuboid({ className: 'X', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] })
+      .addCuboid({ classId: 'X', position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] })
     useCuboidAnnotationStore.getState().replaceCuboids([])
     expect(useCuboidAnnotationStore.getState().undoStack).toHaveLength(0)
 
@@ -232,7 +232,7 @@ describe('undo/redo история cuboids', () => {
   it('выделение сбрасывается, если после undo бокса больше нет', () => {
     const store = useCuboidAnnotationStore.getState()
     store.addCuboid({
-      className: 'Объект',
+      classId: 'Объект',
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
@@ -248,7 +248,7 @@ describe('undo/redo история cuboids', () => {
     const store = useCuboidAnnotationStore.getState()
     for (let i = 0; i < 60; i += 1) {
       store.addCuboid({
-        className: `Объект ${String(i)}`,
+        classId: `Объект ${String(i)}`,
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: [1, 1, 1],

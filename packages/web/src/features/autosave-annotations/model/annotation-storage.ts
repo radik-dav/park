@@ -35,7 +35,7 @@ function isCuboidAnnotation(value: unknown): value is CuboidAnnotation {
   const record = value as Partial<CuboidAnnotation>
   return (
     typeof record.id === 'string' &&
-    typeof record.className === 'string' &&
+    typeof record.classId === 'string' &&
     isNumberTriple(record.position) &&
     isNumberTriple(record.rotation) &&
     isNumberTriple(record.scale)

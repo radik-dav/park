@@ -54,7 +54,8 @@ src/
 - `features/delete-scene/` — удаление сцены с подтверждением
 - `features/import-from-huggingface/` — диалог импорта с HF (поиск → дерево → SSE-прогресс, ADR-013/014); отмена = AbortController
 - `features/import-point-cloud/` — hook `use-point-cloud-import` + dropzone-overlay поверх viewer, валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`)
-- `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены
+- `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены (с авто-регистрацией классов из документа, ADR-015)
+- `features/annotation-classes/` — справочник классов (CRUD `/api/classes`, ClassSelect, менеджер классов, палитра/slugify, ADR-015)
 - `features/export-annotation/` — выгрузка JSON по схеме v1
 - `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
 - `shared/model/app-view-store.ts` — переключение экранов library/editor (роутера нет)
@@ -66,6 +67,7 @@ src/
 - `usePointCloudViewerStore` — widgets/point-cloud-viewer/model/
 - `useCuboidAnnotationStore` — widgets/cuboid-annotation/model/
 - `useAnnotationSaveStatusStore` — features/autosave-annotations/model/
+- `useAnnotationClassesStore` — features/annotation-classes/model/ (справочник классов, оптимистичный CRUD)
 - `useSceneLibraryStore` — features/scene-library/model/ (список реестра)
 - `useDeleteSceneStore` — features/delete-scene/model/ (подтверждение удаления)
 - `useExpectedSceneFileStore` — features/open-scene/model/ (ожидаемое имя файла)

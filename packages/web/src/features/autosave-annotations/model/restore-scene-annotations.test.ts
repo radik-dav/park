@@ -10,6 +10,20 @@ vi.mock('../api/annotation-api', () => ({
   loadAnnotations: vi.fn(),
 }))
 
+// Справочник классов мокаем: регистрация «не удалась» → classId остаётся сырым label.
+const ensureClassForLabelMock = vi.fn<(label: string) => Promise<string | null>>()
+const ensureClassFromDefinitionMock =
+  vi.fn<(definition: { id: string; label: string; color?: string }) => Promise<void>>()
+
+vi.mock('@/features/annotation-classes', () => ({
+  useAnnotationClassesStore: {
+    getState: () => ({
+      ensureClassForLabel: ensureClassForLabelMock,
+      ensureClassFromDefinition: ensureClassFromDefinitionMock,
+    }),
+  },
+}))
+
 const loadAnnotationsMock = vi.mocked(loadAnnotations)
 
 const persistedDocument: AnnotationDocumentForCuboids = {
@@ -50,6 +64,8 @@ describe('restoreSceneAnnotations', () => {
   beforeEach(() => {
     useCuboidAnnotationStore.getState().clearAll()
     loadAnnotationsMock.mockReset()
+    ensureClassForLabelMock.mockReset().mockResolvedValue(null)
+    ensureClassFromDefinitionMock.mockReset().mockResolvedValue(undefined)
   })
 
   it('подгружает cuboid из HTTP API для имени файла сцены', async () => {
@@ -66,7 +82,7 @@ describe('restoreSceneAnnotations', () => {
     expect(useCuboidAnnotationStore.getState().cuboids).toEqual([
       {
         id: 'saved-1',
-        className: 'Из HTTP API',
+        classId: 'Из HTTP API',
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: [1, 1, 1],
@@ -133,7 +149,7 @@ describe('restoreSceneAnnotations', () => {
     })
 
     await expect(secondRestore).resolves.toBe(true)
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Сцена B')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Сцена B')
 
     firstRequest.resolve({
       objects: [
@@ -157,7 +173,7 @@ describe('restoreSceneAnnotations', () => {
 
     await expect(firstRestore).resolves.toBe(false)
     expect(replaceCuboids).toHaveBeenCalledTimes(1)
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Сцена B')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Сцена B')
   })
 })
 
@@ -165,6 +181,8 @@ describe('restoreSceneAnnotations with apply-scene-import', () => {
   beforeEach(() => {
     useCuboidAnnotationStore.getState().clearAll()
     loadAnnotationsMock.mockReset()
+    ensureClassForLabelMock.mockReset().mockResolvedValue(null)
+    ensureClassFromDefinitionMock.mockReset().mockResolvedValue(undefined)
   })
 
   it('после импорта новой сцены восстанавливает только её ключ', async () => {
@@ -225,8 +243,121 @@ describe('restoreSceneAnnotations with apply-scene-import', () => {
 
     await Promise.resolve()
     await Promise.resolve()
+    // Restore теперь асинхронно регистрирует классы — микротасков больше двух,
+    // поэтому дожидаемся macrotask-цикла, чтобы вся цепочка завершилась.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
 
     expect(setScene).toHaveBeenCalledWith(scene, 'beta.pcd')
-    expect(useCuboidAnnotationStore.getState().cuboids[0]?.className).toBe('Бета')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Бета')
+  })
+})
+
+describe('restoreSceneAnnotations: регистрация классов (issue #53)', () => {
+  beforeEach(() => {
+    useCuboidAnnotationStore.getState().clearAll()
+    loadAnnotationsMock.mockReset()
+    ensureClassForLabelMock.mockReset().mockResolvedValue(null)
+    ensureClassFromDefinitionMock.mockReset().mockResolvedValue(undefined)
+  })
+
+  it('ссылка {id} восстанавливается без регистрации', async () => {
+    loadAnnotationsMock.mockResolvedValue({
+      objects: [
+        {
+          id: 'obj-1',
+          class: { id: 'car' },
+          shape: {
+            type: 'cuboid',
+            cuboid: {
+              center: { x: 0, y: 0, z: 0 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'euler-xyz-radians',
+                eulerXyz: { x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+      ],
+    })
+
+    const hydrated = await restoreSceneAnnotations('scene.pcd', {
+      replaceCuboids: (cuboids) => {
+        useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+      },
+    })
+
+    expect(hydrated).toBe(true)
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('car')
+    expect(ensureClassForLabelMock).not.toHaveBeenCalled()
+    expect(ensureClassFromDefinitionMock).not.toHaveBeenCalled()
+  })
+
+  it('свободный label авто-регистрируется, cuboid получает classId', async () => {
+    ensureClassForLabelMock.mockResolvedValue('tram')
+    loadAnnotationsMock.mockResolvedValue(persistedDocument)
+
+    await restoreSceneAnnotations('scene.pcd', {
+      replaceCuboids: (cuboids) => {
+        useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+      },
+    })
+
+    expect(ensureClassForLabelMock).toHaveBeenCalledWith('Из HTTP API')
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('tram')
+  })
+
+  it('одинаковые label регистрируются один раз', async () => {
+    ensureClassForLabelMock.mockResolvedValue('tram')
+    const double = {
+      objects: [
+        { ...persistedDocument.objects[0], id: 'obj-1' },
+        { ...persistedDocument.objects[0], id: 'obj-2' },
+      ],
+    }
+    loadAnnotationsMock.mockResolvedValue(double)
+
+    await restoreSceneAnnotations('scene.pcd', {
+      replaceCuboids: (cuboids) => {
+        useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+      },
+    })
+
+    expect(ensureClassForLabelMock).toHaveBeenCalledTimes(1)
+    expect(useCuboidAnnotationStore.getState().cuboids.map((cuboid) => cuboid.classId)).toEqual([
+      'tram',
+      'tram',
+    ])
+  })
+
+  it('документные classDefinitions регистрируются в справочнике', async () => {
+    loadAnnotationsMock.mockResolvedValue({
+      classDefinitions: [
+        { id: 'tram', label: 'Трамвай', color: '#aa00ff' },
+        { id: 'sign', label: 'Знак' },
+      ],
+      objects: [
+        {
+          ...persistedDocument.objects[0],
+          class: { id: 'tram' },
+        },
+      ],
+    })
+
+    await restoreSceneAnnotations('scene.pcd', {
+      replaceCuboids: (cuboids) => {
+        useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+      },
+    })
+
+    expect(ensureClassFromDefinitionMock).toHaveBeenCalledTimes(2)
+    expect(ensureClassFromDefinitionMock).toHaveBeenCalledWith({
+      id: 'tram',
+      label: 'Трамвай',
+      color: '#aa00ff',
+    })
+    expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('tram')
   })
 })
