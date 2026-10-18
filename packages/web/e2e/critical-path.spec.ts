@@ -14,6 +14,20 @@ interface ExportedCuboidItem {
 }
 
 test('критический путь: импорт сцены → аннотирование → экспорт JSON', async ({ page }) => {
+  // Backend в e2e не поднят — справочник классов мокаем (issue #53).
+  await page.route('**/api/classes', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        json: [
+          { id: 'car', label: 'Автомобиль', color: '#3b82f6' },
+          { id: 'pedestrian', label: 'Пешеход', color: '#ef4444' },
+        ],
+      })
+    } else {
+      await route.continue()
+    }
+  })
+
   await page.goto('/')
 
   await expect(
@@ -28,14 +42,16 @@ test('критический путь: импорт сцены → анноти�
   await expect(page.getByText('Формат: pcd')).toBeVisible()
 
   // Шаг 2: добавить бокс — он выделяется автоматически, открываются свойства.
+  // Дефолтный класс — car, в списке отображается label «Автомобиль».
   await page.getByRole('button', { name: 'Добавить бокс' }).click()
 
   await expect(page.getByRole('heading', { name: 'Свойства выделенного' })).toBeVisible()
-  await expect(page.getByText('Класс: Объект')).toBeVisible()
+  await expect(page.getByText('Автомобиль').first()).toBeVisible()
 
-  // Шаг 3: изменить свойства — класс и позицию по X.
-  await page.getByLabel('Класс аннотации').fill('Автомобиль')
-  await expect(page.getByText('Класс: Автомобиль')).toBeVisible()
+  // Шаг 3: изменить класс через выпадающий выбор и позицию по X.
+  await page.getByRole('button', { name: 'Класс аннотации' }).click()
+  await page.getByRole('option', { name: 'Пешеход' }).click()
+  await expect(page.getByText('Пешеход').first()).toBeVisible()
 
   const positionFieldset = page.locator('fieldset').filter({ hasText: 'Позиция (XYZ)' })
   const positionXInput = positionFieldset.getByLabel('X', { exact: true })
@@ -55,7 +71,7 @@ test('критический путь: импорт сцены → анноти�
 
   expect(exportedItems).toHaveLength(1)
   const exportedCuboid = exportedItems[0]
-  expect(exportedCuboid?.class).toBe('Автомобиль')
+  expect(exportedCuboid?.class).toBe('pedestrian')
   expect(exportedCuboid?.position[0]).toBe(1.5)
   expect(exportedCuboid?.size).toEqual([2, 1, 1.5])
 })
