@@ -1,11 +1,12 @@
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
-import { useMemo, type ChangeEvent, type ReactElement } from 'react'
+import { useMemo, useState, type ReactElement } from 'react'
 
 import {
   degreesToRadians,
   radiansToDegrees,
   useCuboidAnnotationStore,
 } from '../model/use-cuboid-annotation-store'
+import { ClassesManagerDialog, ClassSelect } from '@/features/annotation-classes'
 import { KeyboardShortcutsHint } from '@/features/keyboard-shortcuts'
 import { Panel } from '@/shared/ui/panel'
 
@@ -24,6 +25,7 @@ export function CuboidAnnotationSidebar(): ReactElement {
   const selectedId = useCuboidAnnotationStore((state) => state.selectedId)
   const updateCuboidClass = useCuboidAnnotationStore((state) => state.updateCuboidClass)
   const updateCuboidTransform = useCuboidAnnotationStore((state) => state.updateCuboidTransform)
+  const [isClassesManagerOpen, setIsClassesManagerOpen] = useState(false)
 
   const selectedCuboid = useMemo(
     () => cuboids.find((item) => item.id === selectedId),
@@ -46,16 +48,22 @@ export function CuboidAnnotationSidebar(): ReactElement {
     })
   }
 
-  function handleClassInput(event: ChangeEvent<HTMLInputElement>): void {
-    if (selectedCuboid === undefined) return
-    updateCuboidClass(selectedCuboid.id, event.target.value)
-  }
-
   return (
     <Panel aria-labelledby="cuboid-annotation-toolbar-heading" className="space-y-4">
-      <h2 id="cuboid-annotation-toolbar-heading" className="text-sm font-semibold">
-        Cuboid аннотации ({cuboidsCountLabel})
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="cuboid-annotation-toolbar-heading" className="text-sm font-semibold">
+          Cuboid аннотации ({cuboidsCountLabel})
+        </h2>
+        <button
+          type="button"
+          onClick={() => {
+            setIsClassesManagerOpen(true)
+          }}
+          className="shrink-0 rounded px-1.5 py-0.5 text-xs text-accent hover:bg-raised"
+        >
+          Классы…
+        </button>
+      </div>
 
       <CuboidAnnotationListPanel />
 
@@ -64,16 +72,15 @@ export function CuboidAnnotationSidebar(): ReactElement {
           <h3 className="text-xs font-medium uppercase tracking-wide text-muted">
             Свойства выделенного
           </h3>
-          <label className="flex flex-col gap-1 text-xs text-muted">
+          <div className="flex flex-col gap-1 text-xs text-muted">
             Класс
-            <input
-              type="text"
+            <ClassSelect
               value={selectedCuboid.classId}
-              onChange={handleClassInput}
-              className="rounded border border-edge bg-base px-2 py-1 font-normal text-fg focus-visible:outline-2 focus-visible:outline-accent"
-              aria-label="Класс аннотации"
+              onChange={(classId) => {
+                updateCuboidClass(selectedCuboid.id, classId)
+              }}
             />
-          </label>
+          </div>
 
           <NumericTripleField
             label="Позиция (XYZ)"
@@ -94,6 +101,14 @@ export function CuboidAnnotationSidebar(): ReactElement {
       ) : null}
 
       <KeyboardShortcutsHint />
+
+      {isClassesManagerOpen ? (
+        <ClassesManagerDialog
+          onClose={() => {
+            setIsClassesManagerOpen(false)
+          }}
+        />
+      ) : null}
     </Panel>
   )
 }
