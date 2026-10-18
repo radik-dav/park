@@ -432,3 +432,43 @@ Backend M8 готов (#50, #51): search/tree/download/import(SSE)/cloud. Нуж
   → два POST) — backend отвечает 409, стор откатывает; для single-user MVP приемлемо.
 - ⚠️ Без backend (офлайн) classId остаётся сырым label — аннотации не теряются,
   но цвета/label показываются в fallback-режиме до переподключения.
+---
+
+## ADR-016: Экспорт KITTI — velodyne-конвенция, z-bottom, rotation_y = −yaw
+
+**Status:** Accepted  
+**Date:** 2026-10-18  
+
+### Context
+
+Нужен экспорт в KITTI label format (issue #54): строка
+`type truncated occluded alpha bbox(4) h w l x y z rotation_y`. Инструмент
+lidar-only: изображений и калибровки камеры (Velo2Cam) нет — camera-фрейм KITTI
+недостижим, 2D-поля (bbox, alpha, truncated, occluded) не вычисляются.
+
+### Decision
+
+- **Координаты — KITTI-velodyne конвенция** (z-up lidar-фрейм, как в схеме v1
+  `scene.metadata.upAxis = z`): `location = (x, y, z − h/2)` — KITTI хранит центр
+  нижней грани; `h w l = sz sy sx`; `rotation_y = −yaw_z` (у KITTI ось y вниз,
+  поворот по часовой сверху), нормализация в (-π, π]. Camera-фрейм без калибровки
+  не экспортируем.
+- **Классы:** slug → KITTI type по таблице (`kitti-class-map.ts`: car→Car,
+  pedestrian→Pedestrian, cyclist→Cyclist, truck→Truck, van→Van, misc→Misc);
+  неизвестный id → label из справочника → сырой id (формат допускает произвольные
+  type-строки).
+- **2D-поля — заглушки:** truncated=0.00, occluded=0, bbox=`0 0 0 0`,
+  alpha=rotation_y (без камеры не вычисляется). Так экспортируют lidar-only
+  аннотаторы (SUSTechPOINTS и др.); парсеры OpenPCDet/mmdetection3d читают.
+- rx/ry кубоида игнорируются: KITTI-боксы вертикальные (yaw-only).
+
+### Consequences
+
+- ✅ Совместимость с OpenPCDet/mmdetection3d для 3D-детекции: размеры, позиция
+  (нижняя грань), yaw — полноценны.
+- ✅ Чистый маппер `features/export-kitti/lib/map-to-kitti.ts` без THREE/DOM —
+  полностью покрыт юнитами.
+- ⚠️ Файлы НЕ пригодны для 2D/мультимодального обучения (bbox нулевые) — это
+  осознанное ограничение lidar-only инструмента, снимается только с появлением
+  изображений и калибровки.
+- ⚠️ Наклонные боксы (rx/ry ≠ 0) экспортируются как вертикальные с потерей наклона.
