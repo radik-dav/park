@@ -78,6 +78,9 @@ async fn post_then_get_annotations_roundtrip() {
     // Сервер перезаписывает export.annotator из сессии (ADR-020).
     let mut expected = payload.clone();
     expected["export"] = json!({ "annotator": "owner" });
+    // POST-ответ дополнительно несёт sceneStatus (автосброс review, issue #59).
+    let mut expected_post = expected.clone();
+    expected_post["sceneStatus"] = json!("draft");
 
     let post_response = app
         .clone()
@@ -101,7 +104,7 @@ async fn post_then_get_annotations_roundtrip() {
     );
     assert_json_body(
         &post_body,
-        &expected,
+        &expected_post,
         "POST /api/annotations should return the saved annotation document",
     );
 
@@ -281,6 +284,7 @@ async fn post_internal_error_returns_stable_message() {
         async fn save(
             &self,
             _document: &Value,
+            _actor_id: Option<i64>,
         ) -> Result<Value, pca_api::application::repository::RepositoryError> {
             Err(
                 pca_api::application::repository::RepositoryError::Serialize(
@@ -390,6 +394,39 @@ async fn post_internal_error_returns_stable_message() {
             &self,
             _id: &str,
         ) -> Result<(), pca_api::application::repository::RepositoryError> {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn scene_status(
+            &self,
+            _scene_id: i64,
+        ) -> Result<
+            pca_api::domain::review::SceneStatus,
+            pca_api::application::repository::RepositoryError,
+        > {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn transition_scene_status(
+            &self,
+            _scene_id: i64,
+            _to: pca_api::domain::review::SceneStatus,
+            _actor_id: i64,
+            _comment: Option<String>,
+        ) -> Result<
+            pca_api::domain::review::ReviewEvent,
+            pca_api::application::repository::RepositoryError,
+        > {
+            unreachable!("в этом тесте вызывается только save")
+        }
+
+        async fn list_review_events(
+            &self,
+            _scene_id: i64,
+        ) -> Result<
+            Vec<pca_api::domain::review::ReviewEvent>,
+            pca_api::application::repository::RepositoryError,
+        > {
             unreachable!("в этом тесте вызывается только save")
         }
     }
@@ -677,6 +714,8 @@ async fn post_example_annotation_document_roundtrips() {
     // Сервер перезаписывает export.annotator из сессии (ADR-020).
     let mut expected = payload.clone();
     expected["export"]["annotator"] = json!("owner");
+    // POST-ответ дополнительно несёт sceneStatus (автосброс review, issue #59).
+    expected["sceneStatus"] = json!("draft");
 
     let post_response = app
         .clone()
