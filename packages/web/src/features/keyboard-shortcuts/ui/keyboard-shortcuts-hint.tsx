@@ -12,7 +12,8 @@ const SHORTCUTS: readonly { keys: string; description: string }[] = [
   { keys: '1', description: 'вид спереди' },
   { keys: '3', description: 'вид сбоку' },
   { keys: '7', description: 'вид сверху' },
-  { keys: 'Esc', description: 'снять выделение' },
+  { keys: 'M', description: 'режим измерения (два клика по облаку)' },
+  { keys: 'Esc', description: 'сброс измерения / снять выделение' },
   { keys: 'Ctrl+Z', description: 'отменить' },
   { keys: 'Ctrl+Shift+Z', description: 'повторить' },
 ]
