@@ -26,7 +26,9 @@ function setupHandlers(
     isSceneLoaded: vi.fn(() => true),
     addCuboid: vi.fn(),
     removeSelectedCuboid: vi.fn(),
+    duplicateSelectedCuboid: vi.fn(),
     setTransformMode: vi.fn(),
+    applyCameraPreset: vi.fn(),
     clearSelection: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
@@ -136,6 +138,41 @@ describe('useAnnotationKeyboardShortcuts', () => {
 
     expect(handlers.undo).not.toHaveBeenCalled()
     input.remove()
+  })
+
+  it('Ctrl+D и Cmd+D вызывают дублирование выбранного', () => {
+    act(() => {
+      pressKey('d', undefined, { ctrl: true })
+    })
+    act(() => {
+      pressKey('d', undefined, { meta: true })
+    })
+
+    expect(handlers.duplicateSelectedCuboid).toHaveBeenCalledTimes(2)
+  })
+
+  it('Ctrl+D в поле ввода не перехватывается', () => {
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+
+    act(() => {
+      pressKey('d', input, { ctrl: true })
+    })
+
+    expect(handlers.duplicateSelectedCuboid).not.toHaveBeenCalled()
+    input.remove()
+  })
+
+  it.each([
+    ['1', 'front'],
+    ['3', 'side'],
+    ['7', 'top'],
+  ] as const)('%s применяет пресет камеры %s', (key, preset) => {
+    act(() => {
+      pressKey(key)
+    })
+
+    expect(handlers.applyCameraPreset).toHaveBeenCalledWith(preset)
   })
 
   it('прочие сочетания с модификаторами по-прежнему игнорируются', () => {

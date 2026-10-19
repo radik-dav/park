@@ -257,3 +257,74 @@ describe('undo/redo история cuboids', () => {
     expect(useCuboidAnnotationStore.getState().undoStack).toHaveLength(50)
   })
 })
+
+describe('duplicateCuboid', () => {
+  beforeEach(() => {
+    useCuboidAnnotationStore.getState().clearAll()
+  })
+
+  it('создаёт копию рядом с оригиналом (смещение по локальной X на ширину)', () => {
+    const store = useCuboidAnnotationStore.getState()
+    const sourceId = store.addCuboid({
+      classId: 'car',
+      position: [1, 2, 0.75],
+      rotation: [0, 0, 0],
+      scale: [4, 2, 1.5],
+    })
+
+    const copyId = useCuboidAnnotationStore.getState().duplicateCuboid(sourceId)
+
+    const state = useCuboidAnnotationStore.getState()
+    expect(state.cuboids).toHaveLength(2)
+    expect(copyId).not.toBeNull()
+    expect(copyId).not.toBe(sourceId)
+
+    const copy = state.cuboids.find((c) => c.id === copyId)
+    expect(copy?.classId).toBe('car')
+    expect(copy?.position[0]).toBeCloseTo(5)
+    expect(copy?.position[1]).toBeCloseTo(2)
+    expect(copy?.position[2]).toBeCloseTo(0.75)
+    expect(copy?.rotation).toEqual([0, 0, 0])
+    expect(copy?.scale).toEqual([4, 2, 1.5])
+  })
+
+  it('учитывает поворот оригинала при смещении копии', () => {
+    const store = useCuboidAnnotationStore.getState()
+    const sourceId = store.addCuboid({
+      classId: 'car',
+      position: [0, 0, 0],
+      rotation: [0, 0, Math.PI / 2],
+      scale: [4, 2, 1.5],
+    })
+
+    const copyId = useCuboidAnnotationStore.getState().duplicateCuboid(sourceId)
+    const copy = useCuboidAnnotationStore.getState().cuboids.find((c) => c.id === copyId)
+
+    expect(copy?.position[0]).toBeCloseTo(0)
+    expect(copy?.position[1]).toBeCloseTo(4)
+  })
+
+  it('копия становится выделенной, undo убирает её', () => {
+    const store = useCuboidAnnotationStore.getState()
+    const sourceId = store.addCuboid({
+      classId: 'car',
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [4, 2, 1.5],
+    })
+
+    const copyId = useCuboidAnnotationStore.getState().duplicateCuboid(sourceId)
+    expect(useCuboidAnnotationStore.getState().selectedId).toBe(copyId)
+
+    useCuboidAnnotationStore.getState().undo()
+    const state = useCuboidAnnotationStore.getState()
+    expect(state.cuboids).toHaveLength(1)
+    expect(state.cuboids[0]?.id).toBe(sourceId)
+    expect(state.selectedId).toBeNull()
+  })
+
+  it('возвращает null для несуществующего id', () => {
+    expect(useCuboidAnnotationStore.getState().duplicateCuboid('missing')).toBeNull()
+    expect(useCuboidAnnotationStore.getState().cuboids).toHaveLength(0)
+  })
+})

@@ -56,6 +56,7 @@ src/
 - `features/import-point-cloud/` — hook `use-point-cloud-import` + dropzone-overlay поверх viewer, валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`)
 - `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены (с авто-регистрацией классов из документа, ADR-015)
 - `features/annotation-classes/` — справочник классов (CRUD `/api/classes`, ClassSelect, менеджер классов, палитра/slugify, ADR-015)
+- `features/camera-presets/` — пресеты камеры (стор-команд top/front/side, кнопки шапки, ADR-018)
 - `features/export-annotation/` — выгрузка JSON по схеме v1
 - `features/export-kitti/` — выгрузка KITTI label `.txt` (velodyne-конвенция, ADR-016)
 - `features/export-nuscenes/` — выгрузка nuScenes zip (13 devkit-таблиц, fflate, ADR-017)

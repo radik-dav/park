@@ -3,11 +3,16 @@ import { useEffect, useRef } from 'react'
 /** Совпадает с TransformControlMode из widgets/cuboid-annotation (features не импортируют widgets). */
 export type ShortcutTransformMode = 'translate' | 'rotate' | 'scale'
 
+/** Совпадает с CameraPreset из features/camera-presets (без кросс-импорта features). */
+export type ShortcutCameraPreset = 'top' | 'front' | 'side'
+
 export interface AnnotationShortcutHandlers {
   isSceneLoaded: () => boolean
   addCuboid: () => void
   removeSelectedCuboid: () => void
+  duplicateSelectedCuboid: () => void
   setTransformMode: (mode: ShortcutTransformMode) => void
+  applyCameraPreset: (preset: ShortcutCameraPreset) => void
   clearSelection: () => void
   undo: () => void
   redo: () => void
@@ -27,7 +32,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 /**
  * Глобальные горячие клавиши разметки:
- * N — новый бокс, Delete/Backspace — удалить выбранный, G/R/S — режим манипулятора,
+ * N — новый бокс, Delete/Backspace — удалить выбранный, Ctrl/Cmd+D — дублировать,
+ * G/R/S — режим манипулятора, 1/3/7 — вид спереди/сбоку/сверху (Blender-конвенция),
  * Escape — снять выделение; Ctrl/Cmd+Z — отменить, Ctrl/Cmd+Shift+Z и Ctrl/Cmd+Y — повторить.
  * Игнорируются при вводе в полях (чтобы работать с текстом, как ожидает ОС/браузер);
  * одиночные клавиши дополнительно игнорируются с любыми модификаторами.
@@ -48,7 +54,7 @@ export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandl
       const current = handlersRef.current
       const key = event.key.toLowerCase()
 
-      // Сочетания с модификаторами: только undo/redo, остальное не наше.
+      // Сочетания с модификаторами: undo/redo и дублирование, остальное не наше.
       if (event.metaKey || event.ctrlKey) {
         if (key === 'z') {
           event.preventDefault()
@@ -60,6 +66,9 @@ export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandl
         } else if (key === 'y') {
           event.preventDefault()
           current.redo()
+        } else if (key === 'd') {
+          event.preventDefault()
+          current.duplicateSelectedCuboid()
         }
         return
       }
@@ -87,6 +96,15 @@ export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandl
           break
         case 's':
           current.setTransformMode('scale')
+          break
+        case '1':
+          current.applyCameraPreset('front')
+          break
+        case '3':
+          current.applyCameraPreset('side')
+          break
+        case '7':
+          current.applyCameraPreset('top')
           break
         case 'escape':
           current.clearSelection()
