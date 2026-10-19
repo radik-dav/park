@@ -13,6 +13,7 @@ import {
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 import { useCameraPresetsStore } from '@/features/camera-presets'
 import { mapToAnnotationV1 } from '@/features/export-annotation'
+import { useMeasureDistanceStore } from '@/features/measure-distance'
 import {
   useAnnotationKeyboardShortcuts,
   type ShortcutCameraPreset,
@@ -128,6 +129,21 @@ function App(): ReactElement {
       },
       applyCameraPreset: (preset: ShortcutCameraPreset) => {
         useCameraPresetsStore.getState().requestCameraPreset(preset)
+      },
+      toggleMeasureMode: () => {
+        useMeasureDistanceStore.getState().toggleMeasureMode()
+      },
+      escapeMeasureMode: () => {
+        const measureState = useMeasureDistanceStore.getState()
+        if (!measureState.isActive) {
+          return false
+        }
+        if (measureState.pointA !== null) {
+          measureState.resetMeasurement()
+        } else {
+          measureState.toggleMeasureMode()
+        }
+        return true
       },
       setTransformMode: (mode: ShortcutTransformMode) => {
         useCuboidAnnotationStore.getState().setTransformMode(mode)

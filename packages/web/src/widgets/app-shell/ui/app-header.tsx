@@ -5,6 +5,7 @@ import { ExportAnnotationButton } from '@/features/export-annotation'
 import { ExportKittiButton } from '@/features/export-kitti'
 import { ExportNuscenesButton } from '@/features/export-nuscenes'
 import { CameraPresetButtons } from '@/features/camera-presets'
+import { MeasureDistanceButton } from '@/features/measure-distance'
 import { ThemeToggleButton } from '@/features/theme'
 import { IconButton } from '@/shared/ui/icon-button'
 import { ToolbarDivider } from '@/shared/ui/toolbar'
@@ -60,6 +61,7 @@ export function AppHeader({
         </IconButton>
         <ToolbarDivider />
         <CameraPresetButtons />
+        <MeasureDistanceButton />
         <ToolbarDivider />
         <ThemeToggleButton />
         <IconButton
