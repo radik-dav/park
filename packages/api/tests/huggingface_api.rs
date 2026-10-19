@@ -6,10 +6,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode},
+    http::{Request, StatusCode, header::AUTHORIZATION},
 };
 use bytes::Bytes;
 use futures_util::stream::BoxStream;
+use pca_api::application::auth::AuthRepository;
 use pca_api::application::huggingface::{HuggingFaceService, MAX_CLOUD_FILE_SIZE_BYTES};
 use pca_api::application::repository::{AnnotationRepository, async_trait};
 use pca_api::domain::huggingface::{HfDatasetSummary, HfTreeEntry};
@@ -21,6 +22,8 @@ use pca_api::infrastructure::sqlite::SqliteAnnotationRepository;
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
+
+mod common;
 
 struct MockClient {
     downloads: AtomicUsize,
@@ -89,11 +92,14 @@ impl HuggingFaceClient for MockClient {
 
 async fn test_app(dir: &tempfile::TempDir) -> (axum::Router, Arc<MockClient>) {
     let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let repo: Arc<dyn AnnotationRepository> = Arc::new(
+    let sqlite = Arc::new(
         SqliteAnnotationRepository::connect(&url, pca_api::DEFAULT_REVISION_LIMIT)
             .await
             .expect("connect"),
     );
+    let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
+    let auth: Arc<dyn AuthRepository> = sqlite;
+    common::seed_owner(&auth).await;
     let store = CloudStore::new(dir.path().join("clouds"));
     let client = Arc::new(MockClient {
         downloads: AtomicUsize::new(0),
@@ -101,16 +107,22 @@ async fn test_app(dir: &tempfile::TempDir) -> (axum::Router, Arc<MockClient>) {
     let service = HuggingFaceService::new(client.clone(), Arc::clone(&repo), store.clone());
     let state = pca_api::AppState {
         repo,
+        auth,
         huggingface: Arc::new(service),
         cloud_store: Arc::new(store),
     };
     (pca_api::api::router(state), client)
 }
 
-async fn get_json(app: &axum::Router, uri: &str) -> (StatusCode, Value) {
+async fn get_json(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, Value) {
     let response = app
         .clone()
-        .oneshot(Request::get(uri).body(Body::empty()).expect("request"))
+        .oneshot(
+            Request::get(uri)
+                .header(AUTHORIZATION, common::bearer(token))
+                .body(Body::empty())
+                .expect("request"),
+        )
         .await
         .expect("response");
     let status = response.status();
@@ -123,12 +135,13 @@ async fn get_json(app: &axum::Router, uri: &str) -> (StatusCode, Value) {
     )
 }
 
-async fn post_download(app: &axum::Router, path: &str) -> (StatusCode, Value) {
+async fn post_download(app: &axum::Router, token: &str, path: &str) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
             Request::post("/api/huggingface/download")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(token))
                 .body(Body::from(
                     json!({ "owner": "acme", "dataset": "scans", "path": path }).to_string(),
                 ))
@@ -150,14 +163,19 @@ async fn post_download(app: &axum::Router, path: &str) -> (StatusCode, Value) {
 async fn search_and_tree_are_proxied() {
     let dir = tempdir().expect("tempdir");
     let (app, _client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    let (status, body) = get_json(&app, "/api/huggingface/search?q=lidar&limit=5").await;
+    let (status, body) = get_json(&app, &token, "/api/huggingface/search?q=lidar&limit=5").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body[0]["id"], "acme/scans");
     assert_eq!(body[0]["downloads"], 7);
 
-    let (status, body) =
-        get_json(&app, "/api/huggingface/datasets/acme/scans/tree?path=data").await;
+    let (status, body) = get_json(
+        &app,
+        &token,
+        "/api/huggingface/datasets/acme/scans/tree?path=data",
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body[0]["path"], "data/scene.pcd");
     assert_eq!(body[0]["importable"], true);
@@ -167,14 +185,15 @@ async fn search_and_tree_are_proxied() {
 async fn download_registers_scene_and_cloud_endpoint_serves_bytes() {
     let dir = tempdir().expect("tempdir");
     let (app, _client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    let (status, summary) = post_download(&app, "data/scene.pcd").await;
+    let (status, summary) = post_download(&app, &token, "data/scene.pcd").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(summary["source"], "huggingface");
     assert_eq!(summary["sceneKey"], "huggingface/acme/scans/data/scene.pcd");
     let scene_id = summary["id"].as_i64().expect("id");
 
-    let (status, scenes) = get_json(&app, "/api/scenes").await;
+    let (status, scenes) = get_json(&app, &token, "/api/scenes").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(scenes.as_array().expect("array").len(), 1);
 
@@ -182,6 +201,7 @@ async fn download_registers_scene_and_cloud_endpoint_serves_bytes() {
         .clone()
         .oneshot(
             Request::get(format!("/api/scenes/{scene_id}/cloud"))
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -198,9 +218,10 @@ async fn download_registers_scene_and_cloud_endpoint_serves_bytes() {
 async fn repeated_download_is_idempotent() {
     let dir = tempdir().expect("tempdir");
     let (app, client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    post_download(&app, "data/scene.pcd").await;
-    let (status, _body) = post_download(&app, "data/scene.pcd").await;
+    post_download(&app, &token, "data/scene.pcd").await;
+    let (status, _body) = post_download(&app, &token, "data/scene.pcd").await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(client.downloads.load(Ordering::SeqCst), 1);
@@ -210,16 +231,17 @@ async fn repeated_download_is_idempotent() {
 async fn invalid_extension_oversized_and_missing_map_to_422_413_404() {
     let dir = tempdir().expect("tempdir");
     let (app, _client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    let (status, body) = post_download(&app, "README.md").await;
+    let (status, body) = post_download(&app, &token, "README.md").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(body["error"].as_str().expect("error").contains("формат"));
 
-    let (status, body) = post_download(&app, "data/big.pcd").await;
+    let (status, body) = post_download(&app, &token, "data/big.pcd").await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     assert!(body["error"].as_str().expect("error").contains("512"));
 
-    let (status, _body) = post_download(&app, "data/missing.pcd").await;
+    let (status, _body) = post_download(&app, &token, "data/missing.pcd").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -227,8 +249,9 @@ async fn invalid_extension_oversized_and_missing_map_to_422_413_404() {
 async fn delete_scene_removes_cached_cloud_file() {
     let dir = tempdir().expect("tempdir");
     let (app, _client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    let (_status, summary) = post_download(&app, "data/scene.pcd").await;
+    let (_status, summary) = post_download(&app, &token, "data/scene.pcd").await;
     let scene_id = summary["id"].as_i64().expect("id");
     let cached = dir.path().join("clouds/acme/scans/data/scene.pcd");
     assert!(cached.exists());
@@ -237,6 +260,7 @@ async fn delete_scene_removes_cached_cloud_file() {
         .clone()
         .oneshot(
             Request::delete(format!("/api/scenes/{scene_id}"))
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -245,7 +269,7 @@ async fn delete_scene_removes_cached_cloud_file() {
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     assert!(!cached.exists(), "файл кеша удалён вместе со сценой");
 
-    let (status, _body) = get_json(&app, &format!("/api/scenes/{scene_id}/cloud")).await;
+    let (status, _body) = get_json(&app, &token, &format!("/api/scenes/{scene_id}/cloud")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -259,11 +283,14 @@ async fn upstream_errors_do_not_leak_hf_token() {
 
     let dir = tempdir().expect("tempdir");
     let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let repo: Arc<dyn AnnotationRepository> = Arc::new(
+    let sqlite = Arc::new(
         SqliteAnnotationRepository::connect(&url, pca_api::DEFAULT_REVISION_LIMIT)
             .await
             .expect("connect"),
     );
+    let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
+    let auth: Arc<dyn AuthRepository> = sqlite;
+    common::seed_owner(&auth).await;
     let store = CloudStore::new(dir.path().join("clouds"));
     let client: Arc<dyn HuggingFaceClient> = Arc::new(HuggingFaceApiClient::with_base_url(
         server.uri(),
@@ -272,12 +299,14 @@ async fn upstream_errors_do_not_leak_hf_token() {
     let service = HuggingFaceService::new(client, Arc::clone(&repo), store.clone());
     let state = pca_api::AppState {
         repo,
+        auth,
         huggingface: Arc::new(service),
         cloud_store: Arc::new(store),
     };
     let app = pca_api::api::router(state);
+    let token = common::login_token(&app).await;
 
-    let (status, body) = get_json(&app, "/api/huggingface/search?q=lidar").await;
+    let (status, body) = get_json(&app, &token, "/api/huggingface/search?q=lidar").await;
 
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     let payload = body.to_string();
@@ -287,12 +316,17 @@ async fn upstream_errors_do_not_leak_hf_token() {
     );
 }
 
-async fn post_import(app: &axum::Router, paths: Vec<&str>) -> (StatusCode, Vec<Value>) {
+async fn post_import(
+    app: &axum::Router,
+    token: &str,
+    paths: Vec<&str>,
+) -> (StatusCode, Vec<Value>) {
     let response = app
         .clone()
         .oneshot(
             Request::post("/api/huggingface/import")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(token))
                 .body(Body::from(
                     json!({ "owner": "acme", "dataset": "scans", "paths": paths }).to_string(),
                 ))
@@ -318,8 +352,9 @@ async fn post_import(app: &axum::Router, paths: Vec<&str>) -> (StatusCode, Vec<V
 async fn import_streams_sse_events_in_spec_format() {
     let dir = tempdir().expect("tempdir");
     let (app, _client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    let (status, events) = post_import(&app, vec!["data/scene.pcd"]).await;
+    let (status, events) = post_import(&app, &token, vec!["data/scene.pcd"]).await;
 
     assert_eq!(status, StatusCode::OK);
     let types: Vec<&str> = events
@@ -355,12 +390,14 @@ async fn import_streams_sse_events_in_spec_format() {
 async fn import_empty_paths_is_400() {
     let dir = tempdir().expect("tempdir");
     let (app, _client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
     let response = app
         .clone()
         .oneshot(
             Request::post("/api/huggingface/import")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::from(
                     json!({ "owner": "acme", "dataset": "scans", "paths": [] }).to_string(),
                 ))
@@ -376,8 +413,10 @@ async fn import_empty_paths_is_400() {
 async fn import_file_error_does_not_stop_others() {
     let dir = tempdir().expect("tempdir");
     let (app, _client) = test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    let (status, events) = post_import(&app, vec!["data/missing.pcd", "data/scene.pcd"]).await;
+    let (status, events) =
+        post_import(&app, &token, vec!["data/missing.pcd", "data/scene.pcd"]).await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(events[0]["type"], "error");
@@ -396,9 +435,10 @@ async fn import_file_error_does_not_stop_others() {
 async fn import_cached_file_skips_progress_events() {
     let dir = tempdir().expect("tempdir");
     let (app, client) = test_app(&dir).await;
-    post_import(&app, vec!["data/scene.pcd"]).await;
+    let token = common::login_token(&app).await;
+    post_import(&app, &token, vec!["data/scene.pcd"]).await;
 
-    let (status, events) = post_import(&app, vec!["data/scene.pcd"]).await;
+    let (status, events) = post_import(&app, &token, vec!["data/scene.pcd"]).await;
 
     assert_eq!(status, StatusCode::OK);
     let types: Vec<&str> = events

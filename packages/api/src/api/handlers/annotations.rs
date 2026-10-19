@@ -6,16 +6,33 @@ use axum::{
 use serde_json::Value;
 use tracing::error;
 
+use crate::api::auth_extractor::AuthUser;
 use crate::application::validation::{
     ValidationFailure, format_validation_error_message, validate_annotation_document,
 };
 use crate::{AppState, api::errors::ApiError};
 
 pub async fn save_annotations(
+    auth: AuthUser,
     State(state): State<AppState>,
     document: Result<Json<Value>, JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let Json(document) = document.map_err(ApiError::from)?;
+    let Json(mut document) = document.map_err(ApiError::from)?;
+
+    // Авторство — серверное (ADR-020): клиенту не доверяем, перезаписываем из сессии.
+    document
+        .as_object_mut()
+        .ok_or_else(|| {
+            ApiError::BadRequest("Документ аннотаций должен быть JSON-объектом".to_string())
+        })?
+        .entry("export")
+        .or_insert_with(|| Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| ApiError::BadRequest("Поле export должно быть объектом".to_string()))?
+        .insert(
+            "annotator".to_string(),
+            Value::String(auth.0.username.clone()),
+        );
 
     match validate_annotation_document(&document) {
         Ok(()) => {}
@@ -36,6 +53,7 @@ pub async fn save_annotations(
 }
 
 pub async fn get_annotations(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Path(scene_id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {

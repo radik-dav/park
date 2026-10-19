@@ -10,9 +10,10 @@ use crate::domain::class_definition::{
     ClassDefinition, ClassValidationError, NewClassDefinition, UpdateClassDefinition,
     generate_class_id, is_valid_class_color, is_valid_class_id, is_valid_class_label,
 };
-use crate::{AppState, api::errors::ApiError};
+use crate::{AppState, api::auth_extractor::AuthUser, api::errors::ApiError};
 
 pub async fn list_classes(
+    _auth: AuthUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ClassDefinition>>, ApiError> {
     let classes = state.repo.list_classes().await?;
@@ -21,6 +22,7 @@ pub async fn list_classes(
 }
 
 pub async fn create_class(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Json(request): Json<NewClassDefinition>,
 ) -> Result<(StatusCode, Json<ClassDefinition>), ApiError> {
@@ -48,6 +50,7 @@ pub async fn create_class(
 }
 
 pub async fn update_class(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(request): Json<UpdateClassDefinition>,
@@ -65,6 +68,7 @@ pub async fn update_class(
 }
 
 pub async fn delete_class(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {

@@ -1,11 +1,15 @@
 // Интеграционные тесты: unwrap/expect допустимы (workspace-lints запрещают их в прод-коде).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod common;
+
 use axum::{
     body::{Body, to_bytes},
     http::{
         Request, StatusCode,
-        header::{ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN},
+        header::{
+            ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, ORIGIN,
+        },
     },
 };
 use serde_json::{Value, json};
@@ -13,10 +17,14 @@ use tempfile::tempdir;
 use tower::ServiceExt;
 
 async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT, dir.path(), None)
-        .await
-        .expect("build app")
+    common::test_app(dir).await
+}
+
+/// Приложение + валидный Bearer-токен bootstrap owner.
+async fn test_app_authed(dir: &tempfile::TempDir) -> (axum::Router, String) {
+    let app = test_app(dir).await;
+    let token = common::login_token(&app).await;
+    (app, token)
 }
 
 fn sample_document(scene_file_name: &str) -> Value {
@@ -64,15 +72,19 @@ fn assert_json_body(body: &str, expected_json: &Value, context: &str) {
 #[tokio::test]
 async fn post_then_get_annotations_roundtrip() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let (app, token) = test_app_authed(&dir).await;
 
     let payload = sample_document("scene-a.pcd");
+    // Сервер перезаписывает export.annotator из сессии (ADR-020).
+    let mut expected = payload.clone();
+    expected["export"] = json!({ "annotator": "owner" });
 
     let post_response = app
         .clone()
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -89,13 +101,14 @@ async fn post_then_get_annotations_roundtrip() {
     );
     assert_json_body(
         &post_body,
-        &payload,
+        &expected,
         "POST /api/annotations should return the saved annotation document",
     );
 
     let get_response = app
         .oneshot(
             Request::get("/api/annotations/scene-a.pcd")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -112,7 +125,7 @@ async fn post_then_get_annotations_roundtrip() {
     );
     assert_json_body(
         &get_body,
-        &payload,
+        &expected,
         "GET /api/annotations/:scene_id should return the stored annotation document",
     );
 }
@@ -120,7 +133,7 @@ async fn post_then_get_annotations_roundtrip() {
 #[tokio::test]
 async fn post_without_relative_path_returns_bad_request() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let (app, token) = test_app_authed(&dir).await;
 
     // Ветка uri схемно-валидна: документ проходит валидацию и падает на извлечении scene_id.
     let payload = json!({
@@ -136,6 +149,7 @@ async fn post_without_relative_path_returns_bad_request() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -162,11 +176,12 @@ async fn post_without_relative_path_returns_bad_request() {
 #[tokio::test]
 async fn get_unknown_scene_returns_not_found() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let (app, token) = test_app_authed(&dir).await;
 
     let response = app
         .oneshot(
             Request::get("/api/annotations/missing.pcd")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -193,12 +208,13 @@ async fn get_unknown_scene_returns_not_found() {
 #[tokio::test]
 async fn post_with_invalid_json_returns_api_error_payload() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let (app, token) = test_app_authed(&dir).await;
 
     let response = app
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::from(r#"{"scene": }"#))
                 .expect("request"),
         )
@@ -225,13 +241,14 @@ async fn post_with_invalid_json_returns_api_error_payload() {
 #[tokio::test]
 async fn post_with_wrong_content_type_returns_api_error_payload() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let (app, token) = test_app_authed(&dir).await;
     let payload = sample_document("scene-a.pcd");
 
     let response = app
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "text/plain")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -377,8 +394,72 @@ async fn post_internal_error_returns_stable_message() {
         }
     }
 
+    #[async_trait::async_trait]
+    impl pca_api::application::auth::AuthRepository for FailingRepository {
+        async fn count_users(&self) -> Result<i64, pca_api::application::auth::AuthError> {
+            unreachable!("в этом тесте вызывается только find_session_user")
+        }
+
+        async fn create_user(
+            &self,
+            _username: &str,
+            _password_hash: Option<&str>,
+            _role: pca_api::domain::user::Role,
+        ) -> Result<pca_api::domain::user::User, pca_api::application::auth::AuthError> {
+            unreachable!("в этом тесте вызывается только find_session_user")
+        }
+
+        async fn find_user_with_hash(
+            &self,
+            _username: &str,
+        ) -> Result<
+            Option<(pca_api::domain::user::User, Option<String>)>,
+            pca_api::application::auth::AuthError,
+        > {
+            unreachable!("в этом тесте вызывается только find_session_user")
+        }
+
+        async fn insert_session(
+            &self,
+            _token_sha256: &str,
+            _user_id: i64,
+            _expires_at: &str,
+        ) -> Result<(), pca_api::application::auth::AuthError> {
+            unreachable!("в этом тесте вызывается только find_session_user")
+        }
+
+        async fn find_session_user(
+            &self,
+            _token_sha256: &str,
+        ) -> Result<Option<pca_api::domain::user::User>, pca_api::application::auth::AuthError>
+        {
+            Ok(Some(pca_api::domain::user::User {
+                id: 1,
+                username: "owner".to_string(),
+                role: pca_api::domain::user::Role::Owner,
+            }))
+        }
+
+        async fn delete_session(
+            &self,
+            _token_sha256: &str,
+        ) -> Result<(), pca_api::application::auth::AuthError> {
+            unreachable!("в этом тесте вызывается только find_session_user")
+        }
+
+        async fn list_users(
+            &self,
+        ) -> Result<Vec<pca_api::domain::user::User>, pca_api::application::auth::AuthError>
+        {
+            unreachable!("в этом тесте вызывается только find_session_user")
+        }
+    }
+
     let dir = tempdir().expect("tempdir");
     let repo: std::sync::Arc<dyn pca_api::application::repository::AnnotationRepository> =
+        std::sync::Arc::new(FailingRepository);
+    // Auth-заглушка: любой токен авторизует фиксированного owner (issue #58).
+    let auth: std::sync::Arc<dyn pca_api::application::auth::AuthRepository> =
         std::sync::Arc::new(FailingRepository);
     let cloud_store = std::sync::Arc::new(pca_api::infrastructure::cloud_store::CloudStore::new(
         dir.path().join("clouds"),
@@ -387,6 +468,7 @@ async fn post_internal_error_returns_stable_message() {
         std::sync::Arc::new(pca_api::infrastructure::huggingface::HuggingFaceApiClient::new(None));
     let state = pca_api::AppState {
         repo: std::sync::Arc::clone(&repo),
+        auth,
         huggingface: std::sync::Arc::new(
             pca_api::application::huggingface::HuggingFaceService::new(
                 hf_client,
@@ -403,6 +485,7 @@ async fn post_internal_error_returns_stable_message() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer("stub-token"))
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -433,15 +516,9 @@ async fn post_internal_error_returns_stable_message() {
 #[tokio::test]
 async fn post_twice_increments_revision() {
     let dir = tempdir().expect("tempdir");
+    let app = test_app(&dir).await;
+    let token = common::login_token(&app).await;
     let database_url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let app = pca_api::build_app(
-        &database_url,
-        pca_api::DEFAULT_REVISION_LIMIT,
-        dir.path(),
-        None,
-    )
-    .await
-    .expect("build app");
     let payload = sample_document("scene-a.pcd");
 
     for attempt in 1..=2 {
@@ -450,6 +527,7 @@ async fn post_twice_increments_revision() {
             .oneshot(
                 Request::post("/api/annotations")
                     .header("content-type", "application/json")
+                    .header(AUTHORIZATION, common::bearer(&token))
                     .body(Body::from(payload.to_string()))
                     .expect("request"),
             )
@@ -539,7 +617,7 @@ async fn cors_preflight_rejects_unknown_origin() {
 #[tokio::test]
 async fn post_schema_invalid_document_returns_unprocessable_entity() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let (app, token) = test_app_authed(&dir).await;
 
     // shape без обязательного cuboid — JSON валиден, схема нарушена.
     let payload = json!({
@@ -557,6 +635,7 @@ async fn post_schema_invalid_document_returns_unprocessable_entity() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -591,16 +670,20 @@ async fn post_schema_invalid_document_returns_unprocessable_entity() {
 #[tokio::test]
 async fn post_example_annotation_document_roundtrips() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let (app, token) = test_app_authed(&dir).await;
 
     let payload: Value = serde_json::from_str(include_str!("../../../examples/annotation-v1.json"))
         .expect("example doc parses");
+    // Сервер перезаписывает export.annotator из сессии (ADR-020).
+    let mut expected = payload.clone();
+    expected["export"]["annotator"] = json!("owner");
 
     let post_response = app
         .clone()
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -616,7 +699,7 @@ async fn post_example_annotation_document_roundtrips() {
     );
     assert_json_body(
         &post_body,
-        &payload,
+        &expected,
         "POST should echo the saved example document",
     );
 }

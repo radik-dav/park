@@ -7,6 +7,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::AppState;
 
+pub mod auth_extractor;
 pub mod errors;
 pub mod handlers;
 
@@ -18,9 +19,17 @@ pub fn router(state: AppState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(allowed_origins)
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
-        .allow_headers([CONTENT_TYPE]);
+        .allow_headers([CONTENT_TYPE, axum::http::header::AUTHORIZATION]);
 
     Router::new()
+        // Единственный открытый endpoint; всё остальное — через AuthUser (ADR-020).
+        .route("/api/auth/login", post(handlers::auth::login))
+        .route("/api/auth/logout", post(handlers::auth::logout))
+        .route("/api/auth/me", get(handlers::auth::me))
+        .route(
+            "/api/users",
+            get(handlers::auth::list_users).post(handlers::auth::create_user),
+        )
         .route(
             "/api/annotations",
             post(handlers::annotations::save_annotations),

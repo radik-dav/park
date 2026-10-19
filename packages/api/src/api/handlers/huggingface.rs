@@ -14,7 +14,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use crate::domain::huggingface::{HfDatasetSummary, HfTreeEntry};
 use crate::domain::scene::SceneSummary;
-use crate::{AppState, api::errors::ApiError};
+use crate::{AppState, api::auth_extractor::AuthUser, api::errors::ApiError};
 
 #[derive(Deserialize)]
 pub struct SearchParams {
@@ -23,6 +23,7 @@ pub struct SearchParams {
 }
 
 pub async fn search(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Query(params): Query<SearchParams>,
 ) -> Result<Json<Vec<HfDatasetSummary>>, ApiError> {
@@ -38,6 +39,7 @@ pub struct TreeParams {
 }
 
 pub async fn tree(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Path((owner, name)): Path<(String, String)>,
     Query(params): Query<TreeParams>,
@@ -59,6 +61,7 @@ pub struct DownloadRequest {
 }
 
 pub async fn download(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Json(request): Json<DownloadRequest>,
 ) -> Result<Json<SceneSummary>, ApiError> {
@@ -82,6 +85,7 @@ pub struct ImportRequest {
 /// Отмена = разрыв соединения клиентом: receiver канала дропается вместе со
 /// стримом, оркестрация останавливается на ближайшей отправке события.
 pub async fn import(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Json(request): Json<ImportRequest>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
