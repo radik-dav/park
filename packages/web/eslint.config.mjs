@@ -39,17 +39,18 @@ export default tseslint.config(
     rules: { 'react-refresh/only-export-components': 'off' },
   },
   // Форсирование правил AGENTS.md (не полагаться на прозу):
-  // 1. Серверные вызовы — только в features/*/api, не из компонентов.
+  // 1. Серверные вызовы — только через shared/api/api-client.ts (apiFetch);
+  //    прямой fetch — только в самом api-client.
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/features/*/api/**'],
+    ignores: ['src/shared/api/**'],
     rules: {
       'no-restricted-globals': [
         'error',
         {
           name: 'fetch',
           message:
-            'fetch() разрешён только в features/*/api — см. packages/web/AGENTS.md, «Соглашения».',
+            'fetch() разрешён только в shared/api/api-client.ts; вызовы API — через apiFetch — см. packages/web/AGENTS.md, «Соглашения».',
         },
       ],
     },
