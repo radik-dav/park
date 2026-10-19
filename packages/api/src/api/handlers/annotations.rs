@@ -34,6 +34,13 @@ pub async fn save_annotations(
             Value::String(auth.0.username.clone()),
         );
 
+    // Ключ сцены нужен для ответа со статусом (автосброс review, issue #59).
+    let scene_key = crate::domain::scene::extract_scene_meta(&document)
+        .map(|meta| meta.scene_key)
+        .ok_or_else(|| {
+            ApiError::BadRequest("Отсутствует scene.sourcePointCloud.relativePath".to_string())
+        })?;
+
     match validate_annotation_document(&document) {
         Ok(()) => {}
         Err(ValidationFailure::Invalid(errors)) => {
@@ -47,7 +54,15 @@ pub async fn save_annotations(
         }
     }
 
-    let saved = state.repo.save(&document).await?;
+    let mut saved = state.repo.save(&document, Some(auth.0.id)).await?;
+
+    // Ответ += sceneStatus: UI сразу видит автосброс approved/in_review → draft.
+    if let Some(summary) = state.repo.find_scene_by_key(&scene_key).await? {
+        saved.as_object_mut().ok_or(ApiError::Internal)?.insert(
+            "sceneStatus".to_string(),
+            Value::String(summary.status.as_str().to_string()),
+        );
+    }
 
     Ok(Json(saved))
 }

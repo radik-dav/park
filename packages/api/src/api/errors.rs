@@ -39,6 +39,9 @@ impl From<RepositoryError> for ApiError {
             RepositoryError::ClassConflict => {
                 Self::Conflict("Класс с таким id или названием уже существует".to_string())
             }
+            RepositoryError::InvalidTransition => {
+                Self::UnprocessableEntity("Недопустимый переход статуса сцены".to_string())
+            }
             other => {
                 error!(error = %other, "Ошибка хранилища аннотаций");
                 Self::Internal

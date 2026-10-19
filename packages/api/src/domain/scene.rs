@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use crate::domain::review::SceneStatus;
+
 /// Метаданные сцены, извлечённые из JSON-документа аннотаций (схема v1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SceneMeta {
@@ -23,6 +25,8 @@ pub struct SceneSummary {
     pub source: String,
     pub object_count: i64,
     pub updated_at: String,
+    /// Статус разметки (issue #59).
+    pub status: SceneStatus,
 }
 
 /// Источник облака сцены; сейчас единственный — локальный файл пользователя.

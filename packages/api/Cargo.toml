@@ -64,3 +64,7 @@ path = "tests/huggingface_api.rs"
 [[test]]
 name = "auth_api"
 path = "tests/auth_api.rs"
+
+[[test]]
+name = "review_api"
+path = "tests/review_api.rs"

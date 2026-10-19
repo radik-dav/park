@@ -7,7 +7,7 @@
 
 Инструмент self-hosted; сейчас API и UI открыты всем, кто достучался до порта.
 M10 делает систему multi-user: нужна авторизация (сессии/токены), роли
-owner/annotator, аннотации с автором (`metadata.annotator` уже есть в схеме v1,
+owner/annotator, аннотации с автором (`export.annotator` уже есть в схеме v1,
 веб его не заполняет). CQRS упомянут в issue «по необходимости».
 
 Backend: axum 0.8, слои domain/application/infrastructure, порт
@@ -72,7 +72,7 @@ Web: 5 разрозненных `fetch`-call-сайтов (`features/*/api/*-api
 - `save_annotations` перезаписывает `metadata.annotator = auth_user.username`
   до валидации/сохранения (схема: строка, опционально — подстановка валидна).
 - Экспорт в UI подставляет текущего пользователя из auth-стора в
-  `metadata.annotator` (mapToAnnotationV1), чтобы локальный файл совпадал с
+  `export.annotator` (mapToAnnotationV1), чтобы локальный файл совпадал с
   серверным.
 
 ### 5. UI — экран логина

@@ -94,6 +94,14 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/scenes", get(handlers::scenes::list_scenes))
         .route("/api/scenes/{id}", delete(handlers::scenes::delete_scene))
+        .route(
+            "/api/scenes/{id}/status",
+            post(handlers::review::set_scene_status),
+        )
+        .route(
+            "/api/scenes/{id}/review-events",
+            get(handlers::review::list_review_events),
+        )
         .layer(cors_layer())
         .with_state(state)
 }

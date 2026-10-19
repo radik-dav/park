@@ -18,6 +18,7 @@ const SCENE: SceneSummary = {
   format: 'pcd',
   source: 'local-file',
   objectCount: 3,
+  status: 'draft',
   updatedAt: '2026-10-13T10:00:00Z',
 }
 
