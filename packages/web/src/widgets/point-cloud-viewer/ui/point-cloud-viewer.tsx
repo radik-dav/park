@@ -1,6 +1,7 @@
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { findClassById, useAnnotationClassesStore } from '@/features/annotation-classes'
 import { computePresetCameraPosition, useCameraPresetsStore } from '@/features/camera-presets'
+import { formatDistance, useMeasureDistanceStore } from '@/features/measure-distance'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -110,6 +111,7 @@ function detachTransformControls(controlInstance: TransformControls): void {
 export function PointCloudViewer(): ReactElement {
   const sceneData = usePointCloudViewerStore((state) => state.scene)
   const mountRef = useRef<HTMLDivElement>(null)
+  const measureLabelRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (sceneData === null || mountRef.current === null) {
@@ -208,8 +210,70 @@ export function PointCloudViewer(): ReactElement {
 
     const cuboidsMap = new Map<string, CuboidGroupPayload>()
     const raycaster = new THREE.Raycaster()
+    // Измерение расстояний (issue #57): попадание по точкам облака с
+    // масштабно-адаптивным порогом.
+    raycaster.params.Points.threshold = Math.max(boundingRadius / 100, 1e-3)
     const pointerNdc = new THREE.Vector2()
     let transformDraggingFlag = false
+
+    // Слой измерения: линия + маркеры на концах, перестраивается по стору.
+    const measureLayer = new THREE.Group()
+    measureLayer.name = 'measure-distance-root'
+    threeScene.add(measureLayer)
+    const measureAccentColor = 0x22d3ee
+    const measureMarkerRadius = Math.max(boundingRadius / 200, 1e-3)
+    const measureLabelNode = measureLabelRef.current
+
+    const measureDisposables: { dispose: () => void }[] = []
+
+    const clearMeasureLayer = (): void => {
+      for (const child of [...measureLayer.children]) {
+        measureLayer.remove(child)
+      }
+      for (const disposable of measureDisposables.splice(0)) {
+        disposable.dispose()
+      }
+    }
+
+    const syncMeasureVisualization = (): void => {
+      const measureState = useMeasureDistanceStore.getState()
+      renderer.domElement.style.cursor = measureState.isActive ? 'crosshair' : ''
+
+      clearMeasureLayer()
+      if (!measureState.isActive || measureState.pointA === null) {
+        return
+      }
+
+      const pointA = new THREE.Vector3(...measureState.pointA)
+      const markerGeometryA = new THREE.SphereGeometry(measureMarkerRadius, 12, 8)
+      const markerMaterialA = new THREE.MeshBasicMaterial({ color: measureAccentColor })
+      measureDisposables.push(markerGeometryA, markerMaterialA)
+      const markerA = new THREE.Mesh(markerGeometryA, markerMaterialA)
+      markerA.position.copy(pointA)
+      measureLayer.add(markerA)
+
+      if (measureState.pointB === null) {
+        return
+      }
+      const pointB = new THREE.Vector3(...measureState.pointB)
+      const markerGeometryB = new THREE.SphereGeometry(measureMarkerRadius, 12, 8)
+      const markerMaterialB = new THREE.MeshBasicMaterial({ color: measureAccentColor })
+      measureDisposables.push(markerGeometryB, markerMaterialB)
+      const markerB = new THREE.Mesh(markerGeometryB, markerMaterialB)
+      markerB.position.copy(pointB)
+      measureLayer.add(markerB)
+
+      const lineGeometry = new THREE.BufferGeometry().setFromPoints([pointA, pointB])
+      const lineMaterial = new THREE.LineBasicMaterial({
+        color: measureAccentColor,
+        depthTest: false,
+      })
+      measureDisposables.push(lineGeometry, lineMaterial)
+      const line = new THREE.Line(lineGeometry, lineMaterial)
+      line.renderOrder = 1
+      measureLayer.add(line)
+    }
+    syncMeasureVisualization()
 
     transformControls.addEventListener('dragging-changed', (evtSignalDragging: unknown): void => {
       const unwrapDraggingBoolUnknown = evtSignalDragging as { value?: boolean }
@@ -328,11 +392,44 @@ export function PointCloudViewer(): ReactElement {
       useCameraPresetsStore.getState().consumeCameraPreset(pending.seq)
     })
 
+    const unsubscribeMeasureDistance = useMeasureDistanceStore.subscribe(() => {
+      syncMeasureVisualization()
+    })
+
     let animationFrameLoopIdVal = 0
+    const projectedMeasureMidpoint = new THREE.Vector3()
     const renderAnimationLoopIteration = (): void => {
       animationFrameLoopIdVal = requestAnimationFrame(renderAnimationLoopIteration)
       controls.update()
       renderer.render(threeScene, camera)
+
+      // HTML-подпись измерения у середины линии (проекция каждый кадр).
+      if (measureLabelNode !== null) {
+        const measureState = useMeasureDistanceStore.getState()
+        const { isActive, pointA, pointB } = measureState
+        if (isActive && pointA !== null && pointB !== null) {
+          projectedMeasureMidpoint
+            .set(
+              (pointA[0] + pointB[0]) / 2,
+              (pointA[1] + pointB[1]) / 2,
+              (pointA[2] + pointB[2]) / 2
+            )
+            .project(camera)
+          const screenX = ((projectedMeasureMidpoint.x + 1) / 2) * width
+          const screenY = ((1 - projectedMeasureMidpoint.y) / 2) * height
+          const distance = Math.hypot(
+            pointB[0] - pointA[0],
+            pointB[1] - pointA[1],
+            pointB[2] - pointA[2]
+          )
+          measureLabelNode.style.display = ''
+          measureLabelNode.style.left = `${String(screenX)}px`
+          measureLabelNode.style.top = `${String(screenY)}px`
+          measureLabelNode.textContent = formatDistance(distance)
+        } else {
+          measureLabelNode.style.display = 'none'
+        }
+      }
     }
     renderAnimationLoopIteration()
 
@@ -377,6 +474,19 @@ export function PointCloudViewer(): ReactElement {
         pointerNdc.x = ((pointerUpCaptured.clientX - domRectBBox.left) / domRectBBox.width) * 2 - 1
         pointerNdc.y = (-(pointerUpCaptured.clientY - domRectBBox.top) / domRectBBox.height) * 2 + 1
         raycaster.setFromCamera(pointerNdc, camera)
+
+        // Режим измерения (issue #57): клик ставит точку по облаку,
+        // выделение боксов пропускаем.
+        if (useMeasureDistanceStore.getState().isActive) {
+          const measureHit = raycaster.intersectObject(points, false)[0]
+          if (measureHit !== undefined) {
+            useMeasureDistanceStore
+              .getState()
+              .setMeasurePoint([measureHit.point.x, measureHit.point.y, measureHit.point.z])
+          }
+          return
+        }
+
         const orderedRaycastIntersectionHitsDesc = raycaster.intersectObjects(pickMeshes, true)
         const firstHitCuboidIntersect = orderedRaycastIntersectionHitsDesc.find(
           (intersectionOutcome) => intersectionOutcome.object.userData['cuboidId'] !== undefined
@@ -396,6 +506,9 @@ export function PointCloudViewer(): ReactElement {
       unsubscribeAnnotations()
       unsubscribeClasses()
       unsubscribeCameraPresets()
+      unsubscribeMeasureDistance()
+      clearMeasureLayer()
+      threeScene.remove(measureLayer)
       detachTransformControls(transformControls)
       threeScene.remove(transformOverlayAsObject3d)
       transformControls.dispose()
@@ -420,6 +533,12 @@ export function PointCloudViewer(): ReactElement {
   return (
     <div className="relative h-full min-h-[320px] w-full bg-[#0f1115]">
       <div ref={mountRef} className="absolute inset-0" />
+      <div
+        ref={measureLabelRef}
+        data-testid="measure-distance-label"
+        className="pointer-events-none absolute rounded border border-edge bg-surface px-1.5 py-0.5 text-xs font-medium text-accent"
+        style={{ display: 'none', transform: 'translate(-50%, -130%)' }}
+      />
     </div>
   )
 }
