@@ -14,7 +14,7 @@ interface ExportedCuboidItem {
 }
 
 test('критический путь: импорт сцены → аннотирование → экспорт JSON', async ({ page }) => {
-  // Backend в e2e не поднят — справочник классов мокаем (issue #53).
+  // Справочник классов мокаем, чтобы тест не зависел от наполнения БД (issue #53).
   await page.route('**/api/classes', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
@@ -29,6 +29,13 @@ test('критический путь: импорт сцены → анноти�
   })
 
   await page.goto('/')
+
+  // Шаг 0 (issue #58): API защищён — входим под bootstrap owner
+  // (PCA_OWNER_PASSWORD=e2e-owner-password задан в playwright.config.ts).
+  await expect(page.getByRole('heading', { name: 'Point Cloud Annotator' })).toBeVisible()
+  await page.getByLabel('Имя пользователя').fill('owner')
+  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByRole('button', { name: 'Войти' }).click()
 
   await expect(
     page.getByRole('heading', { level: 1, name: 'Приложение разметки облаков точек' })
