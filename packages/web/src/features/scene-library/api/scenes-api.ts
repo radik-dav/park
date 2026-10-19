@@ -1,9 +1,9 @@
-import { buildApiUrl } from '@/shared/api'
+import { apiFetch } from '@/shared/api'
 
 import type { SceneSummary } from '../model/scene-summary'
 
 export async function fetchScenes(): Promise<SceneSummary[]> {
-  const response = await fetch(buildApiUrl('/api/scenes'))
+  const response = await apiFetch('/api/scenes')
 
   if (!response.ok) {
     throw new Error('Не удалось загрузить список сцен')
@@ -13,7 +13,7 @@ export async function fetchScenes(): Promise<SceneSummary[]> {
 }
 
 export async function deleteSceneRequest(id: number): Promise<void> {
-  const response = await fetch(buildApiUrl(`/api/scenes/${String(id)}`), {
+  const response = await apiFetch(`/api/scenes/${String(id)}`, {
     method: 'DELETE',
   })
 

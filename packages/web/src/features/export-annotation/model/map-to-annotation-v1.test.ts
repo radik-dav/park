@@ -93,4 +93,31 @@ describe('mapToAnnotationV1', () => {
     expect(document.objects).toHaveLength(0)
     expectValidAnnotationV1(document)
   })
+
+  it('пишет export.annotator, когда пользователь известен (issue #58)', () => {
+    const document = mapToAnnotationV1({
+      sceneId: 'scene-auth',
+      fileName: 'auth.pcd',
+      format: 'pcd',
+      classes: [],
+      cuboids: [],
+      annotator: 'owner',
+    })
+
+    expect(document.export.annotator).toBe('owner')
+    expectValidAnnotationV1(document)
+  })
+
+  it('без пользователя поле export.annotator отсутствует', () => {
+    const document = mapToAnnotationV1({
+      sceneId: 'scene-auth',
+      fileName: 'auth.pcd',
+      format: 'pcd',
+      classes: [],
+      cuboids: [],
+    })
+
+    expect('annotator' in document.export).toBe(false)
+    expectValidAnnotationV1(document)
+  })
 })

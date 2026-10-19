@@ -1,4 +1,4 @@
-import { buildApiUrl } from '@/shared/api'
+import { apiFetch } from '@/shared/api'
 
 import type { ClassDefinition } from '@/entities/annotation-class'
 
@@ -15,7 +15,7 @@ async function extractErrorMessage(response: Response, fallback: string): Promis
 }
 
 export async function fetchClasses(): Promise<ClassDefinition[]> {
-  const response = await fetch(buildApiUrl('/api/classes'))
+  const response = await apiFetch('/api/classes')
 
   if (!response.ok) {
     throw new Error('Не удалось загрузить список классов')
@@ -29,7 +29,7 @@ export async function createClassRequest(input: {
   color: string
   id?: string
 }): Promise<ClassDefinition> {
-  const response = await fetch(buildApiUrl('/api/classes'), {
+  const response = await apiFetch('/api/classes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -46,7 +46,7 @@ export async function updateClassRequest(
   id: string,
   input: { label: string; color: string }
 ): Promise<ClassDefinition> {
-  const response = await fetch(buildApiUrl(`/api/classes/${id}`), {
+  const response = await apiFetch(`/api/classes/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -60,7 +60,7 @@ export async function updateClassRequest(
 }
 
 export async function deleteClassRequest(id: string): Promise<void> {
-  const response = await fetch(buildApiUrl(`/api/classes/${id}`), {
+  const response = await apiFetch(`/api/classes/${id}`, {
     method: 'DELETE',
   })
 

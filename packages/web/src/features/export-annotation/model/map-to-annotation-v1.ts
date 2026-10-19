@@ -56,6 +56,8 @@ export interface AnnotationV1 {
       readonly name: string
       readonly version: string
     }
+    /** Идентификатор аннотатора (issue #58); absent, если пользователь неизвестен. */
+    readonly annotator?: string
   }
   readonly scene: AnnotationScene
   /** Снимок использованных классов — документ самодостаточен по схеме v1. */
@@ -69,10 +71,12 @@ export interface MapToAnnotationV1Input {
   readonly sceneId: string
   readonly fileName: string
   readonly format: PointCloudFormat
+  /** Username текущего пользователя (из auth-стора на call-сайте). */
+  readonly annotator?: string | undefined
 }
 
 export function mapToAnnotationV1(input: MapToAnnotationV1Input): AnnotationV1 {
-  const { cuboids, classes, sceneId, fileName, format } = input
+  const { cuboids, classes, sceneId, fileName, format, annotator } = input
 
   const classById = new Map(classes.map((item) => [item.id, item]))
   const usedIds = new Set(cuboids.map((cuboid) => cuboid.classId).filter((id) => classById.has(id)))
@@ -88,6 +92,7 @@ export function mapToAnnotationV1(input: MapToAnnotationV1Input): AnnotationV1 {
         name: 'point-cloud-app',
         version: '0.1.0',
       },
+      ...(annotator !== undefined ? { annotator } : {}),
     },
     scene: {
       id: sceneId,
