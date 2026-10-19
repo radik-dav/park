@@ -7,6 +7,7 @@ import {
   ImportFromHuggingFaceDialog,
 } from '@/features/import-from-huggingface'
 import { OpenSceneButton, type OpenHfSceneTarget } from '@/features/open-scene'
+import { StatusBadge } from '@/features/review-workflow'
 import { useSceneLibraryStore } from '@/features/scene-library'
 import { Button } from '@/shared/ui/button'
 import { EmptyState } from '@/shared/ui/empty-state'
@@ -69,7 +70,10 @@ export function SceneLibraryPage({
             {scenes.map((scene) => (
               <li key={scene.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-raised">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm text-fg">{scene.fileName}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm text-fg">{scene.fileName}</span>
+                    <StatusBadge status={scene.status} />
+                  </div>
                   <div className="text-xs text-muted">
                     {scene.format.toUpperCase()} · объектов: {scene.objectCount} ·{' '}
                     {formatRelativeTime(scene.updatedAt)}
