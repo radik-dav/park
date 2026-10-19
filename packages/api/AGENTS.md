@@ -18,25 +18,43 @@ cargo run -p pca-api --bin import-storage -- --storage-path ./storage  # одн�
 ```
 src/
   main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит),
-                        # STORAGE_PATH (./storage; clouds/ — кеш облаков), HF_TOKEN (опционально)
-  lib.rs                # AppState { repo, huggingface, cloud_store }, async build_app(database_url, revision_limit, storage_path, hf_token)
-  domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry, ImportEvent
+                        # STORAGE_PATH (./storage; clouds/ — кеш облаков), HF_TOKEN (опционально),
+                        # PCA_OWNER_USERNAME / PCA_OWNER_PASSWORD (bootstrap owner), PCA_CORS_ORIGINS (CORS-allowlist)
+  lib.rs                # AppState { repo, auth, huggingface, cloud_store }, async build_app(database_url, revision_limit, storage_path, hf_token, owner_bootstrap)
+  domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry, ImportEvent;
+                        # user.rs: User, Role (owner/annotator)
   application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
+                        # auth.rs: трейт AuthRepository, AuthError, hash_password/verify_password (argon2id), issue_token, sha256_hex;
                         # validation.rs: валидация документов по схеме v1 (jsonschema);
                         # huggingface.rs: HuggingFaceService (оркестрация импорта, import_one/import_many)
-  infrastructure/       # sqlite.rs (SqliteAnnotationRepository), import.rs (import_storage_dir),
+  infrastructure/       # sqlite.rs (SqliteAnnotationRepository: AnnotationRepository + AuthRepository), import.rs (import_storage_dir),
                         # huggingface.rs (трейт HuggingFaceClient + reqwest, download_file_streaming),
                         # cloud_store.rs (CloudStore, write_streaming: .part + rename)
-  api/                  # router + CORS, errors (ApiError), handlers/{annotations,classes,revisions,scenes,huggingface}.rs
+  api/                  # router + CORS (PCA_CORS_ORIGINS), errors (ApiError), auth_extractor.rs (AuthUser, RequireOwner),
+                        # handlers/{auth,annotations,classes,revisions,scenes,huggingface}.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
-migrations/             # sqlx-миграции (0001_init.sql … 0005_class_definitions.sql), применяются при старте
+migrations/             # sqlx-миграции (0001_init.sql … 0006_users_sessions.sql), применяются при старте
 ```
+
+## Аутентификация (ADR-020, issue #58)
+
+- Все маршруты, кроме `POST /api/auth/login`, требуют `Authorization: Bearer <token>` —
+  extractor `AuthUser` (401); `RequireOwner` для `GET/POST /api/users` (403 annotator).
+- `users` (password_hash argon2id, nullable; `external_subject` — шов OIDC) и `sessions`
+  (sha256 токена, TTL 30 дней, FK cascade). Bootstrap owner при пустой таблице users.
+- `save_annotations` перезаписывает `export.annotator` из сессии (серверное авторство).
+- Новые защищённые handlers: первый параметр `_auth: AuthUser` (или `RequireOwner`).
 
 ## API (MVP)
 
+- `POST /api/auth/login` `{ username, password }` → `{ token, user }` — единственный открытый endpoint (401 «Неверное имя пользователя или пароль»)
+- `POST /api/auth/logout` — инвалидация сессии (best-effort, всегда 200)
+- `GET /api/auth/me` → `{ user }` — текущий пользователь по токену
+- `GET /api/users` / `POST /api/users` `{ username, password, role? }` — управление аккаунтами (только owner; 403 annotator, 409 дубликат, 400 невалидная роль)
 - `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`;
   upsert сцены + документа в одной транзакции, инкремент `revision`; документ валидируется по
-  схеме v1 — невалидный отклоняется 422 с перечнем нарушений, модуль `application/validation.rs`)
+  схеме v1 — невалидный отклоняется 422 с перечнем нарушений, модуль `application/validation.rs`;
+  `export.annotator` перезаписывается из сессии)
 - `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
 - `GET /api/scenes` — реестр сцен (SceneSummary[], сортировка updated_at DESC)
 - `DELETE /api/scenes/{id}` — удалить сцену и её аннотации (204; 404, если нет)

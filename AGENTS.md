@@ -70,8 +70,12 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 ## Env
 
-- Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит), `STORAGE_PATH` (по умолчанию `./storage`; `clouds/` — кеш облаков), `HF_TOKEN` (опционально).
+- Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит), `STORAGE_PATH` (по умолчанию `./storage`; `clouds/` — кеш облаков), `HF_TOKEN` (опционально), `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD` (bootstrap owner при первом старте; пароль не задан → генерируется и печатается в лог один раз), `PCA_CORS_ORIGINS` (CORS-allowlist через запятую; дефолт `http://localhost:5173, http://127.0.0.1:5173`).
 - Frontend: `VITE_ANNOTATION_API_BASE_URL` (в dev по умолчанию `http://localhost:8080`, в проде — относительный `/api`).
+
+## Аутентификация (ADR-020)
+
+Все endpoints, кроме `POST /api/auth/login`, требуют `Authorization: Bearer <token>` (сессии в SQLite, TTL 30 дней). Роли: `owner` (всё + `GET/POST /api/users`) и `annotator`. Авторство аннотаций проставляет сервер (`export.annotator` из сессии). Web: вызовы API только через `apiFetch` (`shared/api/api-client.ts`), экран логина — `features/auth`. Шов под OIDC заложен (`users.external_subject`, nullable `password_hash`).
 
 ## Roadmap (НЕ реализовано — не описывать как текущее)
 

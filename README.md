@@ -107,6 +107,15 @@ corepack pnpm dev
 - Боковая панель аннотаций сворачивается кнопкой **«Скрыть панель»**.
 - **Библиотека сцен**: при запуске (если реестр непуст) или по кнопке в шапке показывает размеченные сцены; открытие сцены — выбором того же файла с диска, удаление — с подтверждением.
 
+## Аутентификация
+
+API и UI закрыты: все endpoints, кроме `POST /api/auth/login`, требуют сессионный токен (`Authorization: Bearer`). При первом старте с пустой базой создаётся bootstrap-пользователь **owner**:
+
+- задайте `PCA_OWNER_PASSWORD` (и опционально `PCA_OWNER_USERNAME`, по умолчанию `owner`) **до** первого запуска;
+- если пароль не задан, он генерируется и печатается в лог API один раз — сменить его можно только пересоздав пользователя, поэтому для реального развёртывания задавайте явно.
+
+Owner управляет аккаунтами аннотаторов через API (`GET/POST /api/users`); роли: `owner` (всё + управление пользователями) и `annotator` (разметка). Авторство аннотаций проставляется сервером из сессии (`export.annotator`), клиенту не доверяем. Токен живёт 30 дней и хранится в localStorage; кнопка выхода — в шапке приложения.
+
 ## Архитектура
 
 Монорепозиторий: **pnpm workspaces** (web, shared, wasm) + **Cargo workspace** (api, wasm).
@@ -116,7 +125,7 @@ corepack pnpm dev
 | `packages/web` | React 19, Vite 8, TS strict, Zustand 5, Tailwind 4, Three.js | UI: импорт, 3D-вьювер, панель аннотаций (FSD) |
 | `packages/shared` | TypeScript | Общие константы (лимит размера файла) |
 | `packages/wasm` | Rust → WASM (wasm-pack) | Парсинг `.pcd` / `.ply` / `.las` / `.laz` |
-| `packages/api` | Rust, Axum 8, sqlx (SQLite) | REST API: `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `GET /api/scenes/{id}/cloud`, `DELETE /api/scenes/{id}`, `GET /api/huggingface/search`, `GET /api/huggingface/datasets/{owner}/{name}/tree`, `POST /api/huggingface/download`; хранилище SQLite + кеш облаков на FS |
+| `packages/api` | Rust, Axum 8, sqlx (SQLite) | REST API: auth (`POST /api/auth/login`, `logout`, `GET /api/auth/me`, `GET/POST /api/users`), `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `GET /api/scenes/{id}/cloud`, `DELETE /api/scenes/{id}`, `GET /api/huggingface/search`, `GET /api/huggingface/datasets/{owner}/{name}/tree`, `POST /api/huggingface/download`; хранилище SQLite + кеш облаков на FS |
 
 **Парсинг облаков точек выполняется только на стороне браузера в WebAssembly-модуле** (`packages/wasm`, крейты на Rust): PCD/PLY парсятся вручную, LAS/LAZ — через крейт `las` c поддержкой laszip-декомпрессии. Благодаря WASM тяжёлые файлы (до 512 МБ) не блокируют UI и не требуют пересылки на сервер для отображения. После правок парсера пересобирайте модуль: `corepack pnpm -F wasm build`.
 
@@ -154,6 +163,9 @@ Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) �
 |---|---|---|---|
 | `DATABASE_URL` | api | `sqlite:./storage/pca.db` | Строка подключения SQLite (файл БД с аннотациями и сценами) |
 | `PORT` | api | `8080` | Порт backend |
+| `PCA_OWNER_USERNAME` | api | `owner` | Имя bootstrap-пользователя owner (при первом старте с пустой БД) |
+| `PCA_OWNER_PASSWORD` | api | сгенерированный (печатается в лог один раз) | Пароль bootstrap owner — задавайте явно для реального развёртывания |
+| `PCA_CORS_ORIGINS` | api | `http://localhost:5173, http://127.0.0.1:5173` | CORS-allowlist origin'ов UI (через запятую) |
 | `VITE_ANNOTATION_API_BASE_URL` | web | `http://localhost:8080` в dev | Base URL API аннотаций |
 
 ## Лицензия
