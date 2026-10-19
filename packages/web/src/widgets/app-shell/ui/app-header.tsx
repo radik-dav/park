@@ -4,6 +4,7 @@ import type { ReactElement } from 'react'
 import { ExportAnnotationButton } from '@/features/export-annotation'
 import { ExportKittiButton } from '@/features/export-kitti'
 import { ExportNuscenesButton } from '@/features/export-nuscenes'
+import { CameraPresetButtons } from '@/features/camera-presets'
 import { ThemeToggleButton } from '@/features/theme'
 import { IconButton } from '@/shared/ui/icon-button'
 import { ToolbarDivider } from '@/shared/ui/toolbar'
@@ -57,6 +58,8 @@ export function AppHeader({
         <IconButton label="Повторить (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo}>
           <Redo2 size={16} aria-hidden="true" />
         </IconButton>
+        <ToolbarDivider />
+        <CameraPresetButtons />
         <ToolbarDivider />
         <ThemeToggleButton />
         <IconButton
