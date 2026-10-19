@@ -591,3 +591,52 @@ hit-мешам боксов; облако точек в picking не участ�
 - ✅ Конфликтов с выделением/манипулятором нет по построению (явная ветка).
 - ⚠️ На разреженных облаках попадание в точку сложнее — threshold тюнингуем.
 - ⚠️ Одно измерение за раз; ленточка измерений — отдельная задача.
+
+
+## ADR-020: Аутентификация — локальные аккаунты, Bearer-сессии, серверное авторство
+
+**Status:** Accepted  
+**Date:** 2026-10-19  
+
+### Context
+
+Issue #58 (M10): API и UI были открыты всем, кто достучался до порта; авторство
+аннотаций не фиксировалось. Нужны аккаунты owner/annotator и закрытие всех
+endpoints, но без превращения self-hosted MVP в enterprise-SSO.
+
+### Decision
+
+- **Локальные пользователи + сессии в SQLite:** таблицы `users`
+  (`password_hash` argon2id PHC, nullable; `external_subject TEXT UNIQUE NULL`)
+  и `sessions` (хранится `sha256` токена, TTL 30 дней, каскадное удаление).
+  Nullable-хеш + external_subject — шов под OIDC: внешний пользователь без
+  локального пароля, своя сессия выдаётся после callback; роутинг и UI
+  расширяются (`/api/auth/oidc/start`, кнопка «Войти через SSO») без смены
+  механизма сессий.
+- **Endpoints:** `POST /api/auth/login` (единственный открытый) →
+  `{token, user}`; `POST /api/auth/logout`; `GET /api/auth/me`;
+  `GET/POST /api/users` — только owner. Все остальные маршруты требуют
+  `Authorization: Bearer` (extractor `AuthUser`, `RequireOwner` для /api/users).
+- **Bootstrap owner:** при пустой таблице users создаётся из
+  `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD`; пароль не задан → генерируется и
+  печатается в лог один раз.
+- **Авторство серверное:** `save_annotations` перезаписывает
+  `export.annotator = auth_user.username` до валидации схемы — клиенту нельзя
+  верить. UI тоже подставляет username в экспорт (mapToAnnotationV1), чтобы
+  локальный файл совпадал с серверным.
+- **Web:** `shared/api/api-client.ts` (`apiFetch`: Bearer из localStorage
+  `pca.auth.token`, 401 → logout + экран логина; прямой fetch запрещён линтером
+  вне api-client), `features/auth` (стор, LoginView, app-view += 'login'),
+  все API-модули переведены на apiFetch.
+- **CORS по env:** `PCA_CORS_ORIGINS` (через запятую), дефолт — dev :5173.
+- **Отклонено:** JWT (нужна инвалидация → те же сессии, но сложнее), CQRS/
+  разделение команд (оверхед для двух ролей), внешний IdP как обязательный
+  (self-hosted MVP должен стартовать без интернета).
+
+### Consequences
+
+- ✅ API и UI закрыты без авторизации; авторство аннотаций — серверное.
+- ✅ Миграция к OIDC не ломает сессии и схему БД (шов заложен).
+- ⚠️ Токен в localStorage уязвим к XSS-угону — принято (React экранирует,
+  dangerouslySetInnerHTML нет); httpOnly-cookie — возможное усиление позже.
+- ⚠️ Нет смены пароля и удаления пользователей в UI — отдельная задача.
