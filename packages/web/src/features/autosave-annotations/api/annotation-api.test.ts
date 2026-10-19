@@ -2,6 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { loadAnnotations, saveAnnotations } from './annotation-api'
 
+interface FetchCallInit {
+  readonly method?: string
+  readonly headers: Headers
+  readonly body?: string
+}
+
+function lastCallInit(fetchMock: ReturnType<typeof vi.fn>): FetchCallInit {
+  const call = fetchMock.mock.calls[0]
+  if (call === undefined) {
+    throw new Error('fetch не вызывался')
+  }
+  return call[1] as FetchCallInit
+}
+
 describe('saveAnnotations', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -19,11 +33,11 @@ describe('saveAnnotations', () => {
 
     const result = await saveAnnotations({ formatVersion: '1.0.0' })
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/annotations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ formatVersion: '1.0.0' }),
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/annotations',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ formatVersion: '1.0.0' }) })
+    )
+    expect(lastCallInit(fetchMock).headers.get('Content-Type')).toBe('application/json')
     expect(result).toEqual({ ok: true })
   })
 
@@ -40,11 +54,10 @@ describe('saveAnnotations', () => {
 
     await saveAnnotations({ formatVersion: '1.0.0' })
 
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/api/annotations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ formatVersion: '1.0.0' }),
-    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8080/api/annotations',
+      expect.objectContaining({ method: 'POST' })
+    )
   })
 })
 
@@ -70,7 +83,10 @@ describe('loadAnnotations', () => {
 
     await loadAnnotations(sceneId)
 
-    expect(fetchMock).toHaveBeenCalledWith(`/api/annotations/${encodeURIComponent(sceneId)}`)
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/annotations/${encodeURIComponent(sceneId)}`,
+      expect.objectContaining({})
+    )
   })
 
   it('использует configured base URL для GET запроса', async () => {
@@ -87,7 +103,8 @@ describe('loadAnnotations', () => {
     await loadAnnotations(sceneId)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      `http://localhost:8080/api/annotations/${encodeURIComponent(sceneId)}`
+      `http://localhost:8080/api/annotations/${encodeURIComponent(sceneId)}`,
+      expect.objectContaining({})
     )
   })
 

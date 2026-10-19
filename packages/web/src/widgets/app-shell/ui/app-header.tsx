@@ -1,6 +1,15 @@
-import { Library, PanelRight, PanelRightClose, PencilRuler, Redo2, Undo2 } from 'lucide-react'
+import {
+  Library,
+  LogOut,
+  PanelRight,
+  PanelRightClose,
+  PencilRuler,
+  Redo2,
+  Undo2,
+} from 'lucide-react'
 import type { ReactElement } from 'react'
 
+import { useAuthStore } from '@/features/auth'
 import { ExportAnnotationButton } from '@/features/export-annotation'
 import { ExportKittiButton } from '@/features/export-kitti'
 import { ExportNuscenesButton } from '@/features/export-nuscenes'
@@ -30,6 +39,8 @@ export function AppHeader({
   const redo = useCuboidAnnotationStore((state) => state.redo)
   const canUndo = useCuboidAnnotationStore((state) => state.undoStack.length > 0)
   const canRedo = useCuboidAnnotationStore((state) => state.redoStack.length > 0)
+  const user = useAuthStore((state) => state.user)
+  const logout = useAuthStore((state) => state.logout)
 
   return (
     <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-edge bg-surface px-3">
@@ -64,6 +75,21 @@ export function AppHeader({
         <MeasureDistanceButton />
         <ToolbarDivider />
         <ThemeToggleButton />
+        <ToolbarDivider />
+        {user !== null ? (
+          <span className="px-1 text-xs text-muted" title={`Роль: ${user.role}`}>
+            {user.username}
+          </span>
+        ) : null}
+        <IconButton
+          label="Выйти"
+          onClick={() => {
+            void logout()
+          }}
+        >
+          <LogOut size={16} aria-hidden="true" />
+        </IconButton>
+        <ToolbarDivider />
         <IconButton
           label={isSidebarVisible ? 'Скрыть панель' : 'Показать панель'}
           aria-pressed={isSidebarVisible}

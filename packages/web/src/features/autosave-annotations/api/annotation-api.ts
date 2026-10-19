@@ -1,9 +1,9 @@
-import { buildApiUrl } from '@/shared/api'
+import { apiFetch } from '@/shared/api'
 
 export async function saveAnnotations<TDocument extends object>(
   document: TDocument
 ): Promise<TDocument> {
-  const response = await fetch(buildApiUrl('/api/annotations'), {
+  const response = await apiFetch('/api/annotations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(document),
@@ -19,7 +19,7 @@ export async function saveAnnotations<TDocument extends object>(
 export async function loadAnnotations<TDocument extends object>(
   sceneId: string
 ): Promise<TDocument | null> {
-  const response = await fetch(buildApiUrl(`/api/annotations/${encodeURIComponent(sceneId)}`))
+  const response = await apiFetch(`/api/annotations/${encodeURIComponent(sceneId)}`)
 
   if (response.status === 404) {
     return null

@@ -1,11 +1,11 @@
-import { buildApiUrl } from '@/shared/api'
+import { apiFetch } from '@/shared/api'
 
 import { parseSseStream } from '../lib/parse-sse-stream'
 import type { HfDatasetSummary, HfTreeEntry, ImportEvent } from '../model/types'
 
 export async function searchHfDatasets(query: string, limit = 20): Promise<HfDatasetSummary[]> {
-  const response = await fetch(
-    buildApiUrl(`/api/huggingface/search?q=${encodeURIComponent(query)}&limit=${String(limit)}`)
+  const response = await apiFetch(
+    `/api/huggingface/search?q=${encodeURIComponent(query)}&limit=${String(limit)}`
   )
 
   if (!response.ok) {
@@ -20,10 +20,8 @@ export async function fetchHfTree(
   name: string,
   path: string
 ): Promise<HfTreeEntry[]> {
-  const response = await fetch(
-    buildApiUrl(
-      `/api/huggingface/datasets/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/tree?path=${encodeURIComponent(path)}`
-    )
+  const response = await apiFetch(
+    `/api/huggingface/datasets/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/tree?path=${encodeURIComponent(path)}`
   )
 
   if (!response.ok) {
@@ -43,7 +41,7 @@ export async function startHfImport(
   paths: string[],
   signal: AbortSignal
 ): Promise<AsyncGenerator<ImportEvent>> {
-  const response = await fetch(buildApiUrl('/api/huggingface/import'), {
+  const response = await apiFetch('/api/huggingface/import', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ owner, dataset, paths }),

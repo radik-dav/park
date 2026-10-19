@@ -80,7 +80,7 @@ src/
 
 ## Соглашения
 
-- Серверные вызовы — только в `features/*/api` (fetch, base URL из `shared/api/base-url.ts`), не из компонентов.
+- Серверные вызовы — только через `apiFetch` из `shared/api/api-client.ts` (Bearer-токен, 401 → logout), в `features/*/api`; прямой fetch — только в самом api-client, не из компонентов.
 - Ошибки, видимые пользователю, — на русском.
 - Naming: файлы kebab-case, компоненты PascalCase.tsx, сторы `use{Name}Store`.
 - Тесты требуют собранного `@pca/wasm` (артефакты wasm-pack не коммитятся) — CI собирает wasm перед vitest.
