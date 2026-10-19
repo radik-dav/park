@@ -8,7 +8,9 @@ import {
 } from '../model/use-cuboid-annotation-store'
 import { ClassesManagerDialog, ClassSelect } from '@/features/annotation-classes'
 import { KeyboardShortcutsHint } from '@/features/keyboard-shortcuts'
+import { Button } from '@/shared/ui/button'
 import { Panel } from '@/shared/ui/panel'
+import { Copy } from 'lucide-react'
 
 import { CuboidAnnotationListPanel } from './cuboid-annotation-list-panel'
 
@@ -97,6 +99,17 @@ export function CuboidAnnotationSidebar(): ReactElement {
             }}
           />
           <EulerDegreesField cuboidAnnotation={selectedCuboid} />
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              useCuboidAnnotationStore.getState().duplicateCuboid(selectedCuboid.id)
+            }}
+          >
+            <Copy size={14} aria-hidden="true" />
+            Дублировать (Ctrl+D)
+          </Button>
         </div>
       ) : null}
 

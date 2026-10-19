@@ -1,6 +1,8 @@
 import type { CuboidAnnotation, EulerRadiansTuple, Vec3Tuple } from '@/entities/cuboid-annotation'
 import { create } from 'zustand'
 
+import { computeDuplicateOffset } from '../lib/compute-duplicate-offset'
+
 export type TransformControlMode = 'translate' | 'rotate' | 'scale'
 
 /** Глубина истории отмены (по мотивам общепринятых редакторов). */
@@ -31,6 +33,7 @@ interface CuboidAnnotationWidgetState {
     cuboid: Omit<CuboidAnnotation, 'id'> & Partial<Pick<CuboidAnnotation, 'id'>>
   ) => string
   removeCuboid: (id: string) => void
+  duplicateCuboid: (id: string) => string | null
   selectCuboid: (id: string | null) => void
   setTransformMode: (mode: TransformControlMode) => void
   updateCuboidClass: (id: string, classId: string) => void
@@ -133,6 +136,20 @@ export const useCuboidAnnotationStore = create<CuboidAnnotationWidgetState>((set
 
   selectCuboid: (id) => {
     set({ selectedId: id })
+  },
+
+  duplicateCuboid: (id) => {
+    const source = get().cuboids.find((c) => c.id === id)
+    if (source === undefined) {
+      return null
+    }
+    const [dx, dy, dz] = computeDuplicateOffset(source.rotation, source.scale[0])
+    return get().addCuboid({
+      classId: source.classId,
+      position: [source.position[0] + dx, source.position[1] + dy, source.position[2] + dz],
+      rotation: [source.rotation[0], source.rotation[1], source.rotation[2]],
+      scale: [source.scale[0], source.scale[1], source.scale[2]],
+    })
   },
 
   setTransformMode: (mode) => {

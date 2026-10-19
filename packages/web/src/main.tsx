@@ -11,9 +11,11 @@ import {
   useAnnotationSaveStatusStore,
 } from '@/features/autosave-annotations'
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
+import { useCameraPresetsStore } from '@/features/camera-presets'
 import { mapToAnnotationV1 } from '@/features/export-annotation'
 import {
   useAnnotationKeyboardShortcuts,
+  type ShortcutCameraPreset,
   type ShortcutTransformMode,
 } from '@/features/keyboard-shortcuts'
 import {
@@ -117,6 +119,15 @@ function App(): ReactElement {
         if (selectedId !== null) {
           removeCuboid(selectedId)
         }
+      },
+      duplicateSelectedCuboid: () => {
+        const { selectedId, duplicateCuboid } = useCuboidAnnotationStore.getState()
+        if (selectedId !== null) {
+          duplicateCuboid(selectedId)
+        }
+      },
+      applyCameraPreset: (preset: ShortcutCameraPreset) => {
+        useCameraPresetsStore.getState().requestCameraPreset(preset)
       },
       setTransformMode: (mode: ShortcutTransformMode) => {
         useCuboidAnnotationStore.getState().setTransformMode(mode)
