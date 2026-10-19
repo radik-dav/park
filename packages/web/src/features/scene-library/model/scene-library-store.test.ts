@@ -15,6 +15,7 @@ const sampleScene: SceneSummary = {
   format: 'pcd',
   source: 'local-file',
   objectCount: 2,
+  status: 'approved',
   updatedAt: '2026-10-13T12:00:00+00:00',
 }
 

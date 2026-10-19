@@ -2,6 +2,7 @@ pub use async_trait::async_trait;
 use serde_json::Value;
 
 use crate::domain::class_definition::ClassDefinition;
+use crate::domain::review::{ReviewEvent, SceneStatus};
 use crate::domain::scene::{RevisionSummary, SceneSummary};
 
 /// Ошибки хранилища аннотаций.
@@ -17,6 +18,8 @@ pub enum RepositoryError {
     ClassNotFound,
     #[error("Класс с таким id или названием уже существует")]
     ClassConflict,
+    #[error("Недопустимый переход статуса сцены")]
+    InvalidTransition,
     #[error("Не удалось сериализовать JSON аннотаций: {0}")]
     Serialize(serde_json::Error),
     #[error("Не удалось десериализовать JSON аннотаций: {0}")]
@@ -36,7 +39,11 @@ pub enum RepositoryError {
 #[async_trait]
 pub trait AnnotationRepository: Send + Sync {
     /// Сохраняет документ: upsert сцены + upsert документа с инкрементом revision.
-    async fn save(&self, document: &Value) -> Result<Value, RepositoryError>;
+    /// Сцена не в статусе draft автоматически возвращается в draft в той же
+    /// транзакции (авто-событие, actor_id — автор сохранения; None — CLI-импорт,
+    /// issue #59).
+    async fn save(&self, document: &Value, actor_id: Option<i64>)
+    -> Result<Value, RepositoryError>;
     /// Загружает документ по ключу сцены (`scene.sourcePointCloud.relativePath`).
     async fn load(&self, scene_key: &str) -> Result<Value, RepositoryError>;
     /// Список сцен реестра (сортировка: updated_at DESC).
@@ -78,4 +85,18 @@ pub trait AnnotationRepository: Send + Sync {
     -> Result<(), RepositoryError>;
     /// Удаляет класс; ClassNotFound — нет класса. Документы аннотаций не затрагиваются.
     async fn delete_class(&self, id: &str) -> Result<(), RepositoryError>;
+    /// Текущий статус сцены; NotFound — сцены нет (issue #59).
+    async fn scene_status(&self, scene_id: i64) -> Result<SceneStatus, RepositoryError>;
+    /// Атомарный переход статуса с записью события в одной транзакции.
+    /// NotFound — сцены нет; InvalidTransition — переход вне графа
+    /// (`SceneStatus::can_transition`). Права по ролям проверяет handler.
+    async fn transition_scene_status(
+        &self,
+        scene_id: i64,
+        to: SceneStatus,
+        actor_id: i64,
+        comment: Option<String>,
+    ) -> Result<ReviewEvent, RepositoryError>;
+    /// История смен статусов сцены (новые сверху); NotFound — сцены нет.
+    async fn list_review_events(&self, scene_id: i64) -> Result<Vec<ReviewEvent>, RepositoryError>;
 }

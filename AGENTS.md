@@ -4,7 +4,7 @@
 Канонические файлы: этот файл (корень) и `packages/*/AGENTS.md`. Не дублировать содержимое
 в других файлах-инструкциях — они ссылаются сюда.
 
-Self-hosted инструмент разметки облаков точек 3D-кубоидами. MVP: single-user, одна сцена за раз.
+Self-hosted инструмент разметки облаков точек 3D-кубоидами. MVP: две роли (owner/annotator), одна сцена за раз.
 Обмен аннотациями — JSON по схеме v1: `docs/annotation-schema-v1.md` + `docs/schemas/pca-annotation.v1.schema.json`.
 
 ## Quick Start
@@ -77,6 +77,10 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 Все endpoints, кроме `POST /api/auth/login`, требуют `Authorization: Bearer <token>` (сессии в SQLite, TTL 30 дней). Роли: `owner` (всё + `GET/POST /api/users`) и `annotator`. Авторство аннотаций проставляет сервер (`export.annotator` из сессии). Web: вызовы API только через `apiFetch` (`shared/api/api-client.ts`), экран логина — `features/auth`. Шов под OIDC заложен (`users.external_subject`, nullable `password_hash`).
 
+## Review workflow (ADR-021)
+
+У сцены статус разметки: `draft` → `in_review` → `approved` (отклонение/переоткрытие → `draft`). Annotator отправляет на ревью; owner принимает, отклоняет (комментарий обязателен) и переоткрывает. Любое сохранение не-draft сцены в той же транзакции сбрасывает статус в `draft` (авто-событие в истории). Endpoints: `POST /api/scenes/{id}/status`, `GET /api/scenes/{id}/review-events`; web — `features/review-workflow`.
+
 ## Roadmap (НЕ реализовано — не описывать как текущее)
 
 План развития ведётся вехами M5–M10 в GitHub Issues (M1–M4 закрыты):
@@ -84,11 +88,10 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | Веха | Тема |
 |---|---|
 | [M5](https://github.com/radik-dav/point-cloud-app/milestone/5) | Надёжность и качество базы (undo/redo, e2e, релизы) |
-| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), валидация документов (сделано: #44), ревизии (сделано: #45) |
+| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (#42), реестр сцен (#43), валидация документов (#44), ревизии (#45) — сделано |
 | [M7](https://github.com/radik-dav/point-cloud-app/milestone/7) | Производительность больших облаков (Worker, LOD) |
-| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52 — спека в `docs/roadmap-huggingface-import.md` |
-| [M9](https://github.com/radik-dav/point-cloud-app/milestone/9) | Классы с цветами, экспорт KITTI/nuScenes, UX |
-| [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user, review workflow |
+| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52 |
+| [M9](https://github.com/radik-dav/point-cloud-app/milestone/9) | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано |
+| [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user (#58), review workflow (#59) — сделано |
 
-Не реализовано сейчас: HuggingFace-импорт UI и SSE-прогресс (#51, #52), прочие типы
-аннотаций (кроме cuboid), multi-user, review workflow, Potree/LOD, CQRS.
+Не реализовано сейчас: прочие типы аннотаций (кроме cuboid), Potree/LOD (M7), CQRS.

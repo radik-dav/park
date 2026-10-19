@@ -10,6 +10,7 @@ import {
 import type { ReactElement } from 'react'
 
 import { useAuthStore } from '@/features/auth'
+import { ReviewControls } from '@/features/review-workflow'
 import { ExportAnnotationButton } from '@/features/export-annotation'
 import { ExportKittiButton } from '@/features/export-kitti'
 import { ExportNuscenesButton } from '@/features/export-nuscenes'
@@ -44,9 +45,12 @@ export function AppHeader({
 
   return (
     <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-edge bg-surface px-3">
-      <div className="flex min-w-0 items-baseline gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <h1 className="truncate text-sm font-semibold">Приложение разметки облаков точек</h1>
         {fileName !== null ? <span className="truncate text-xs text-muted">{fileName}</span> : null}
+        {view === 'editor' && fileName !== null && user !== null ? (
+          <ReviewControls role={user.role} />
+        ) : null}
       </div>
       <div className="flex items-center gap-1">
         <IconButton

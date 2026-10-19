@@ -14,9 +14,10 @@ Self-hosted инструмент разметки облаков точек 3D-�
 - **Cuboid-аннотации**: создание, выбор, удаление; перемещение/вращение/масштаб мышью (`TransformControls`) или численно в сайдбаре; классы объектов текстом.
 - **Горячие клавиши** для всех частых действий (таблица ниже).
 - **Автосохранение и восстановление**: аннотации автоматически уходят на backend и подхватываются при повторном открытии той же сцены.
-- **Экспорт** аннотаций в JSON по схеме [v1](./docs/annotation-schema-v1.md).
+- **Экспорт** аннотаций в JSON по схеме [v1](./docs/annotation-schema-v1.md) и в форматы KITTI / nuScenes.
+- **Review workflow**: у каждой сцены статус разметки — черновик / на ревью / принята; owner принимает, отклоняет (с обязательным комментарием) и переоткрывает, история переходов сохраняется.
 - **Устойчивость**: error boundary, toast-уведомления об ошибках, приложение продолжает работать при недоступном backend.
-- Single-user режим без авторизации; одна сцена за раз.
+- Два аккаунта-роли (owner / annotator), сессионная аутентификация; одна сцена за раз.
 
 ## Быстрый старт
 
@@ -116,6 +117,17 @@ API и UI закрыты: все endpoints, кроме `POST /api/auth/login`, �
 
 Owner управляет аккаунтами аннотаторов через API (`GET/POST /api/users`); роли: `owner` (всё + управление пользователями) и `annotator` (разметка). Авторство аннотаций проставляется сервером из сессии (`export.annotator`), клиенту не доверяем. Токен живёт 30 дней и хранится в localStorage; кнопка выхода — в шапке приложения.
 
+## Review workflow
+
+У каждой сцены в реестре есть статус разметки: **черновик** → **на ревью** → **принята** (плюс возвраты в черновик при отклонении и переоткрытии). Бейдж статуса виден в библиотеке сцен и в шапке редактора.
+
+- **annotator** размечает и отправляет черновик на ревью (кнопка в шапке редактора);
+- **owner** принимает сцену или отклоняет её с обязательным комментарием (сцена возвращается в черновик), может переоткрыть принятую;
+- любая правка разметки не-черновика **автоматически** возвращает сцену в черновик — принятое решение всегда относится к актуальной разметке;
+- все переходы пишутся в историю (`GET /api/scenes/{id}/review-events`, диалог «История статусов» в шапке): кто, когда, откуда-куда, комментарий, пометка «авто».
+
+API: `POST /api/scenes/{id}/status` (`{to, comment?}`). Недопустимый переход — 422, отклонение без комментария — 400, недостаточно прав — 403.
+
 ## Архитектура
 
 Монорепозиторий: **pnpm workspaces** (web, shared, wasm) + **Cargo workspace** (api, wasm).
@@ -125,7 +137,7 @@ Owner управляет аккаунтами аннотаторов через 
 | `packages/web` | React 19, Vite 8, TS strict, Zustand 5, Tailwind 4, Three.js | UI: импорт, 3D-вьювер, панель аннотаций (FSD) |
 | `packages/shared` | TypeScript | Общие константы (лимит размера файла) |
 | `packages/wasm` | Rust → WASM (wasm-pack) | Парсинг `.pcd` / `.ply` / `.las` / `.laz` |
-| `packages/api` | Rust, Axum 8, sqlx (SQLite) | REST API: auth (`POST /api/auth/login`, `logout`, `GET /api/auth/me`, `GET/POST /api/users`), `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `GET /api/scenes/{id}/cloud`, `DELETE /api/scenes/{id}`, `GET /api/huggingface/search`, `GET /api/huggingface/datasets/{owner}/{name}/tree`, `POST /api/huggingface/download`; хранилище SQLite + кеш облаков на FS |
+| `packages/api` | Rust, Axum 8, sqlx (SQLite) | REST API: auth (`POST /api/auth/login`, `logout`, `GET /api/auth/me`, `GET/POST /api/users`), `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `GET /api/scenes/{id}/cloud`, `DELETE /api/scenes/{id}`, review (`POST /api/scenes/{id}/status`, `GET /api/scenes/{id}/review-events`), `GET /api/huggingface/search`, `GET /api/huggingface/datasets/{owner}/{name}/tree`, `POST /api/huggingface/download`; хранилище SQLite + кеш облаков на FS |
 
 **Парсинг облаков точек выполняется только на стороне браузера в WebAssembly-модуле** (`packages/wasm`, крейты на Rust): PCD/PLY парсятся вручную, LAS/LAZ — через крейт `las` c поддержкой laszip-декомпрессии. Благодаря WASM тяжёлые файлы (до 512 МБ) не блокируют UI и не требуют пересылки на сервер для отображения. После правок парсера пересобирайте модуль: `corepack pnpm -F wasm build`.
 
