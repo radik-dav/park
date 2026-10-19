@@ -19,6 +19,7 @@ const SCENE: SceneSummary = {
   format: 'pcd',
   source: 'local-file',
   objectCount: 4,
+  status: 'in_review',
   updatedAt: new Date().toISOString(),
 }
 
@@ -36,6 +37,7 @@ describe('SceneLibraryPage', () => {
 
     expect(screen.getByText('demo.pcd')).toBeInTheDocument()
     expect(screen.getByText(/PCD · объектов: 4/)).toBeInTheDocument()
+    expect(screen.getByTestId('scene-status-badge')).toHaveTextContent('На ревью')
     expect(screen.getByRole('button', { name: 'Открыть сцену demo.pcd' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Удалить сцену demo.pcd' })).toBeInTheDocument()
   })

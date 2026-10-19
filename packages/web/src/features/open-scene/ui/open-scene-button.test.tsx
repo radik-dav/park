@@ -13,6 +13,7 @@ const LOCAL_SCENE: SceneSummary = {
   format: 'pcd',
   source: 'local-file',
   objectCount: 0,
+  status: 'draft',
   updatedAt: new Date().toISOString(),
 }
 
@@ -23,6 +24,7 @@ const HF_SCENE: SceneSummary = {
   format: 'pcd',
   source: 'huggingface',
   objectCount: 0,
+  status: 'in_review',
   updatedAt: new Date().toISOString(),
 }
 

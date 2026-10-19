@@ -30,6 +30,7 @@ import {
   useExpectedSceneFileStore,
   type OpenHfSceneTarget,
 } from '@/features/open-scene'
+import { useReviewStore } from '@/features/review-workflow'
 import { useSceneLibraryStore } from '@/features/scene-library'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
@@ -49,6 +50,16 @@ import { SceneLibraryPage } from '@/widgets/scene-library'
 
 function showErrorMessage(message: string): void {
   useToastStore.getState().showToast('error', message)
+}
+
+/**
+ * Привязка review-состояния к открытой сцене (issue #59): ищем сцену в реестре
+ * по sceneKey; для новой локальной сцены summary ещё нет — id появится после
+ * первого автосохранения (см. persistAnnotations).
+ */
+function bindReviewScene(sceneKey: string): void {
+  const summary = useSceneLibraryStore.getState().scenes.find((s) => s.sceneKey === sceneKey)
+  useReviewStore.getState().bindScene(sceneKey, summary ?? null)
 }
 
 function App(): ReactElement {
@@ -118,7 +129,22 @@ function App(): ReactElement {
           annotator: useAuthStore.getState().user?.username,
         })
 
-        await saveAnnotations(document)
+        const saved = await saveAnnotations(document)
+        // Автосброс не-draft → draft (issue #59): статус после сохранения.
+        if (saved.sceneStatus !== undefined) {
+          useReviewStore.getState().applySavedStatus(saved.sceneStatus)
+        }
+        // Новая локальная сцена: после первого сохранения появляется в реестре —
+        // подтягиваем numeric id для переходов статуса.
+        if (useReviewStore.getState().sceneId === null) {
+          await useSceneLibraryStore.getState().refresh()
+          const summary = useSceneLibraryStore
+            .getState()
+            .scenes.find((s) => s.sceneKey === fileName)
+          if (summary !== undefined) {
+            useReviewStore.getState().bindScene(fileName, summary)
+          }
+        }
       },
       onPersistError: () => {
         showErrorMessage('Не удалось сохранить аннотации: проверьте доступность backend')
@@ -205,6 +231,7 @@ function App(): ReactElement {
       useAnnotationSaveStatusStore.getState().reset()
       applySuccessfulSceneImport(scene, fileName, sessionActions)
     })
+    bindReviewScene(fileName)
     openEditor()
   }
 
@@ -225,6 +252,7 @@ function App(): ReactElement {
       useAnnotationSaveStatusStore.getState().reset()
       applyFailedSceneImport(sessionActions)
     })
+    useReviewStore.getState().reset()
   }
 
   const [isSidebarVisible, setIsSidebarVisible] = useState(true)
