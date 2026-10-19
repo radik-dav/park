@@ -38,7 +38,10 @@ describe('ClassesManagerDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Удалить' }))
 
     await vi.waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/classes/car', { method: 'DELETE' })
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/classes/car',
+        expect.objectContaining({ method: 'DELETE' })
+      )
     })
     expect(useAnnotationClassesStore.getState().classes.map((item) => item.id)).toEqual([
       'pedestrian',

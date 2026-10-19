@@ -7,15 +7,19 @@ edition = "2024"
 workspace = true
 
 [dependencies]
+argon2 = "0.5"
 async-trait = "0.1"
 axum = { version = "0.8", features = ["macros"] }
+base64 = "0.22"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 futures-util = { version = "0.3", default-features = false }
 jsonschema = { version = "0.42", default-features = false }
+rand = "0.8"
 reqwest = { version = "0.13", features = ["json", "stream"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "migrate", "chrono"] }
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
@@ -56,3 +60,7 @@ path = "tests/revisions_api.rs"
 [[test]]
 name = "huggingface_api"
 path = "tests/huggingface_api.rs"
+
+[[test]]
+name = "auth_api"
+path = "tests/auth_api.rs"

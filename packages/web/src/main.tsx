@@ -11,6 +11,7 @@ import {
   useAnnotationSaveStatusStore,
 } from '@/features/autosave-annotations'
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
+import { LoginView, useAuthStore } from '@/features/auth'
 import { useCameraPresetsStore } from '@/features/camera-presets'
 import { mapToAnnotationV1 } from '@/features/export-annotation'
 import { useMeasureDistanceStore } from '@/features/measure-distance'
@@ -58,10 +59,29 @@ function App(): ReactElement {
   const view = useAppViewStore((state) => state.view)
   const openLibrary = useAppViewStore((state) => state.openLibrary)
   const openEditor = useAppViewStore((state) => state.openEditor)
+  const authStatus = useAuthStore((state) => state.status)
 
-  // Стартовый экран: если реестр непуст — показываем библиотеку (один раз на маунт).
-  // Параллельно грузим справочник классов (для цветов сцены и автосохранения).
+  // При старте: сохранённый токен → me() (200 → authenticated, 401 → login).
   useEffect(() => {
+    if (useAuthStore.getState().status === 'checking') {
+      useAuthStore
+        .getState()
+        .checkSession()
+        .catch((error: unknown) => {
+          showErrorMessage(error instanceof Error ? error.message : 'Не удалось проверить сессию')
+        })
+    } else if (useAuthStore.getState().status === 'anonymous') {
+      useAppViewStore.getState().openLogin()
+    }
+  }, [])
+
+  // Стартовый экран: если реестр непуст — показываем библиотеку (один раз на вход).
+  // Параллельно грузим справочник классов (для цветов сцены и автосохранения).
+  // Запросы идут только после успешной аутентификации (все endpoints защищены).
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      return
+    }
     void useAnnotationClassesStore.getState().refresh()
     void useSceneLibraryStore
       .getState()
@@ -71,7 +91,7 @@ function App(): ReactElement {
           useAppViewStore.getState().openLibrary()
         }
       })
-  }, [])
+  }, [authStatus])
 
   const autosaveOptions = useMemo(
     () => ({
@@ -95,6 +115,7 @@ function App(): ReactElement {
           sceneId: fileName,
           fileName,
           format: scene.format,
+          annotator: useAuthStore.getState().user?.username,
         })
 
         await saveAnnotations(document)
@@ -230,6 +251,10 @@ function App(): ReactElement {
   function handleAddCuboid(): void {
     const scene = usePointCloudViewerStore.getState().scene
     useCuboidAnnotationStore.getState().addCuboid(createDefaultCuboid(scene))
+  }
+
+  if (view === 'login') {
+    return <LoginView />
   }
 
   return (

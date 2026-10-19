@@ -12,4 +12,14 @@ describe('useAppViewStore', () => {
     useAppViewStore.getState().openEditor()
     expect(useAppViewStore.getState().view).toBe('editor')
   })
+
+  it('переключается на экран логина и обратно', () => {
+    useAppViewStore.setState({ view: 'editor' })
+
+    useAppViewStore.getState().openLogin()
+    expect(useAppViewStore.getState().view).toBe('login')
+
+    useAppViewStore.getState().openEditor()
+    expect(useAppViewStore.getState().view).toBe('editor')
+  })
 })

@@ -61,9 +61,11 @@ src/
 - `features/export-annotation/` — выгрузка JSON по схеме v1
 - `features/export-kitti/` — выгрузка KITTI label `.txt` (velodyne-конвенция, ADR-016)
 - `features/export-nuscenes/` — выгрузка nuScenes zip (13 devkit-таблиц, fflate, ADR-017)
+- `features/auth/` — аутентификация (ADR-020): стор {status, user}, LoginView, login/logout/checkSession; регистрирует 401-обработчик в api-client
 - `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
-- `shared/model/app-view-store.ts` — переключение экранов library/editor (роутера нет)
+- `shared/model/app-view-store.ts` — переключение экранов login/library/editor (роутера нет)
 - `shared/api/base-url.ts` — базовый URL backend (env `VITE_ANNOTATION_API_BASE_URL`, dev-дефолт localhost:8080)
+- `shared/api/api-client.ts` — `apiFetch`: Bearer-токен из localStorage (`pca.auth.token`), 401 → logout + экран логина; единственный файл с прямым fetch (eslint)
 - `shared/wasm/point-cloud-parser.ts` — обёртка над `@pca/wasm`
 
 ## Stores (Zustand, один на домен)
@@ -80,7 +82,7 @@ src/
 
 ## Соглашения
 
-- Серверные вызовы — только в `features/*/api` (fetch, base URL из `shared/api/base-url.ts`), не из компонентов.
+- Серверные вызовы — только через `apiFetch` из `shared/api/api-client.ts` (Bearer-токен, 401 → logout), в `features/*/api`; прямой fetch — только в самом api-client, не из компонентов.
 - Ошибки, видимые пользователю, — на русском.
 - Naming: файлы kebab-case, компоненты PascalCase.tsx, сторы `use{Name}Store`.
 - Тесты требуют собранного `@pca/wasm` (артефакты wasm-pack не коммитятся) — CI собирает wasm перед vitest.

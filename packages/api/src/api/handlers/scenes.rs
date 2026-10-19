@@ -11,9 +11,12 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 use tracing::error;
 
-use crate::{AppState, api::errors::ApiError, domain::scene::SceneSummary};
+use crate::{
+    AppState, api::auth_extractor::AuthUser, api::errors::ApiError, domain::scene::SceneSummary,
+};
 
 pub async fn list_scenes(
+    _auth: AuthUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<SceneSummary>>, ApiError> {
     let scenes = state.repo.list_scenes().await?;
@@ -22,6 +25,7 @@ pub async fn list_scenes(
 }
 
 pub async fn delete_scene(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
@@ -34,6 +38,7 @@ pub async fn delete_scene(
 }
 
 pub async fn get_scene_cloud(
+    _auth: AuthUser,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Response, ApiError> {

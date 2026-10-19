@@ -7,12 +7,15 @@ use axum::{
 use serde_json::json;
 use tracing::error;
 
+use crate::application::auth::AuthError;
 use crate::application::huggingface::ImportError;
 use crate::application::repository::RepositoryError;
 use crate::infrastructure::huggingface::HuggingFaceError;
 
 pub enum ApiError {
     BadRequest(String),
+    Unauthorized(String),
+    Forbidden(String),
     Conflict(String),
     NotFound(String),
     PayloadTooLarge(String),
@@ -69,6 +72,8 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
+            Self::Unauthorized(message) => (StatusCode::UNAUTHORIZED, message),
+            Self::Forbidden(message) => (StatusCode::FORBIDDEN, message),
             Self::Conflict(message) => (StatusCode::CONFLICT, message),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message),
             Self::PayloadTooLarge(message) => (StatusCode::PAYLOAD_TOO_LARGE, message),
@@ -82,6 +87,20 @@ impl IntoResponse for ApiError {
         };
 
         (status, Json(json!({ "error": message }))).into_response()
+    }
+}
+
+impl From<AuthError> for ApiError {
+    fn from(value: AuthError) -> Self {
+        match value {
+            AuthError::UserConflict => {
+                Self::Conflict("Пользователь с таким именем уже существует".to_string())
+            }
+            other => {
+                error!(error = %other, "Ошибка auth-подсистемы");
+                Self::Internal
+            }
+        }
     }
 }
 

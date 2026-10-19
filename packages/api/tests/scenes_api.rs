@@ -3,18 +3,13 @@
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode},
+    http::{Request, StatusCode, header::AUTHORIZATION},
 };
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
 
-async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    pca_api::build_app(&url, pca_api::DEFAULT_REVISION_LIMIT, dir.path(), None)
-        .await
-        .expect("build app")
-}
+mod common;
 
 fn sample_document(relative_path: &str, object_count: usize) -> Value {
     json!({
@@ -40,12 +35,13 @@ fn sample_document(relative_path: &str, object_count: usize) -> Value {
     })
 }
 
-async fn post_document(app: &axum::Router, document: &Value) {
+async fn post_document(app: &axum::Router, token: &str, document: &Value) {
     let response = app
         .clone()
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(token))
                 .body(Body::from(document.to_string()))
                 .expect("request"),
         )
@@ -58,11 +54,12 @@ async fn post_document(app: &axum::Router, document: &Value) {
     );
 }
 
-async fn get_scenes(app: &axum::Router) -> Vec<Value> {
+async fn get_scenes(app: &axum::Router, token: &str) -> Vec<Value> {
     let response = app
         .clone()
         .oneshot(
             Request::get("/api/scenes")
+                .header(AUTHORIZATION, common::bearer(token))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -78,9 +75,10 @@ async fn get_scenes(app: &axum::Router) -> Vec<Value> {
 #[tokio::test]
 async fn get_scenes_returns_empty_list_initially() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    let scenes = get_scenes(&app).await;
+    let scenes = get_scenes(&app, &token).await;
 
     assert!(scenes.is_empty(), "ожидался пустой реестр: {scenes:?}");
 }
@@ -88,12 +86,13 @@ async fn get_scenes_returns_empty_list_initially() {
 #[tokio::test]
 async fn get_scenes_lists_saved_scenes_with_fields() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    post_document(&app, &sample_document("alpha.pcd", 2)).await;
-    post_document(&app, &sample_document("beta.pcd", 3)).await;
+    post_document(&app, &token, &sample_document("alpha.pcd", 2)).await;
+    post_document(&app, &token, &sample_document("beta.pcd", 3)).await;
 
-    let scenes = get_scenes(&app).await;
+    let scenes = get_scenes(&app, &token).await;
 
     assert_eq!(scenes.len(), 2);
     let alpha = scenes
@@ -115,16 +114,18 @@ async fn get_scenes_lists_saved_scenes_with_fields() {
 #[tokio::test]
 async fn delete_scene_removes_scene_and_annotations() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
-    post_document(&app, &sample_document("gone.pcd", 1)).await;
-    let scenes = get_scenes(&app).await;
+    post_document(&app, &token, &sample_document("gone.pcd", 1)).await;
+    let scenes = get_scenes(&app, &token).await;
     let id = scenes[0]["id"].as_i64().expect("id");
 
     let delete_response = app
         .clone()
         .oneshot(
             Request::delete(format!("/api/scenes/{id}"))
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -133,13 +134,14 @@ async fn delete_scene_removes_scene_and_annotations() {
     assert_eq!(delete_response.status(), StatusCode::NO_CONTENT);
 
     assert!(
-        get_scenes(&app).await.is_empty(),
+        get_scenes(&app, &token).await.is_empty(),
         "сцена должна исчезнуть из реестра"
     );
 
     let annotations_response = app
         .oneshot(
             Request::get("/api/annotations/gone.pcd")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -155,11 +157,13 @@ async fn delete_scene_removes_scene_and_annotations() {
 #[tokio::test]
 async fn delete_unknown_scene_returns_not_found() {
     let dir = tempdir().expect("tempdir");
-    let app = test_app(&dir).await;
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
 
     let response = app
         .oneshot(
             Request::delete("/api/scenes/42")
+                .header(AUTHORIZATION, common::bearer(&token))
                 .body(Body::empty())
                 .expect("request"),
         )
