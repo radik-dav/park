@@ -10,6 +10,7 @@ use sqlx::{
 use crate::application::auth::{AuthError, AuthRepository};
 use crate::application::repository::{AnnotationRepository, RepositoryError, async_trait};
 use crate::domain::class_definition::ClassDefinition;
+use crate::domain::review::{ReviewEvent, ReviewEventActor, SceneStatus};
 use crate::domain::scene::{
     RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneSummary, extract_scene_meta,
 };
@@ -70,7 +71,11 @@ impl SqliteAnnotationRepository {
 
 #[async_trait]
 impl AnnotationRepository for SqliteAnnotationRepository {
-    async fn save(&self, document: &Value) -> Result<Value, RepositoryError> {
+    async fn save(
+        &self,
+        document: &Value,
+        actor_id: Option<i64>,
+    ) -> Result<Value, RepositoryError> {
         let meta = extract_scene_meta(document).ok_or(RepositoryError::MissingSceneId)?;
         let document_json = serde_json::to_string(document).map_err(RepositoryError::Serialize)?;
         let object_count = document
@@ -96,10 +101,11 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         .execute(&mut *tx)
         .await?;
 
-        let scene_id: i64 = sqlx::query_scalar("SELECT id FROM scenes WHERE scene_key = ?1")
-            .bind(&meta.scene_key)
-            .fetch_one(&mut *tx)
-            .await?;
+        let (scene_id, scene_status): (i64, String) =
+            sqlx::query_as("SELECT id, status FROM scenes WHERE scene_key = ?1")
+                .bind(&meta.scene_key)
+                .fetch_one(&mut *tx)
+                .await?;
 
         sqlx::query(
             "INSERT INTO annotation_documents (scene_id, document, revision, object_count, updated_at)
@@ -145,6 +151,26 @@ impl AnnotationRepository for SqliteAnnotationRepository {
                 .await?;
         }
 
+        // Автосброс review-статуса (issue #59): правка не-draft сцены возвращает
+        // её в draft с системным событием — в той же транзакции, что и сохранение.
+        if scene_status != SceneStatus::Draft.as_str() {
+            sqlx::query("UPDATE scenes SET status = 'draft' WHERE id = ?1")
+                .bind(scene_id)
+                .execute(&mut *tx)
+                .await?;
+
+            sqlx::query(
+                "INSERT INTO scene_review_events (scene_id, from_status, to_status, actor_id, comment, auto, created_at)
+                 VALUES (?1, ?2, 'draft', ?3, NULL, 1, ?4)",
+            )
+            .bind(scene_id)
+            .bind(&scene_status)
+            .bind(actor_id)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+        }
+
         tx.commit().await?;
 
         Ok(document.clone())
@@ -167,9 +193,9 @@ impl AnnotationRepository for SqliteAnnotationRepository {
     }
 
     async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError> {
-        let rows: Vec<(i64, String, String, String, String, i64, String)> = sqlx::query_as(
+        let rows: Vec<SceneRow> = sqlx::query_as(
             "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
-                    COALESCE(d.object_count, 0), s.updated_at
+                    COALESCE(d.object_count, 0), s.updated_at, s.status
              FROM scenes s
              LEFT JOIN annotation_documents d ON d.scene_id = s.id
              ORDER BY s.updated_at DESC",
@@ -177,22 +203,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         .fetch_all(&self.pool)
         .await?;
 
-        Ok(rows
-            .into_iter()
-            .map(
-                |(id, scene_key, file_name, format, source, object_count, updated_at)| {
-                    SceneSummary {
-                        id,
-                        scene_key,
-                        file_name,
-                        format,
-                        source,
-                        object_count,
-                        updated_at,
-                    }
-                },
-            )
-            .collect())
+        Ok(rows.into_iter().map(scene_summary_from_row).collect())
     }
 
     async fn delete_scene(&self, id: i64) -> Result<Option<String>, RepositoryError> {
@@ -268,9 +279,9 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         &self,
         scene_key: &str,
     ) -> Result<Option<SceneSummary>, RepositoryError> {
-        let row: Option<(i64, String, String, String, String, i64, String)> = sqlx::query_as(
+        let row: Option<SceneRow> = sqlx::query_as(
             "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
-                    COALESCE(d.object_count, 0), s.updated_at
+                    COALESCE(d.object_count, 0), s.updated_at, s.status
              FROM scenes s
              LEFT JOIN annotation_documents d ON d.scene_id = s.id
              WHERE s.scene_key = ?1",
@@ -279,17 +290,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(
-            |(id, scene_key, file_name, format, source, object_count, updated_at)| SceneSummary {
-                id,
-                scene_key,
-                file_name,
-                format,
-                source,
-                object_count,
-                updated_at,
-            },
-        ))
+        Ok(row.map(scene_summary_from_row))
     }
 
     async fn scene_cloud_path(&self, id: i64) -> Result<Option<String>, RepositoryError> {
@@ -422,6 +423,151 @@ impl AnnotationRepository for SqliteAnnotationRepository {
             return Err(RepositoryError::ClassNotFound);
         }
         Ok(())
+    }
+
+    async fn scene_status(&self, scene_id: i64) -> Result<SceneStatus, RepositoryError> {
+        let row: Option<(String,)> = sqlx::query_as("SELECT status FROM scenes WHERE id = ?1")
+            .bind(scene_id)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        let (status,) = row.ok_or(RepositoryError::NotFound)?;
+        // CHECK-констрейнт миграции 0007 гарантирует валидность; fallback — draft.
+        Ok(SceneStatus::parse(&status).unwrap_or(SceneStatus::Draft))
+    }
+
+    async fn transition_scene_status(
+        &self,
+        scene_id: i64,
+        to: SceneStatus,
+        actor_id: i64,
+        comment: Option<String>,
+    ) -> Result<ReviewEvent, RepositoryError> {
+        let now = Utc::now().to_rfc3339();
+        let mut tx = self.pool.begin().await?;
+
+        let row: Option<(String,)> = sqlx::query_as("SELECT status FROM scenes WHERE id = ?1")
+            .bind(scene_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let Some((from_raw,)) = row else {
+            tx.rollback().await?;
+            return Err(RepositoryError::NotFound);
+        };
+        let from = SceneStatus::parse(&from_raw).unwrap_or(SceneStatus::Draft);
+
+        if !SceneStatus::can_transition(from, to) {
+            tx.rollback().await?;
+            return Err(RepositoryError::InvalidTransition);
+        }
+
+        sqlx::query("UPDATE scenes SET status = ?2 WHERE id = ?1")
+            .bind(scene_id)
+            .bind(to.as_str())
+            .execute(&mut *tx)
+            .await?;
+
+        let event_id: i64 = sqlx::query_scalar(
+            "INSERT INTO scene_review_events (scene_id, from_status, to_status, actor_id, comment, auto, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)
+             RETURNING id",
+        )
+        .bind(scene_id)
+        .bind(from.as_str())
+        .bind(to.as_str())
+        .bind(actor_id)
+        .bind(&comment)
+        .bind(&now)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let username: String = sqlx::query_scalar("SELECT username FROM users WHERE id = ?1")
+            .bind(actor_id)
+            .fetch_one(&mut *tx)
+            .await?;
+
+        tx.commit().await?;
+
+        Ok(ReviewEvent {
+            id: event_id,
+            from_status: Some(from),
+            to_status: to,
+            actor: Some(ReviewEventActor {
+                id: actor_id,
+                username,
+            }),
+            comment,
+            auto: false,
+            created_at: now,
+        })
+    }
+
+    async fn list_review_events(&self, scene_id: i64) -> Result<Vec<ReviewEvent>, RepositoryError> {
+        let scene: Option<(i64,)> = sqlx::query_as("SELECT id FROM scenes WHERE id = ?1")
+            .bind(scene_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        scene.ok_or(RepositoryError::NotFound)?;
+
+        let rows: Vec<ReviewEventRow> = sqlx::query_as(
+            "SELECT e.id, e.from_status, e.to_status, e.actor_id, u.username, e.comment, e.auto, e.created_at
+             FROM scene_review_events e
+             LEFT JOIN users u ON u.id = e.actor_id
+             WHERE e.scene_id = ?1
+             ORDER BY e.id DESC",
+        )
+        .bind(scene_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.into_iter().map(review_event_from_row).collect())
+    }
+}
+
+/// Строка реестра сцен (общая для list_scenes/find_scene_by_key).
+type SceneRow = (i64, String, String, String, String, i64, String, String);
+
+fn scene_summary_from_row(row: SceneRow) -> SceneSummary {
+    let (id, scene_key, file_name, format, source, object_count, updated_at, status) = row;
+    SceneSummary {
+        id,
+        scene_key,
+        file_name,
+        format,
+        source,
+        object_count,
+        updated_at,
+        // CHECK-констрейнт миграции 0007 гарантирует валидность; fallback — draft.
+        status: SceneStatus::parse(&status).unwrap_or(SceneStatus::Draft),
+    }
+}
+
+/// Строка истории статусов: actor_id/username NULL — системное событие (CLI-импорт).
+type ReviewEventRow = (
+    i64,
+    Option<String>,
+    String,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
+    i64,
+    String,
+);
+
+fn review_event_from_row(row: ReviewEventRow) -> ReviewEvent {
+    let (id, from_status, to_status, actor_id, username, comment, auto, created_at) = row;
+    ReviewEvent {
+        id,
+        from_status: from_status.and_then(|value| SceneStatus::parse(&value)),
+        // to_status NOT NULL; невалидное значение возможно только при ручной порче БД.
+        to_status: SceneStatus::parse(&to_status).unwrap_or(SceneStatus::Draft),
+        actor: actor_id.map(|id| ReviewEventActor {
+            id,
+            username: username.unwrap_or_default(),
+        }),
+        comment,
+        auto: auto != 0,
+        created_at,
     }
 }
 
@@ -627,7 +773,7 @@ mod tests {
         let repo = test_repo(&dir).await;
         let document = sample_document("scene-a.pcd");
 
-        let saved = repo.save(&document).await.expect("save");
+        let saved = repo.save(&document, None).await.expect("save");
         assert_eq!(saved, document);
 
         let loaded = repo.load("scene-a.pcd").await.expect("load");
@@ -642,10 +788,10 @@ mod tests {
             .await
             .expect("connect");
 
-        repo.save(&sample_document("scene-a.pcd"))
+        repo.save(&sample_document("scene-a.pcd"), None)
             .await
             .expect("save 1");
-        repo.save(&sample_document("scene-a.pcd"))
+        repo.save(&sample_document("scene-a.pcd"), None)
             .await
             .expect("save 2");
 
@@ -674,7 +820,7 @@ mod tests {
         let repo = test_repo(&dir).await;
         let broken = json!({ "scene": { "sourcePointCloud": { "format": "pcd" } } });
 
-        let error = repo.save(&broken).await.expect_err("must fail");
+        let error = repo.save(&broken, None).await.expect_err("must fail");
 
         assert!(matches!(error, RepositoryError::MissingSceneId));
     }
@@ -697,10 +843,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = test_repo(&dir).await;
 
-        repo.save(&sample_document_with_objects("alpha.pcd", 2))
+        repo.save(&sample_document_with_objects("alpha.pcd", 2), None)
             .await
             .expect("save alpha");
-        repo.save(&sample_document_with_objects("beta.pcd", 5))
+        repo.save(&sample_document_with_objects("beta.pcd", 5), None)
             .await
             .expect("save beta");
 
@@ -726,7 +872,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = test_repo(&dir).await;
 
-        repo.save(&sample_document("gone.pcd")).await.expect("save");
+        repo.save(&sample_document("gone.pcd"), None)
+            .await
+            .expect("save");
         let scenes = repo.list_scenes().await.expect("list");
         let id = scenes[0].id;
 
@@ -783,9 +931,9 @@ mod tests {
         let v2 = document_with_objects("scene-a.pcd", 1);
         let v3 = document_with_objects("scene-a.pcd", 2);
 
-        repo.save(&v1).await.expect("save 1");
-        repo.save(&v2).await.expect("save 2");
-        repo.save(&v3).await.expect("save 3");
+        repo.save(&v1, None).await.expect("save 1");
+        repo.save(&v2, None).await.expect("save 2");
+        repo.save(&v3, None).await.expect("save 3");
 
         let revisions = repo.list_revisions("scene-a.pcd").await.expect("list");
         assert_eq!(revisions.len(), 3);
@@ -811,7 +959,7 @@ mod tests {
         let repo = test_repo_with_limit(&dir, 2).await;
 
         for count in 0..3 {
-            repo.save(&document_with_objects("scene-a.pcd", count))
+            repo.save(&document_with_objects("scene-a.pcd", count), None)
                 .await
                 .expect("save");
         }
@@ -835,7 +983,7 @@ mod tests {
         let repo = test_repo_with_limit(&dir, 0).await;
 
         for count in 0..3 {
-            repo.save(&document_with_objects("scene-a.pcd", count))
+            repo.save(&document_with_objects("scene-a.pcd", count), None)
                 .await
                 .expect("save");
         }
@@ -866,10 +1014,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = test_repo(&dir).await;
 
-        repo.save(&document_with_objects("gone.pcd", 0))
+        repo.save(&document_with_objects("gone.pcd", 0), None)
             .await
             .expect("save 1");
-        repo.save(&document_with_objects("gone.pcd", 1))
+        repo.save(&document_with_objects("gone.pcd", 1), None)
             .await
             .expect("save 2");
         let scenes = repo.list_scenes().await.expect("list scenes");
@@ -958,7 +1106,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = test_repo(&dir).await;
 
-        repo.save(&sample_document("local.pcd"))
+        repo.save(&sample_document("local.pcd"), None)
             .await
             .expect("save");
         let scenes = repo.list_scenes().await.expect("list");
@@ -1098,7 +1246,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = test_repo(&dir).await;
 
-        repo.save(&sample_document("with-class.pcd"))
+        repo.save(&sample_document("with-class.pcd"), None)
             .await
             .expect("save");
         repo.create_class(&sample_class("tram", "Трамвай"))
@@ -1262,5 +1410,215 @@ mod tests {
         let hash_b = crate::application::auth::sha256_hex(token.as_str());
         assert_eq!(hash_a, hash_b);
         assert_eq!(hash_a.len(), 64);
+    }
+
+    async fn seed_owner_user(repo: &SqliteAnnotationRepository) -> User {
+        repo.create_user("reviewer", None, Role::Owner)
+            .await
+            .expect("create user")
+    }
+
+    #[tokio::test]
+    async fn transition_scene_status_writes_event_and_updates_scene() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        repo.save(&sample_document("scene-a.pcd"), None)
+            .await
+            .expect("save");
+        let scene_id = repo.list_scenes().await.expect("list")[0].id;
+
+        let event = repo
+            .transition_scene_status(scene_id, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect("transition");
+
+        assert_eq!(event.from_status, Some(SceneStatus::Draft));
+        assert_eq!(event.to_status, SceneStatus::InReview);
+        assert!(!event.auto);
+        assert_eq!(
+            event.actor.as_ref().map(|a| a.username.as_str()),
+            Some("reviewer")
+        );
+        assert_eq!(
+            repo.scene_status(scene_id).await.expect("status"),
+            SceneStatus::InReview
+        );
+    }
+
+    #[tokio::test]
+    async fn invalid_transition_writes_no_event() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        repo.save(&sample_document("scene-a.pcd"), None)
+            .await
+            .expect("save");
+        let scene_id = repo.list_scenes().await.expect("list")[0].id;
+
+        // draft → draft запрещён графом.
+        let error = repo
+            .transition_scene_status(scene_id, SceneStatus::Draft, owner.id, None)
+            .await
+            .expect_err("must fail");
+        assert!(matches!(error, RepositoryError::InvalidTransition));
+        assert_eq!(
+            repo.scene_status(scene_id).await.expect("status"),
+            SceneStatus::Draft,
+            "статус не изменился"
+        );
+        assert!(
+            repo.list_review_events(scene_id)
+                .await
+                .expect("events")
+                .is_empty(),
+            "событие не записано"
+        );
+    }
+
+    #[tokio::test]
+    async fn transition_unknown_scene_returns_not_found() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+
+        let error = repo
+            .transition_scene_status(42, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect_err("must fail");
+        assert!(matches!(error, RepositoryError::NotFound));
+
+        let status_error = repo.scene_status(42).await.expect_err("must fail");
+        assert!(matches!(status_error, RepositoryError::NotFound));
+
+        let events_error = repo.list_review_events(42).await.expect_err("must fail");
+        assert!(matches!(events_error, RepositoryError::NotFound));
+    }
+
+    #[tokio::test]
+    async fn review_events_are_listed_newest_first() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        repo.save(&sample_document("scene-a.pcd"), None)
+            .await
+            .expect("save");
+        let scene_id = repo.list_scenes().await.expect("list")[0].id;
+
+        repo.transition_scene_status(scene_id, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect("submit");
+        repo.transition_scene_status(
+            scene_id,
+            SceneStatus::Draft,
+            owner.id,
+            Some("переделай боксы".to_string()),
+        )
+        .await
+        .expect("reject");
+        repo.transition_scene_status(scene_id, SceneStatus::Approved, owner.id, None)
+            .await
+            .expect("approve (draft → approved для owner)");
+
+        let events = repo.list_review_events(scene_id).await.expect("events");
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0].to_status, SceneStatus::Approved, "новые сверху");
+        assert_eq!(events[1].to_status, SceneStatus::Draft);
+        assert_eq!(events[1].comment.as_deref(), Some("переделай боксы"));
+        assert_eq!(events[2].to_status, SceneStatus::InReview);
+    }
+
+    #[tokio::test]
+    async fn save_on_non_draft_scene_auto_resets_to_draft() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        repo.save(&sample_document("scene-a.pcd"), None)
+            .await
+            .expect("save 1");
+        let scene_id = repo.list_scenes().await.expect("list")[0].id;
+        repo.transition_scene_status(scene_id, SceneStatus::Approved, owner.id, None)
+            .await
+            .expect("approve");
+
+        // Правка approved-сцены: автосброс в draft + системное событие.
+        repo.save(&sample_document("scene-a.pcd"), Some(owner.id))
+            .await
+            .expect("save 2");
+
+        assert_eq!(
+            repo.scene_status(scene_id).await.expect("status"),
+            SceneStatus::Draft
+        );
+        let events = repo.list_review_events(scene_id).await.expect("events");
+        assert_eq!(events.len(), 2);
+        let auto_event = &events[0];
+        assert!(auto_event.auto, "событие помечено как системное");
+        assert_eq!(auto_event.from_status, Some(SceneStatus::Approved));
+        assert_eq!(auto_event.to_status, SceneStatus::Draft);
+        assert_eq!(auto_event.comment, None);
+        assert_eq!(
+            auto_event.actor.as_ref().map(|a| a.username.as_str()),
+            Some("reviewer"),
+            "actor — автор правки"
+        );
+
+        // Повторное сохранение в draft — новых событий нет.
+        repo.save(&sample_document("scene-a.pcd"), Some(owner.id))
+            .await
+            .expect("save 3");
+        assert_eq!(
+            repo.list_review_events(scene_id)
+                .await
+                .expect("events")
+                .len(),
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_scene_cascades_review_events() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        repo.save(&sample_document("gone.pcd"), None)
+            .await
+            .expect("save");
+        let scene_id = repo.list_scenes().await.expect("list")[0].id;
+        repo.transition_scene_status(scene_id, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect("submit");
+
+        repo.delete_scene(scene_id).await.expect("delete");
+
+        let error = repo
+            .list_review_events(scene_id)
+            .await
+            .expect_err("must fail");
+        assert!(matches!(error, RepositoryError::NotFound));
+    }
+
+    #[tokio::test]
+    async fn scene_summary_contains_status() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        repo.save(&sample_document("scene-a.pcd"), None)
+            .await
+            .expect("save");
+
+        let scenes = repo.list_scenes().await.expect("list");
+        assert_eq!(scenes[0].status, SceneStatus::Draft);
+
+        repo.transition_scene_status(scenes[0].id, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect("submit");
+
+        let found = repo
+            .find_scene_by_key("scene-a.pcd")
+            .await
+            .expect("find")
+            .expect("scene");
+        assert_eq!(found.status, SceneStatus::InReview);
     }
 }

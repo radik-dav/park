@@ -45,7 +45,7 @@ async fn import_file(repo: &dyn AnnotationRepository, path: &Path) -> Result<(),
     let document: Value =
         serde_json::from_slice(&bytes).map_err(|error| format!("невалидный JSON: {error}"))?;
 
-    repo.save(&document)
+    repo.save(&document, None)
         .await
         .map(|_| ())
         .map_err(|error| error.to_string())
