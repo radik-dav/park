@@ -8,8 +8,10 @@ use std::sync::Arc;
 
 use axum::Router;
 
+use application::auth::{AuthRepository, hash_password};
 use application::huggingface::HuggingFaceService;
 use application::repository::{AnnotationRepository, RepositoryError};
+use domain::user::Role;
 use infrastructure::cloud_store::CloudStore;
 use infrastructure::huggingface::{HuggingFaceApiClient, HuggingFaceClient};
 use infrastructure::sqlite::SqliteAnnotationRepository;
@@ -17,6 +19,8 @@ use infrastructure::sqlite::SqliteAnnotationRepository;
 #[derive(Clone)]
 pub struct AppState {
     pub repo: Arc<dyn AnnotationRepository>,
+    /// Аккаунты и сессии (та же SQLite-реализация, другой порт).
+    pub auth: Arc<dyn AuthRepository>,
     pub huggingface: Arc<HuggingFaceService>,
     pub cloud_store: Arc<CloudStore>,
 }
@@ -24,16 +28,30 @@ pub struct AppState {
 /// Лимит глубины истории ревизий по умолчанию (env ANNOTATION_REVISION_LIMIT, 0 = безлимит).
 pub const DEFAULT_REVISION_LIMIT: u32 = 50;
 
+/// Bootstrap owner при пустой таблице users (issue #58). `password: None` →
+/// сгенерировать и напечатать в лог один раз.
+pub struct OwnerBootstrap {
+    pub username: String,
+    pub password: Option<String>,
+}
+
 /// Собирает приложение: SQLite (миграции), кеш облаков в {storage_path}/clouds,
-/// HuggingFace-клиент (токен опционален).
+/// HuggingFace-клиент (токен опционален), bootstrap owner при пустой таблице users.
 pub async fn build_app(
     database_url: &str,
     revision_limit: u32,
     storage_path: &Path,
     hf_token: Option<String>,
+    owner_bootstrap: Option<OwnerBootstrap>,
 ) -> Result<Router, RepositoryError> {
-    let repo: Arc<dyn AnnotationRepository> =
-        Arc::new(SqliteAnnotationRepository::connect(database_url, revision_limit).await?);
+    let sqlite = Arc::new(SqliteAnnotationRepository::connect(database_url, revision_limit).await?);
+    let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
+    let auth: Arc<dyn AuthRepository> = sqlite;
+
+    if let Some(bootstrap) = owner_bootstrap {
+        seed_owner_if_empty(&*auth, bootstrap).await?;
+    }
+
     let cloud_store = Arc::new(CloudStore::new(storage_path.join("clouds")));
     let hf_client: Arc<dyn HuggingFaceClient> = Arc::new(HuggingFaceApiClient::new(hf_token));
     let huggingface = Arc::new(HuggingFaceService::new(
@@ -43,9 +61,45 @@ pub async fn build_app(
     ));
     let state = AppState {
         repo,
+        auth,
         huggingface,
         cloud_store,
     };
 
     Ok(api::router(state))
+}
+
+/// Первый запуск: пустая таблица users → создаём owner. Пароль из env или
+/// сгенерированный (печатается в лог один раз — self-hosted MVP, ADR-020).
+async fn seed_owner_if_empty(
+    auth: &dyn AuthRepository,
+    bootstrap: OwnerBootstrap,
+) -> Result<(), RepositoryError> {
+    if auth.count_users().await.map_err(auth_to_repo_error)? > 0 {
+        return Ok(());
+    }
+
+    let password = bootstrap.password.unwrap_or_else(|| {
+        let generated = application::auth::issue_token();
+        tracing::warn!(
+            username = %bootstrap.username,
+            "Bootstrap owner создан, сгенерированный пароль (показывается один раз): {generated}"
+        );
+        generated
+    });
+
+    let hash = hash_password(&password).map_err(auth_to_repo_error)?;
+    auth.create_user(&bootstrap.username, Some(&hash), Role::Owner)
+        .await
+        .map_err(auth_to_repo_error)?;
+
+    tracing::info!(username = %bootstrap.username, "Bootstrap owner создан");
+    Ok(())
+}
+
+fn auth_to_repo_error(error: application::auth::AuthError) -> RepositoryError {
+    match error {
+        application::auth::AuthError::Database(inner) => RepositoryError::Database(inner),
+        other => RepositoryError::Io(std::io::Error::other(other.to_string())),
+    }
 }

@@ -7,11 +7,13 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 
+use crate::application::auth::{AuthError, AuthRepository};
 use crate::application::repository::{AnnotationRepository, RepositoryError, async_trait};
 use crate::domain::class_definition::ClassDefinition;
 use crate::domain::scene::{
     RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneSummary, extract_scene_meta,
 };
+use crate::domain::user::{Role, User};
 
 /// Открывает (при необходимости создаёт) SQLite-пул и применяет миграции.
 /// WAL + foreign_keys — см. спеку 2026-10-09-sqlite-storage-design.md.
@@ -420,6 +422,114 @@ impl AnnotationRepository for SqliteAnnotationRepository {
             return Err(RepositoryError::ClassNotFound);
         }
         Ok(())
+    }
+}
+
+fn user_from_row(id: i64, username: String, role: &str) -> User {
+    // role проверяется CHECK-констрейнтом миграции 0006; parse здесь не может упасть,
+    // но паниковать не хотим — деградируем до annotator (минимум прав).
+    let role = Role::parse(role).unwrap_or(Role::Annotator);
+    User { id, username, role }
+}
+
+#[async_trait]
+impl AuthRepository for SqliteAnnotationRepository {
+    async fn count_users(&self) -> Result<i64, AuthError> {
+        let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(count)
+    }
+
+    async fn create_user(
+        &self,
+        username: &str,
+        password_hash: Option<&str>,
+        role: Role,
+    ) -> Result<User, AuthError> {
+        let result =
+            sqlx::query("INSERT INTO users (username, password_hash, role) VALUES (?1, ?2, ?3)")
+                .bind(username)
+                .bind(password_hash)
+                .bind(role.as_str())
+                .execute(&self.pool)
+                .await;
+
+        match result {
+            Ok(done) => Ok(User {
+                id: done.last_insert_rowid(),
+                username: username.to_string(),
+                role,
+            }),
+            Err(sqlx::Error::Database(database_error)) if database_error.is_unique_violation() => {
+                Err(AuthError::UserConflict)
+            }
+            Err(error) => Err(AuthError::Database(error)),
+        }
+    }
+
+    async fn find_user_with_hash(
+        &self,
+        username: &str,
+    ) -> Result<Option<(User, Option<String>)>, AuthError> {
+        let row: Option<(i64, String, Option<String>, String)> = sqlx::query_as(
+            "SELECT id, username, password_hash, role FROM users WHERE username = ?1",
+        )
+        .bind(username)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(row.map(|(id, username, password_hash, role)| {
+            (user_from_row(id, username, &role), password_hash)
+        }))
+    }
+
+    async fn insert_session(
+        &self,
+        token_sha256: &str,
+        user_id: i64,
+        expires_at: &str,
+    ) -> Result<(), AuthError> {
+        sqlx::query("INSERT INTO sessions (token_sha256, user_id, expires_at) VALUES (?1, ?2, ?3)")
+            .bind(token_sha256)
+            .bind(user_id)
+            .bind(expires_at)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn find_session_user(&self, token_sha256: &str) -> Result<Option<User>, AuthError> {
+        let row: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT u.id, u.username, u.role
+             FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token_sha256 = ?1 AND s.expires_at > datetime('now')",
+        )
+        .bind(token_sha256)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(row.map(|(id, username, role)| user_from_row(id, username, &role)))
+    }
+
+    async fn delete_session(&self, token_sha256: &str) -> Result<(), AuthError> {
+        sqlx::query("DELETE FROM sessions WHERE token_sha256 = ?1")
+            .bind(token_sha256)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn list_users(&self) -> Result<Vec<User>, AuthError> {
+        let rows: Vec<(i64, String, String)> =
+            sqlx::query_as("SELECT id, username, role FROM users ORDER BY username ASC")
+                .fetch_all(&self.pool)
+                .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(id, username, role)| user_from_row(id, username, &role))
+            .collect())
     }
 }
 
@@ -998,5 +1108,159 @@ mod tests {
 
         let document = repo.load("with-class.pcd").await.expect("load");
         assert_eq!(document["scene"]["id"], "with-class.pcd");
+    }
+
+    #[tokio::test]
+    async fn users_bootstrap_count_and_conflict() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        assert_eq!(repo.count_users().await.expect("count"), 0);
+
+        let owner = repo
+            .create_user("owner", Some("hash"), Role::Owner)
+            .await
+            .expect("create owner");
+        assert_eq!(owner.username, "owner");
+        assert_eq!(owner.role, Role::Owner);
+        assert_eq!(repo.count_users().await.expect("count"), 1);
+
+        let conflict = repo
+            .create_user("owner", Some("hash"), Role::Annotator)
+            .await
+            .expect_err("duplicate username");
+        assert!(matches!(conflict, AuthError::UserConflict));
+    }
+
+    #[tokio::test]
+    async fn find_user_with_hash_returns_hash_and_role() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        repo.create_user("ann", Some("phc-hash"), Role::Annotator)
+            .await
+            .expect("create");
+
+        let (user, hash) = repo
+            .find_user_with_hash("ann")
+            .await
+            .expect("find")
+            .expect("exists");
+        assert_eq!(user.role, Role::Annotator);
+        assert_eq!(hash.as_deref(), Some("phc-hash"));
+
+        assert!(
+            repo.find_user_with_hash("missing")
+                .await
+                .expect("find")
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn external_user_without_password_does_not_login() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        // Шов OIDC: пользователь без password_hash (external_subject).
+        repo.create_user("sso-user", None, Role::Annotator)
+            .await
+            .expect("create");
+
+        let (user, hash) = repo
+            .find_user_with_hash("sso-user")
+            .await
+            .expect("find")
+            .expect("exists");
+        assert_eq!(user.username, "sso-user");
+        assert!(hash.is_none(), "OIDC-пользователь не имеет пароля");
+    }
+
+    #[tokio::test]
+    async fn session_lifecycle_lookup_expiry_delete() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        let user = repo
+            .create_user("ann", Some("hash"), Role::Annotator)
+            .await
+            .expect("create");
+
+        repo.insert_session("token-hash-live", user.id, "2999-01-01 00:00:00")
+            .await
+            .expect("insert live");
+        repo.insert_session("token-hash-dead", user.id, "2000-01-01 00:00:00")
+            .await
+            .expect("insert expired");
+
+        let found = repo
+            .find_session_user("token-hash-live")
+            .await
+            .expect("lookup");
+        assert_eq!(found.map(|u| u.username).as_deref(), Some("ann"));
+
+        assert!(
+            repo.find_session_user("token-hash-dead")
+                .await
+                .expect("lookup")
+                .is_none(),
+            "истёкшая сессия не авторизует"
+        );
+
+        repo.delete_session("token-hash-live")
+            .await
+            .expect("delete");
+        assert!(
+            repo.find_session_user("token-hash-live")
+                .await
+                .expect("lookup")
+                .is_none(),
+            "удалённая сессия не авторизует"
+        );
+    }
+
+    #[tokio::test]
+    async fn list_users_sorted_by_username() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+
+        repo.create_user("zeta", None, Role::Annotator)
+            .await
+            .expect("create");
+        repo.create_user("alpha", Some("hash"), Role::Owner)
+            .await
+            .expect("create");
+
+        let usernames: Vec<String> = repo
+            .list_users()
+            .await
+            .expect("list")
+            .into_iter()
+            .map(|user| user.username)
+            .collect();
+        assert_eq!(usernames, vec!["alpha", "zeta"]);
+    }
+
+    #[test]
+    fn password_hash_roundtrip_and_rejects_wrong() {
+        let hash = crate::application::auth::hash_password("секрет").expect("hash");
+        assert!(crate::application::auth::verify_password("секрет", &hash));
+        assert!(!crate::application::auth::verify_password("неверно", &hash));
+    }
+
+    #[test]
+    fn session_token_is_url_safe_and_hashes_deterministically() {
+        let token = crate::application::auth::issue_token();
+        assert_eq!(token.len(), 43); // 32 байта в base64url без паддинга
+        assert!(
+            token
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        );
+
+        let hash_a = crate::application::auth::sha256_hex(token.as_str());
+        let hash_b = crate::application::auth::sha256_hex(token.as_str());
+        assert_eq!(hash_a, hash_b);
+        assert_eq!(hash_a.len(), 64);
     }
 }
