@@ -20,7 +20,7 @@ src/
   main.tsx      # корневой App: переключение экранов library/editor + compose app-shell
   shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser), model/ (app-view-store),
                 # api/ (base-url: базовый URL backend — единственная точка)
-  entities/     # cuboid-annotation, point-cloud (типы + мелкая логика)
+  entities/     # cuboid-annotation, point-cloud, scene (типы + мелкая логика)
   features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts,
                 # scene-library, open-scene, delete-scene, theme, import-from-huggingface
   widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, scene-library
@@ -62,6 +62,9 @@ src/
 - `features/export-kitti/` — выгрузка KITTI label `.txt` (velodyne-конвенция, ADR-016)
 - `features/export-nuscenes/` — выгрузка nuScenes zip (13 devkit-таблиц, fflate, ADR-017)
 - `features/auth/` — аутентификация (ADR-020): стор {status, user}, LoginView, login/logout/checkSession; регистрирует 401-обработчик в api-client
+- `features/review-workflow/` — статусы сцен (ADR-021): review-api, use-review-store (привязка по sceneKey,
+  статус из автосейва), матрица `availableReviewActions(status, role)`, StatusBadge, ReviewControls
+  (кнопки действий + диалоги отклонения/истории) в шапке редактора и бейдж в библиотеке
 - `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
 - `shared/model/app-view-store.ts` — переключение экранов login/library/editor (роутера нет)
 - `shared/api/base-url.ts` — базовый URL backend (env `VITE_ANNOTATION_API_BASE_URL`, dev-дефолт localhost:8080)
@@ -78,6 +81,7 @@ src/
 - `useDeleteSceneStore` — features/delete-scene/model/ (подтверждение удаления)
 - `useExpectedSceneFileStore` — features/open-scene/model/ (ожидаемое имя файла)
 - `useImportFromHuggingFaceStore` — features/import-from-huggingface/model/ (wizard: шаг, дерево, выбор, прогресс)
+- `useReviewStore` — features/review-workflow/model/ (статус открытой сцены, история, переходы)
 - `useAppViewStore` — shared/model/ (экран library/editor)
 
 ## Соглашения

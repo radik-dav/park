@@ -54,10 +54,14 @@ migrations/             # sqlx-миграции (0001_init.sql … 0006_users_se
 - `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`;
   upsert сцены + документа в одной транзакции, инкремент `revision`; документ валидируется по
   схеме v1 — невалидный отклоняется 422 с перечнем нарушений, модуль `application/validation.rs`;
-  `export.annotator` перезаписывается из сессии)
+  `export.annotator` перезаписывается из сессии; автосброс не-draft статуса сцены в `draft`,
+  ответ += `sceneStatus`)
 - `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
-- `GET /api/scenes` — реестр сцен (SceneSummary[], сортировка updated_at DESC)
+- `GET /api/scenes` — реестр сцен (SceneSummary[] + поле `status`, сортировка updated_at DESC)
 - `DELETE /api/scenes/{id}` — удалить сцену и её аннотации (204; 404, если нет)
+- `POST /api/scenes/{id}/status` `{ to, comment? }` → 201 `{ status, event }` — review workflow (ADR-021):
+  annotator только `draft → in_review`; reject требует comment (400); 403 роль; 404 сцена; 422 недопустимый переход
+- `GET /api/scenes/{id}/review-events` → `{ events }` — история статусов (DESC; auto=1 — автосброс при правке не-draft сцены, он же в транзакции save_annotations)
 - `GET /api/annotations/{scene_id}/revisions` — история ревизий (RevisionSummary[], revision DESC)
 - `GET /api/annotations/{scene_id}/revisions/{n}` — документ ревизии (404 «Ревизия не найдена»)
 - `GET /api/huggingface/search?q=&limit=` — поиск датасетов HF (прокси; токен только backend)
