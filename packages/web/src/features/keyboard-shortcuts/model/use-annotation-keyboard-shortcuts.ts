@@ -13,6 +13,9 @@ export interface AnnotationShortcutHandlers {
   duplicateSelectedCuboid: () => void
   setTransformMode: (mode: ShortcutTransformMode) => void
   applyCameraPreset: (preset: ShortcutCameraPreset) => void
+  toggleMeasureMode: () => void
+  /** Escape в режиме измерения; true — событие поглощено, clearSelection не нужен. */
+  escapeMeasureMode: () => boolean
   clearSelection: () => void
   undo: () => void
   redo: () => void
@@ -34,7 +37,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * Глобальные горячие клавиши разметки:
  * N — новый бокс, Delete/Backspace — удалить выбранный, Ctrl/Cmd+D — дублировать,
  * G/R/S — режим манипулятора, 1/3/7 — вид спереди/сбоку/сверху (Blender-конвенция),
- * Escape — снять выделение; Ctrl/Cmd+Z — отменить, Ctrl/Cmd+Shift+Z и Ctrl/Cmd+Y — повторить.
+ * M — режим измерения; Escape — сброс измерения / выход из него, затем снятие выделения;
+ * Ctrl/Cmd+Z — отменить, Ctrl/Cmd+Shift+Z и Ctrl/Cmd+Y — повторить.
  * Игнорируются при вводе в полях (чтобы работать с текстом, как ожидает ОС/браузер);
  * одиночные клавиши дополнительно игнорируются с любыми модификаторами.
  */
@@ -106,7 +110,13 @@ export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandl
         case '7':
           current.applyCameraPreset('top')
           break
+        case 'm':
+          current.toggleMeasureMode()
+          break
         case 'escape':
+          if (current.escapeMeasureMode()) {
+            break
+          }
           current.clearSelection()
           break
         default:

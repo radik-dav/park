@@ -29,6 +29,8 @@ function setupHandlers(
     duplicateSelectedCuboid: vi.fn(),
     setTransformMode: vi.fn(),
     applyCameraPreset: vi.fn(),
+    toggleMeasureMode: vi.fn(),
+    escapeMeasureMode: vi.fn(() => false),
     clearSelection: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
@@ -173,6 +175,29 @@ describe('useAnnotationKeyboardShortcuts', () => {
     })
 
     expect(handlers.applyCameraPreset).toHaveBeenCalledWith(preset)
+  })
+
+  it('M переключает режим измерения', () => {
+    act(() => {
+      pressKey('m')
+    })
+
+    expect(handlers.toggleMeasureMode).toHaveBeenCalledTimes(1)
+  })
+
+  it('Escape сначала отдаётся измерению, потом снимает выделение', () => {
+    handlers.escapeMeasureMode = vi.fn(() => true)
+    act(() => {
+      pressKey('Escape')
+    })
+    expect(handlers.escapeMeasureMode).toHaveBeenCalledTimes(1)
+    expect(handlers.clearSelection).not.toHaveBeenCalled()
+
+    handlers.escapeMeasureMode = vi.fn(() => false)
+    act(() => {
+      pressKey('Escape')
+    })
+    expect(handlers.clearSelection).toHaveBeenCalledTimes(1)
   })
 
   it('прочие сочетания с модификаторами по-прежнему игнорируются', () => {
