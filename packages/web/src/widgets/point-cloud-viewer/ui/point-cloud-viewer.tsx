@@ -1,5 +1,6 @@
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { findClassById, useAnnotationClassesStore } from '@/features/annotation-classes'
+import { computePresetCameraPosition, useCameraPresetsStore } from '@/features/camera-presets'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -307,6 +308,26 @@ export function PointCloudViewer(): ReactElement {
       reconcileVisualization()
     })
 
+    // Пресеты камеры (issue #56): команда из features, применяем к локальным
+    // camera/controls, сохраняя дистанцию до цели.
+    const unsubscribeCameraPresets = useCameraPresetsStore.subscribe((state) => {
+      const pending = state.pendingPreset
+      if (pending === null) {
+        return
+      }
+      const target = controls.target
+      const distance = Math.max(camera.position.distanceTo(target), 1e-6)
+      const [px, py, pz] = computePresetCameraPosition(
+        pending.preset,
+        [target.x, target.y, target.z],
+        distance
+      )
+      camera.position.set(px, py, pz)
+      camera.lookAt(target)
+      controls.update()
+      useCameraPresetsStore.getState().consumeCameraPreset(pending.seq)
+    })
+
     let animationFrameLoopIdVal = 0
     const renderAnimationLoopIteration = (): void => {
       animationFrameLoopIdVal = requestAnimationFrame(renderAnimationLoopIteration)
@@ -374,6 +395,7 @@ export function PointCloudViewer(): ReactElement {
       resizeObserverWatching.disconnect()
       unsubscribeAnnotations()
       unsubscribeClasses()
+      unsubscribeCameraPresets()
       detachTransformControls(transformControls)
       threeScene.remove(transformOverlayAsObject3d)
       transformControls.dispose()

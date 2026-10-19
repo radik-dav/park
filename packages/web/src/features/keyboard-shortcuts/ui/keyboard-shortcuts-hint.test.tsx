@@ -10,7 +10,7 @@ describe('KeyboardShortcutsHint', () => {
     const hint = screen.getByTestId('keyboard-shortcuts-hint')
     expect(hint).toBeInTheDocument()
 
-    for (const key of ['N', 'Delete', 'G', 'R', 'S', 'Esc']) {
+    for (const key of ['N', 'Ctrl+D', 'Delete', 'G', 'R', 'S', '1', '3', '7', 'Esc']) {
       expect(screen.getByText(key)).toBeInTheDocument()
     }
   })

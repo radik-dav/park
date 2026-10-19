@@ -4,10 +4,14 @@ import { Kbd } from '@/shared/ui/kbd'
 
 const SHORTCUTS: readonly { keys: string; description: string }[] = [
   { keys: 'N', description: 'новый бокс' },
+  { keys: 'Ctrl+D', description: 'дублировать выбранный бокс' },
   { keys: 'Delete', description: 'удалить выбранный бокс' },
   { keys: 'G', description: 'перемещение' },
   { keys: 'R', description: 'вращение' },
   { keys: 'S', description: 'масштабирование' },
+  { keys: '1', description: 'вид спереди' },
+  { keys: '3', description: 'вид сбоку' },
+  { keys: '7', description: 'вид сверху' },
   { keys: 'Esc', description: 'снять выделение' },
   { keys: 'Ctrl+Z', description: 'отменить' },
   { keys: 'Ctrl+Shift+Z', description: 'повторить' },
