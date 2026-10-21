@@ -3,8 +3,8 @@ import type { PointCloudScene } from '@/entities/point-cloud'
 import type { Vec3Tuple } from '../model/types'
 
 export function computePointCloudBBoxCenter(scene: PointCloudScene): Vec3Tuple {
-  const { points } = scene
-  if (points.length === 0) {
+  const { positions } = scene
+  if (positions.length === 0) {
     return [0, 0, 0]
   }
 
@@ -15,13 +15,19 @@ export function computePointCloudBBoxCenter(scene: PointCloudScene): Vec3Tuple {
   let maxY = Number.NEGATIVE_INFINITY
   let maxZ = Number.NEGATIVE_INFINITY
 
-  for (const point of points) {
-    minX = Math.min(minX, point.x)
-    minY = Math.min(minY, point.y)
-    minZ = Math.min(minZ, point.z)
-    maxX = Math.max(maxX, point.x)
-    maxY = Math.max(maxY, point.y)
-    maxZ = Math.max(maxZ, point.z)
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]
+    const y = positions[i + 1]
+    const z = positions[i + 2]
+    if (x === undefined || y === undefined || z === undefined) {
+      continue
+    }
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    minZ = Math.min(minZ, z)
+    maxX = Math.max(maxX, x)
+    maxY = Math.max(maxY, y)
+    maxZ = Math.max(maxZ, z)
   }
 
   return [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2]

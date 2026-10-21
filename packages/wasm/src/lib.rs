@@ -1,4 +1,3 @@
-use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 /// Совпадает с `MAX_POINT_CLOUD_FILE_SIZE_BYTES` в `packages/shared/src/constants.ts`.
@@ -8,17 +7,22 @@ fn file_too_large(len: usize) -> bool {
     len > MAX_FILE_SIZE_BYTES
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// Точка облака. Вне горячего пути парсинга: сцена передаётся плоским
+/// `Vec<f32>` (интерлив x,y,z), а структура остаётся для построчного парсинга
+/// ascii-вершин и тестов.
+#[derive(Debug, Clone, PartialEq)]
 pub struct PointCloudPoint {
     pub x: f32,
     pub y: f32,
     pub z: f32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// Бинарный контракт WASM↔JS (ADR-022): координаты — плоский интерлив
+/// `x,y,z,x,y,z,…`; число точек = `positions.len() / 3`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct PointCloudScene {
     pub format: String,
-    pub points: Vec<PointCloudPoint>,
+    pub positions: Vec<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -319,22 +323,21 @@ fn parse_ply_vertices_binary(
         return Err(ParseError::InvalidContent);
     }
 
-    let mut points: Vec<PointCloudPoint> = Vec::new();
-    points
-        .try_reserve_exact(n)
+    let mut positions: Vec<f32> = Vec::new();
+    positions
+        .try_reserve_exact(n.checked_mul(3).ok_or(ParseError::InvalidContent)?)
         .map_err(|_| ParseError::InvalidContent)?;
 
     for v in 0..n {
         let base = payload_start + v * stride;
-        let x = read_ply_coord(bytes, base, xo, endian, xk)?;
-        let y = read_ply_coord(bytes, base, yo, endian, yk)?;
-        let z = read_ply_coord(bytes, base, zo, endian, zk)?;
-        points.push(PointCloudPoint { x, y, z });
+        positions.push(read_ply_coord(bytes, base, xo, endian, xk)?);
+        positions.push(read_ply_coord(bytes, base, yo, endian, yk)?);
+        positions.push(read_ply_coord(bytes, base, zo, endian, zk)?);
     }
 
     Ok(PointCloudScene {
         format: "ply".to_owned(),
-        points,
+        positions,
     })
 }
 
@@ -356,7 +359,7 @@ fn parse_ply_ascii_vertices(
 
     Ok(PointCloudScene {
         format: "ply".to_owned(),
-        points,
+        positions: points_to_positions(points),
     })
 }
 
@@ -421,32 +424,50 @@ fn parse_las(bytes: &[u8], format: &str) -> Result<PointCloudScene, ParseError> 
     // las 0.11: читаем все записи разом, координаты — колоночными аксессорами
     // (пропускают декодирование остальных полей записи).
     let data = reader.read_all().map_err(|_| ParseError::InvalidLas)?;
-    let points: Vec<PointCloudPoint> = data
-        .x()
-        .zip(data.y())
-        .zip(data.z())
-        .map(|((x, y), z)| PointCloudPoint {
-            x: x as f32,
-            y: y as f32,
-            z: z as f32,
-        })
-        .collect();
+    let point_count = data.len();
+    let mut positions: Vec<f32> = Vec::new();
+    positions
+        .try_reserve_exact(point_count.checked_mul(3).ok_or(ParseError::InvalidLas)?)
+        .map_err(|_| ParseError::InvalidLas)?;
 
-    if points.is_empty() {
+    for ((x, y), z) in data.x().zip(data.y()).zip(data.z()) {
+        positions.push(x as f32);
+        positions.push(y as f32);
+        positions.push(z as f32);
+    }
+
+    if positions.is_empty() {
         return Err(ParseError::InvalidLas);
     }
 
     Ok(PointCloudScene {
         format: format.to_owned(),
-        points,
+        positions,
     })
 }
 
+/// Бинарный контракт WASM↔JS (ADR-022): возвращаем `{ format, positions }`,
+/// где `positions` — `Float32Array` во владении JS (один memcpy из
+/// wasm-памяти). Zero-copy view + mem::forget не используем: view жил бы, пока
+/// жив wasm-модуль, и каждая сцена утекала бы до перезагрузки страницы.
 #[wasm_bindgen]
 pub fn parse_point_cloud(file_name: &str, bytes: &[u8]) -> Result<JsValue, JsValue> {
     let parsed = parse_point_cloud_content(file_name, bytes).map_err(parse_error_to_js)?;
-    serde_wasm_bindgen::to_value(&parsed)
-        .map_err(|_| JsValue::from_str("Не удалось сериализовать сцену"))
+
+    let positions = js_sys::Float32Array::new_with_length(parsed.positions.len() as u32);
+    positions.copy_from(&parsed.positions);
+
+    let scene = js_sys::Object::new();
+    js_sys::Reflect::set(
+        &scene,
+        &JsValue::from_str("format"),
+        &JsValue::from_str(&parsed.format),
+    )
+    .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
+    js_sys::Reflect::set(&scene, &JsValue::from_str("positions"), &positions)
+        .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
+
+    Ok(scene.into())
 }
 
 fn parse_ascii_pcd(bytes: &[u8]) -> Result<PointCloudScene, ParseError> {
@@ -469,8 +490,19 @@ fn parse_ascii_pcd(bytes: &[u8]) -> Result<PointCloudScene, ParseError> {
 
     Ok(PointCloudScene {
         format: "pcd".to_owned(),
-        points,
+        positions: points_to_positions(points),
     })
+}
+
+/// Раскладывает точки построчного ascii-парсинга в плоский интерлив x,y,z.
+fn points_to_positions(points: Vec<PointCloudPoint>) -> Vec<f32> {
+    let mut positions = Vec::with_capacity(points.len() * 3);
+    for point in points {
+        positions.push(point.x);
+        positions.push(point.y);
+        positions.push(point.z);
+    }
+    positions
 }
 
 fn parse_xyz_line(line: &str) -> Result<PointCloudPoint, ParseError> {
@@ -543,15 +575,20 @@ DATA ascii
         let parsed = parse_point_cloud_content("scene.pcd", pcd).expect("PCD should parse");
 
         assert_eq!(parsed.format, "pcd");
-        assert_eq!(parsed.points.len(), 2);
-        assert_eq!(
-            parsed.points[0],
-            PointCloudPoint {
-                x: 1.0,
-                y: 2.0,
-                z: 3.0
-            }
-        );
+        assert_eq!(parsed.positions.len(), 6);
+        assert_eq!(&parsed.positions[0..3], &[1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn positions_length_is_multiple_of_three() {
+        let pcd = b"DATA ascii
+1.0 2.0 3.0
+4.0 5.0 6.0
+7.0 8.0 9.0";
+
+        let parsed = parse_point_cloud_content("scene.pcd", pcd).expect("PCD should parse");
+        assert_eq!(parsed.positions.len() % 3, 0);
+        assert_eq!(parsed.positions.len() / 3, 3);
     }
 
     #[test]
@@ -569,8 +606,8 @@ end_header
         let parsed = parse_point_cloud_content("cloud.ply", ply).expect("PLY should parse");
 
         assert_eq!(parsed.format, "ply");
-        assert_eq!(parsed.points.len(), 2);
-        assert_eq!(parsed.points[1].z, 9.0);
+        assert_eq!(parsed.positions.len(), 6);
+        assert_eq!(parsed.positions[5], 9.0);
     }
 
     #[test]
@@ -587,9 +624,9 @@ end_header
         ply.extend_from_slice(&12.25_f32.to_le_bytes());
 
         let parsed = parse_point_cloud_content("b.ply", &ply).expect("binary LE PLY should parse");
-        assert_eq!(parsed.points.len(), 2);
-        assert_eq!(parsed.points[0].x, 1.5);
-        assert!((parsed.points[1].z - 12.25).abs() < f32::EPSILON);
+        assert_eq!(parsed.positions.len(), 6);
+        assert_eq!(parsed.positions[0], 1.5);
+        assert!((parsed.positions[5] - 12.25).abs() < f32::EPSILON);
     }
 
     #[test]
@@ -605,8 +642,8 @@ end_header
 
         let parsed =
             parse_point_cloud_content("c.ply", &ply).expect("binary PLY with uchar before xyz");
-        assert_eq!(parsed.points.len(), 1);
-        assert_eq!(parsed.points[0].z, 3.0);
+        assert_eq!(parsed.positions.len(), 3);
+        assert_eq!(parsed.positions[2], 3.0);
     }
 
     #[test]
@@ -626,9 +663,9 @@ end_header
 
         let parsed =
             parse_point_cloud_content("mesh.ply", ply).expect("PLY with face should parse");
-        assert_eq!(parsed.points.len(), 2);
-        assert_eq!(parsed.points[0].x, 1.0);
-        assert_eq!(parsed.points[1].x, 4.0);
+        assert_eq!(parsed.positions.len(), 6);
+        assert_eq!(parsed.positions[0], 1.0);
+        assert_eq!(parsed.positions[3], 4.0);
     }
 
     #[test]
@@ -651,9 +688,9 @@ end_header
 
         let parsed =
             parse_point_cloud_content("colored.ply", ply).expect("PLY with colors should parse");
-        assert_eq!(parsed.points.len(), 2);
-        assert_eq!(parsed.points[0].z, 3.0);
-        assert_eq!(parsed.points[1].x, 4.5);
+        assert_eq!(parsed.positions.len(), 6);
+        assert_eq!(parsed.positions[2], 3.0);
+        assert_eq!(parsed.positions[3], 4.5);
     }
 
     #[test]
@@ -703,10 +740,10 @@ end_header
         let bytes = write_las_bytes(false);
         let parsed = parse_point_cloud_content("cloud.las", &bytes).expect("LAS should parse");
         assert_eq!(parsed.format, "las");
-        assert_eq!(parsed.points.len(), 3);
-        assert_eq!(parsed.points[0].x, 0.0);
-        assert_eq!(parsed.points[1].y, 10.0);
-        assert_eq!(parsed.points[2].z, 200.0);
+        assert_eq!(parsed.positions.len(), 9);
+        assert_eq!(parsed.positions[0], 0.0);
+        assert_eq!(parsed.positions[4], 10.0);
+        assert_eq!(parsed.positions[8], 200.0);
     }
 
     #[test]
@@ -714,9 +751,9 @@ end_header
         let bytes = write_las_bytes(true);
         let parsed = parse_point_cloud_content("cloud.laz", &bytes).expect("LAZ should parse");
         assert_eq!(parsed.format, "laz");
-        assert_eq!(parsed.points.len(), 3);
-        assert_eq!(parsed.points[1].x, 1.0);
-        assert_eq!(parsed.points[2].y, 20.0);
+        assert_eq!(parsed.positions.len(), 9);
+        assert_eq!(parsed.positions[3], 1.0);
+        assert_eq!(parsed.positions[7], 20.0);
     }
 
     #[test]

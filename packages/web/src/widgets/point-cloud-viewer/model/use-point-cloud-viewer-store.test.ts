@@ -11,7 +11,7 @@ describe('usePointCloudViewerStore', () => {
   it('сохраняет сцену, fileName и sceneId после setScene', () => {
     const scene: PointCloudScene = {
       format: 'pcd',
-      points: [{ x: 1, y: 2, z: 3 }],
+      positions: new Float32Array([1, 2, 3]),
     }
 
     usePointCloudViewerStore.getState().setScene(scene, 'test.pcd')
@@ -25,7 +25,7 @@ describe('usePointCloudViewerStore', () => {
   it('очищает все поля после clearScene', () => {
     const scene: PointCloudScene = {
       format: 'ply',
-      points: [{ x: 1, y: 2, z: 3 }],
+      positions: new Float32Array([1, 2, 3]),
     }
 
     usePointCloudViewerStore.getState().setScene(scene, 'cloud.ply')

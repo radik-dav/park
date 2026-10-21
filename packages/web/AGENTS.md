@@ -69,7 +69,10 @@ src/
 - `shared/model/app-view-store.ts` — переключение экранов login/library/editor (роутера нет)
 - `shared/api/base-url.ts` — базовый URL backend (env `VITE_ANNOTATION_API_BASE_URL`, dev-дефолт localhost:8080)
 - `shared/api/api-client.ts` — `apiFetch`: Bearer-токен из localStorage (`pca.auth.token`), 401 → logout + экран логина; единственный файл с прямым fetch (eslint)
-- `shared/wasm/point-cloud-parser.ts` — обёртка над `@pca/wasm`
+- `shared/wasm/point-cloud-parser.ts` — обёртка над `@pca/wasm`; бинарный контракт (ADR-022):
+  `parse_point_cloud` возвращает `{ format, positions: Float32Array }` (плоский интерлив x,y,z,
+  JS-owned transferable-буфер). Тип сцены — `entities/point-cloud` (`PointCloudScene` + helper
+  `pointCount`); массивов JS-объектов точек в коде нет.
 
 ## Stores (Zustand, один на домен)
 

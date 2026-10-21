@@ -162,13 +162,9 @@ export function PointCloudViewer(): ReactElement {
     directionalLight.position.set(8, 12, 6)
     threeScene.add(directionalLight)
 
-    const positions = new Float32Array(sceneData.points.length * 3)
-    sceneData.points.forEach((point, index) => {
-      const baseIndex = index * 3
-      positions[baseIndex] = point.x
-      positions[baseIndex + 1] = point.y
-      positions[baseIndex + 2] = point.z
-    })
+    // Бинарный контракт (ADR-022): positions уже Float32Array интерлива x,y,z —
+    // отдаём в GPU без промежуточного копирования.
+    const positions = sceneData.positions
 
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
