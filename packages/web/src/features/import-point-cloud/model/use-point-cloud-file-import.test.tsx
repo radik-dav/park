@@ -62,7 +62,7 @@ describe('usePointCloudFileImport', () => {
     const onSceneParsed = vi.fn()
     parsePointCloudFileMock.mockResolvedValue({
       format: 'pcd',
-      points: [{ x: 1, y: 2, z: 3 }],
+      positions: new Float32Array([1, 2, 3]),
     })
 
     render(<Harness onSceneParsed={onSceneParsed} />)
@@ -74,7 +74,7 @@ describe('usePointCloudFileImport', () => {
       expect(onSceneParsed).toHaveBeenCalledTimes(1)
     })
     expect(onSceneParsed).toHaveBeenCalledWith(
-      { format: 'pcd', points: [{ x: 1, y: 2, z: 3 }] },
+      { format: 'pcd', positions: new Float32Array([1, 2, 3]) },
       'scene.pcd'
     )
     expect(screen.getByText('Файл успешно загружен')).toBeInTheDocument()
@@ -100,11 +100,11 @@ describe('usePointCloudFileImport', () => {
     let resolveSlow: (value: PointCloudScene) => void = () => undefined
     const slowScene: PointCloudScene = {
       format: 'pcd',
-      points: [{ x: 1, y: 1, z: 1 }],
+      positions: new Float32Array([1, 1, 1]),
     }
     const fastScene: PointCloudScene = {
       format: 'ply',
-      points: [{ x: 2, y: 2, z: 2 }],
+      positions: new Float32Array([2, 2, 2]),
     }
 
     parsePointCloudFileMock
@@ -182,7 +182,7 @@ describe('usePointCloudFileImport', () => {
     const onUnexpectedFile = vi.fn()
     parsePointCloudFileMock.mockResolvedValue({
       format: 'pcd',
-      points: [{ x: 1, y: 2, z: 3 }],
+      positions: new Float32Array([1, 2, 3]),
     })
 
     render(

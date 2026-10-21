@@ -11,9 +11,20 @@
 
 ## Экспорт
 
-`parse_point_cloud(fileName: string, bytes: Uint8Array): PointCloudScene` —
+`parse_point_cloud(fileName: string, bytes: Uint8Array): { format, positions: Float32Array }` —
 единственный публичный entry point; типы в `packages/wasm/index.d.ts` (ручной файл, коммитится;
 сгенерированный `pkg/` — нет).
+
+## Контракт (ADR-022)
+
+- Сцена — `{ format: String, positions: Vec<f32> }`: координаты плоским интерливом
+  `x,y,z,x,y,z,…`, число точек = `positions.len() / 3` (кратность трём проверяется тестами).
+- На границе собирается `js_sys::Object`: `positions` — **JS-owned** `Float32Array`
+  (`new_with_length` + `copy_from`, один memcpy из wasm-памяти). Zero-copy view + `mem::forget`
+  запрещены: view живёт, пока жив wasm-модуль, и утекал бы на каждую сцену. JS-owned буфер
+  transferable — шов под worker-парсинг (#110).
+- `PointCloudPoint` вне горячего пути — только построчный ascii-парсинг и тесты.
+- `serde-wasm-bindgen` не используется и не добавляется обратно.
 
 ## Сборка и тесты
 

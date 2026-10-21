@@ -26,7 +26,7 @@ describe('ExportAnnotationButton', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         format: 'ply',
-        points: [{ x: 0, y: 0, z: 0 }],
+        positions: new Float32Array([0, 0, 0]),
       },
       'demo.ply'
     )
@@ -60,7 +60,7 @@ describe('ExportAnnotationButton', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         format: 'pcd',
-        points: [{ x: 0, y: 0, z: 0 }],
+        positions: new Float32Array([0, 0, 0]),
       },
       'empty.pcd'
     )

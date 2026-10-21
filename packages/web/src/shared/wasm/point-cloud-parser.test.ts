@@ -4,7 +4,7 @@ import type { PointCloudScene } from '@/entities/point-cloud'
 
 const parsedScene: PointCloudScene = {
   format: 'pcd',
-  points: [{ x: 1, y: 2, z: 3 }],
+  positions: new Float32Array([1, 2, 3]),
 }
 
 function createFile(): File {
