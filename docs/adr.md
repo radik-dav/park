@@ -4,38 +4,44 @@
 
 **Status:** Accepted  
 **Date:** 2026-03-17  
-**Author:** Radik's Assistant  
+**Author:** Radik's Assistant
 
 ### Context
+
 We are building a data annotation platform similar to CVAT/Label Studio for processing point clouds and other data types.
 
 ### Decision
+
 **Backend:** Rust for high-performance data processing  
 **Frontend:** React 19 with Vite  
 **Visualization:** Three.js / Three.bm (point cloud rendering)  
 **Architecture:** Feature-Sliced Design (FSD)  
-**Design Principles:** SOLID, KISS, DRY  
+**Design Principles:** SOLID, KISS, DRY
 
 ### Consequences
-- ✅ High performance for point cloud processing  
-- ✅ Modular, maintainable codebase  
-- ✅ Fast frontend development with React  
-- ⚠️ Need to implement WebAssembly for browser-based point cloud processing  
+
+- ✅ High performance for point cloud processing
+- ✅ Modular, maintainable codebase
+- ✅ Fast frontend development with React
+- ⚠️ Need to implement WebAssembly for browser-based point cloud processing
 
 ---
 
 ## ADR-002: Point Cloud Processing Strategy
 
 **Status:** Proposed  
-**Date:** 2026-03-17  
+**Date:** 2026-03-17
 
 ### Context
+
 Platform must handle point clouds and other data types efficiently.
 
 ### Decision
+
 Use Rust + WASM for backend processing, Three.js for browser visualization.
 
 ### Research Needed
+
 - [ ] Find Rust point cloud libraries (PCL bindings, Open3D bindings)
 - [ ] Compare Three.js vs Three.bm for point clouds
 - [ ] Research existing WASM-based point cloud processors
@@ -45,15 +51,18 @@ Use Rust + WASM for backend processing, Three.js for browser visualization.
 ## ADR-003: Annotation Platform Competitors Analysis
 
 **Status:** Pending  
-**Date:** 2026-03-17  
+**Date:** 2026-03-17
 
 ### Context
+
 Need to understand market landscape and feature gaps.
 
 ### Decision
+
 Research: CVAT, Label Studio, SuperAnnotate, Roboflow, Scale AI, Hugging Face Datasets
 
 ### Tasks
+
 - [ ] Document feature comparison
 - [ ] Identify gaps our platform can fill
 - [ ] Define MVP feature set
@@ -63,12 +72,14 @@ Research: CVAT, Label Studio, SuperAnnotate, Roboflow, Scale AI, Hugging Face Da
 ## ADR-004: FSD Structure Definition
 
 **Status:** Proposed  
-**Date:** 2026-03-17  
+**Date:** 2026-03-17
 
 ### Context
+
 Applying Feature-Sliced Design to monorepo structure.
 
 ### Decision
+
 ```
 projects/
   shared/       # Shared types, utilities
@@ -78,6 +89,7 @@ projects/
 ```
 
 ### Tasks
+
 - [ ] Create package.json with monorepo setup
 - [ ] Define shared interfaces
 - [ ] Setup repository structure
@@ -87,12 +99,14 @@ projects/
 ## ADR-005: браузерный 3D viewer облака точек (Three.js)
 
 **Status:** Accepted  
-**Date:** 2026-05-10  
+**Date:** 2026-05-10
 
 ### Context
+
 Нужно стабильно отображать загруженное облако точек в UI с удобной навигацией и приемлемой производительностью на больших выборках.
 
 ### Decision
+
 - Рендер через **Three.js**: `WebGLRenderer`, `PerspectiveCamera`, сцена с базовым освещением (ambient + hemisphere + directional).
 - Облако — **`THREE.Points`** + `BufferGeometry` с атрибутами `position` и `color` (vertex colors: градиент по Z).
 - Навигация — **`OrbitControls`** (rotate / pan / zoom), демпфирование включено.
@@ -101,6 +115,7 @@ projects/
 - Ориентир производительности ~**1M точек ≥30 FPS**: зависит от GPU; настройки рендера (отключённый multisampling, ограничение `devicePixelRatio`, размер точки) оптимизируют общий случай.
 
 ### Последствия
+
 - Одна отрисовка через draw call без инстансирования — предсказуемо до лимита fill-rate/size аттеньюации.
 - Дальнейшие улучшения (LOD, потоковая подвыборка, Potree/Octree) выносятся за рамки текущего MVP viewer.
 
@@ -109,12 +124,14 @@ projects/
 ## ADR-006: Cuboid-аннотации в браузере (TransformControls)
 
 **Status:** Accepted  
-**Date:** 2026-05-10  
+**Date:** 2026-05-10
 
 ### Context
+
 Нужно размечать экземпляры 3D-кубоидов поверх point cloud в UI (issue #5).
 
 ### Decision
+
 - Хранение аннотаций в Zustand-срезе `widgets/cuboid-annotation` (id, className, позиция, euler-rotation в радианах, масштаб).
 - Визуализация: один `THREE.Group` на бокс, невидимый `Mesh` (raycast) + `LineSegments` по `EdgesGeometry` для контура; цвет рёбер зависит от выделения.
 - Манипуляция: `TransformControls` из `three/examples/jsm`, режим translate/rotate/scale синхронизируется со store; во время перетаскивания `OrbitControls` отключаются.
@@ -123,6 +140,7 @@ projects/
 - При смене или сбросе point cloud сессия cuboid’ов очищается.
 
 ### Последствия
+
 - Производительность не рассчитана на тысячи одновременных боксов без инстансинга; для MVP допустимо десятки—сотни.
 - Экспорт в exchange JSON v1: `features/export-annotation` (`mapToAnnotationV1`, кнопка в viewer); формат — `docs/annotation-schema-v1.md`.
 - При смене point cloud сессия cuboid’ов сбрасывается через `features/import-point-cloud/lib/apply-scene-import.ts` (вызывается из корневого `App`).
@@ -132,39 +150,46 @@ projects/
 ## ADR-007: Панель списка cuboid-аннотаций (issue #6)
 
 **Status:** Accepted  
-**Date:** 2026-05-11  
+**Date:** 2026-05-11
 
 ### Context
+
 Нужен явный UX для управления всеми боксами: список, выбор из списка, удаление строки, актуальный счётчик аннотаций.
 
 ### Decision
+
 - Виджет `CuboidAnnotationListPanel` (`widgets/cuboid-annotation/ui/`): заголовок **«Список аннотаций (n)»**, строки с сокращённым id (`title` с полным), класс, кнопка **«Удалить`** (без случайной смены выбора через `stopPropagation`).
 - Выбор строки через `selectCuboid(id)`; реакция списка и сцены уже синхронизированы общим Zustand-слайсом и подпиской в viewer (ADR-006).
 - Корневой заголовок сайдбара **«Cuboid аннотации (n)»** дублирует счётчик для общей панели инструментов.
 
 ### Последствия
+
 - Дублирование числа аннотаций в двух заголовках допустимо для разных блоков интерфейса; при желании счётчик в корне можно убрать, оставив только списочный заголовок.
 
 ---
 
 ## Next Steps
+
 1. Complete ADR-003 (competitors research)
 2. Finalize repository structure
 3. Create project templates
 4. Setup development environment
+
 ---
 
 ## ADR-008: App-shell UI (dark-first), дизайн-токены, lucide-react
 
 **Status:** Accepted  
-**Date:** 2026-10-07  
+**Date:** 2026-10-07
 
 ### Context
+
 UI MVP собран на разрозненных slate-*/dark:-классах без системы: viewer зажат в узкую полосу,
 нет иконок и статус-бара, есть баг контраста disabled-кнопки в тёмной теме. Цель — интерфейс
 уровня современных AI-инструментов (Cursor/Linear): viewer как центр рабочего пространства (issue #66).
 
 ### Decision
+
 - App-shell: header (toolbar) 48px, viewer на всю область, правая панель 360px (схлопываемая),
   статус-бар 28px; импорт — dropzone-overlay внутри viewer.
 - Семантические дизайн-токены в `@theme` (Tailwind v4) поверх CSS-переменных: base/surface/raised/
@@ -176,6 +201,7 @@ UI MVP собран на разрозненных slate-*/dark:-классах �
 - Сторы, схема аннотаций, API и WASM-парсинг не меняются — только презентационный слой.
 
 ### Последствия
+
 - Спека: `docs/superpowers/specs/2026-10-07-ui-redesign-app-shell-design.md`.
 - e2e критического пути сохраняет якоря (`#point-cloud-file-input`, «Добавить бокс» и пр.).
 - Новые UI-зависимости (Radix/shadcn) по-прежнему запрещены без отдельного ADR.
@@ -185,7 +211,7 @@ UI MVP собран на разрозненных slate-*/dark:-классах �
 ## ADR-009: Хранилище аннотаций — SQLite (sqlx) вместо JSON-файлов
 
 **Status:** Accepted  
-**Date:** 2026-10-09  
+**Date:** 2026-10-09
 
 ### Context
 
@@ -216,7 +242,7 @@ REST-контракт `POST/GET /api/annotations` не меняется.
 ## ADR-010: Реестр сцен — API, экран библиотеки, шов под server-side источники
 
 **Status:** Accepted  
-**Date:** 2026-10-13  
+**Date:** 2026-10-13
 
 ### Context
 
@@ -233,7 +259,7 @@ REST-контракт `POST/GET /api/annotations` не меняется.
 - UI: экран библиотеки (не модалка и не панель — вырастет: фильтры, статусы ревью в M10);
   переключение `library | editor` через zustand, без роутера.
 - Открытие сцены — повторный выбор файла с диска; строгое сопоставление `file.name ===
-  sceneKey`, несовпадение блокируется с сообщением. Аннотации подхватывает существующий
+sceneKey`, несовпадение блокируется с сообщением. Аннотации подхватывает существующий
   restore-механизм.
 - Шов под будущее: `source: 'local-file'` в `SceneSummary`; фича `open-scene` инкапсулирует
   получение байтов облака — server-side источники (M8+) не изменят библиотеку и API списка.
@@ -244,12 +270,13 @@ REST-контракт `POST/GET /api/annotations` не меняется.
 - ✅ REST-контракт аннотаций и e2e критический путь не изменились.
 - ⚠️ Открытие сцены требует наличия файла на диске — до server-side хранения облаков.
 - ⚠️ Переименование файла на диске разрывает связь — отдельная будущая задача.
+
 ---
 
 ## ADR-011: История ревизий аннотаций — полные копии, монотонные номера, лимит через env
 
 **Status:** Accepted  
-**Date:** 2026-10-14  
+**Date:** 2026-10-14
 
 ### Context
 
@@ -277,12 +304,13 @@ REST-контракт `POST/GET /api/annotations` не меняется.
 - ✅ История готова для UI (M9) без доработки backend; откат — без нового write-API.
 - ✅ Трейт `AnnotationRepository` расширен — PostgreSQL-переход (M10) локализован.
 - ⚠️ Безлимит (`0`) линейно растит БД — осознанная опция, дефолт 50 защищает.
+
 ---
 
 ## ADR-012: HuggingFace-импорт — кеш на FS, пиннинг ревизии, идемпотентный download
 
 **Status:** Accepted  
-**Date:** 2026-10-16  
+**Date:** 2026-10-16
 
 ### Context
 
@@ -308,12 +336,13 @@ HuggingFace (issue #50): backend-клиент, кеш, отдача облака
 - ✅ SSE (#51) и UI (#52) не несут инфраструктурной работы.
 - ⚠️ Кеш без eviction — рост диска; осознанно отложено (YAGNI до M10).
 - ⚠️ Обновление сцены при смене датасета — отдельная фича (hf_revision — задел).
+
 ---
 
 ## ADR-013: SSE-импорт — потоковое скачивание, отмена по разрыву соединения
 
 **Status:** Accepted  
-**Date:** 2026-10-16  
+**Date:** 2026-10-16
 
 ### Context
 
@@ -353,12 +382,13 @@ HuggingFace (issue #50): backend-клиент, кеш, отдача облака
   повторный импорт перезапишет (идемпотентность). Приемлемо.
 - ⚠️ Переподключение к стриму (`Last-Event-ID`) не поддержано — шов описан,
   реализация отложена до multi-user.
+
 ---
 
 ## ADR-014: UI HuggingFace-импорта — fetch-SSE, открытие сцены через /cloud, shared/api
 
 **Status:** Accepted  
-**Date:** 2026-10-16  
+**Date:** 2026-10-16
 
 ### Context
 
@@ -390,12 +420,13 @@ Backend M8 готов (#50, #51): search/tree/download/import(SSE)/cloud. Нуж
   человекочитаемое отображение — отдельная polish-задача (M9).
 - ⚠️ Дублирование сцен возможно, если один и тот же файл импортирован и с диска, и с HF
   (разные scene_key) — осознанно, разрешение дублей не входит в M8.
+
 ---
 
 ## ADR-015: Справочник классов в backend, стабильные slug-id, classId в аннотации
 
 **Status:** Accepted  
-**Date:** 2026-10-17  
+**Date:** 2026-10-17
 
 ### Context
 
@@ -432,12 +463,13 @@ Backend M8 готов (#50, #51): search/tree/download/import(SSE)/cloud. Нуж
   → два POST) — backend отвечает 409, стор откатывает; для single-user MVP приемлемо.
 - ⚠️ Без backend (офлайн) classId остаётся сырым label — аннотации не теряются,
   но цвета/label показываются в fallback-режиме до переподключения.
+
 ---
 
 ## ADR-016: Экспорт KITTI — velodyne-конвенция, z-bottom, rotation_y = −yaw
 
 **Status:** Accepted  
-**Date:** 2026-10-18  
+**Date:** 2026-10-18
 
 ### Context
 
@@ -476,7 +508,7 @@ lidar-only: изображений и калибровки камеры (Velo2Ca
 ## ADR-017: Экспорт nuScenes — zip devkit-таблиц, детерминированные токены
 
 **Status:** Accepted  
-**Date:** 2026-10-18  
+**Date:** 2026-10-18
 
 ### Context
 
@@ -519,7 +551,7 @@ lidar-only: изображений и калибровки камеры (Velo2Ca
 ## ADR-018: Пресеты камеры и дублирование боксов — стор-команды, Blender-клавиши
 
 **Status:** Accepted  
-**Date:** 2026-10-19  
+**Date:** 2026-10-19
 
 ### Context
 
@@ -554,11 +586,10 @@ Issue #56: нужны пресеты камеры (сверху/спереди/�
 - ⚠️ Мгновенный переход камеры; сглаживание (tween) — отдельная задача при
   желании.
 
-
 ## ADR-019: Измерение расстояний — снап к точкам, режим-переключатель, HTML-overlay
 
 **Status:** Accepted  
-**Date:** 2026-10-19  
+**Date:** 2026-10-19
 
 ### Context
 
@@ -570,7 +601,7 @@ hit-мешам боксов; облако точек в picking не участ�
 ### Decision
 
 - **Снап к ближайшей точке облака:** `raycaster.params.Points.threshold =
-  max(радиусСцены / 100, 1e-3)`, позиция ближайшего хита. Отклонена плоскость
+max(радиусСцены / 100, 1e-3)`, позиция ближайшего хита. Отклонена плоскость
   z=0 — измерение «в воздухе» мимо геометрии.
 - **Режим-переключатель** `features/measure-distance` (стор: isActive, pointA,
   pointB): кнопка `Ruler` в шапке + клавиша `M`. Первый клик → A, второй → B,
@@ -592,11 +623,10 @@ hit-мешам боксов; облако точек в picking не участ�
 - ⚠️ На разреженных облаках попадание в точку сложнее — threshold тюнингуем.
 - ⚠️ Одно измерение за раз; ленточка измерений — отдельная задача.
 
-
 ## ADR-020: Аутентификация — локальные аккаунты, Bearer-сессии, серверное авторство
 
 **Status:** Accepted  
-**Date:** 2026-10-19  
+**Date:** 2026-10-19
 
 ### Context
 
@@ -658,7 +688,7 @@ annotator размечает, owner принимает или отклоняет
 ### Decision
 
 - **Статус — атрибут сцены**, не ревизии: `scenes.status TEXT NOT NULL DEFAULT
-  'draft' CHECK (IN 'draft','in_review','approved')` (миграция 0007). Ревизии
+'draft' CHECK (IN 'draft','in_review','approved')` (миграция 0007). Ревизии
   остаются техническим журналом изменений документа; статус — бизнес-состояние
   «готова ли разметка».
 - **Автосброс:** любое сохранение аннотаций не-draft сцены в той же транзакции
@@ -729,7 +759,7 @@ transferable — блокирует worker-парсинг (#110). Контрак
   (`Float32Array::new_with_length` + `copy_from`). Памятью управляет GC, буфер
   transferable — шов под передачу из worker'а в #110 заложен.
 - **Web:** `entities/point-cloud` — `PointCloudScene = { format; positions:
-  Float32Array }` + helper `pointCount`; viewer отдаёт
+Float32Array }` + helper `pointCount`; viewer отдаёт
   `BufferAttribute(scene.positions, 3)` без промежуточного копирования;
   status-bar и `computePointCloudBBoxCenter` работают с плоским массивом.
 - **Удалено:** `serde-wasm-bindgen` и serde-derive со сцены.
@@ -751,3 +781,66 @@ transferable — блокирует worker-парсинг (#110). Контрак
   `entities/point-cloud/model/types.ts` — TS-ошибки всплывут на typecheck.
 - ⚠️ Кратность `positions.length % 3` — инвариант парсера (единственного
   производителя буфера), защита только тестами, в проде доверяем крейту.
+
+---
+
+## ADR-023: Парсинг в Web Worker — этапный прогресс, отмена через terminate, transferable результат
+
+**Дата:** 2026-10-22
+**Статус:** Accepted
+
+### Context
+
+Issue #110 (M7): после #109 парсинг 20M точек занимает ~7 с и выполняется
+синхронно в main thread — UI полностью фризится на всё это время (0 кадров,
+event loop мёртв по построению). ADR-022 уже сделал буфер позиций
+transferable, препятствий для выноса в worker нет. Спека:
+`docs/superpowers/specs/2026-10-22-worker-parsing-design.md` (вариант A).
+
+### Decision
+
+- **Один выделенный module-worker** (`shared/wasm/point-cloud-parser.worker.ts`)
+  через нативный механизм Vite `new Worker(new URL(...), { type: 'module' })`;
+  WASM-инстанс живёт только в worker (main thread грузит WASM лишь в
+  fallback'е). Worker — singleton с переиспользованием (тёплый WASM),
+  пересоздаётся после отмены/ошибки.
+- **File уходит в worker structured clone'ом** (без копии байт); чтение —
+  `file.stream()` чанками с честным процентом фазы reading. Прогресс этапный:
+  `reading` (0–100% по байтам) → `parsing` (индетерминантный); протокол
+  (`shared/wasm/worker-protocol.ts`) оставляет шов под byte-level прогресс из
+  WASM без смены сообщений.
+- **Троттлинг progress-сообщений reading до 1/100 мс.** Чанки `File.stream()`
+  мелкие (~64 КБ): на 200+ МБ файле без троттлинга worker отправлял бы тысячи
+  postMessage — каждое будит setState-рендер overlay на main thread;
+  троттлинг устраняет этот шторм как источник джанка фазы чтения. Просадка
+  кадров во время фазы parsing оказалась НЕ связана с сообщениями (замеры —
+  «После #110» в `docs/perf-benchmark.md`).
+- **Результат zero-copy:** `postMessage({ format, positions }, [positions.buffer])`,
+  тип `PointCloudScene` не меняется. Байты файла (200+ МБ на больших сценах)
+  больше не проходят через main-thread heap — пиковая heap после импорта ниже
+  (замер — `docs/perf-benchmark.md`, «После #110»).
+- **Отмена — `worker.terminate()` + пересоздание** на следующий импорт
+  (кооперативная отмена в Rust не нужна); новый импорт автоматически отменяет
+  незавершённый предыдущий. UI: кнопка «Отмена» → статус idle без
+  error-тоста; гонки гасит существующий `importRequestIdRef`-guard +
+  `PointCloudImportCancelledError`.
+- **Fallback без Worker** (`typeof Worker === 'undefined'`): прежний
+  синхронный путь — jsdom-тесты идут по нему.
+- **Отклонено:** SharedArrayBuffer/Atomics (нужны COOP/COEP — ломают
+  встраивание и dev-проксирование), comlink/RPC-обёртки (лишняя зависимость
+  ради трёх сообщений протокола).
+
+### Consequences
+
+- ✅ Main thread свободен на время парсинга: вся тяжёлая работа (чтение байт,
+  WASM-парсинг, материализация Float32Array) — в worker; любой разбуженный
+  JS на main исполняется на полной скорости (замер busy-loop —
+  `docs/perf-benchmark.md`).
+- ✅ Честный этапный прогресс с RU-текстами и отмена на обеих фазах.
+- ⚠️ В headless-окружении со SwiftShader во время парсинга 20M rAF/таймеры
+  main thread просыпаются реже (~2–16 кадров/с вместо 60): планировщик
+  кадров/renderer конкурирует с CPU-насыщенным worker'ом — артефакт
+  измерительного окружения, а не блокировка event loop (busy-loop 1:1).
+- ⚠️ Отмена не мгновенна бесплатна: terminate во время роста wasm-памяти
+  надёжен, но уже прочитанные байты выбрасываются — повторный импорт читает
+  файл заново.
