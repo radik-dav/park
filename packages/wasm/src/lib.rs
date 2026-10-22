@@ -1,5 +1,7 @@
 use wasm_bindgen::prelude::*;
 
+mod overview;
+
 /// Совпадает с `MAX_POINT_CLOUD_FILE_SIZE_BYTES` в `packages/shared/src/constants.ts`.
 const MAX_FILE_SIZE_BYTES: usize = 512 * 1024 * 1024;
 
@@ -446,16 +448,22 @@ fn parse_las(bytes: &[u8], format: &str) -> Result<PointCloudScene, ParseError> 
     })
 }
 
-/// Бинарный контракт WASM↔JS (ADR-022): возвращаем `{ format, positions }`,
-/// где `positions` — `Float32Array` во владении JS (один memcpy из
-/// wasm-памяти). Zero-copy view + mem::forget не используем: view жил бы, пока
-/// жив wasm-модуль, и каждая сцена утекала бы до перезагрузки страницы.
+/// Бинарный контракт WASM↔JS (ADR-022): возвращаем `{ format, positions,
+/// overviewPositions }`, где оба буфера — `Float32Array` во владении JS (по
+/// одному memcpy из wasm-памяти). Zero-copy view + mem::forget не используем:
+/// view жил бы, пока жив wasm-модуль, и каждая сцена утекала бы до перезагрузки
+/// страницы. `overviewPositions` — обзорный LOD (ADR-023): октри-выборка
+/// ≤ бюджета; пустой для сцен ≤ бюджета (октри не строится).
 #[wasm_bindgen]
 pub fn parse_point_cloud(file_name: &str, bytes: &[u8]) -> Result<JsValue, JsValue> {
     let parsed = parse_point_cloud_content(file_name, bytes).map_err(parse_error_to_js)?;
 
     let positions = js_sys::Float32Array::new_with_length(parsed.positions.len() as u32);
     positions.copy_from(&parsed.positions);
+
+    let overview = overview::build_overview_positions(&parsed.positions);
+    let overview_positions = js_sys::Float32Array::new_with_length(overview.len() as u32);
+    overview_positions.copy_from(&overview);
 
     let scene = js_sys::Object::new();
     js_sys::Reflect::set(
@@ -466,6 +474,12 @@ pub fn parse_point_cloud(file_name: &str, bytes: &[u8]) -> Result<JsValue, JsVal
     .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
     js_sys::Reflect::set(&scene, &JsValue::from_str("positions"), &positions)
         .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
+    js_sys::Reflect::set(
+        &scene,
+        &JsValue::from_str("overviewPositions"),
+        &overview_positions,
+    )
+    .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
 
     Ok(scene.into())
 }
