@@ -169,9 +169,11 @@ async function measureRun(page: Page, scenePath: string): Promise<RunMetrics> {
   })
   const importMs = Date.now() - importStarted
 
-  // Время до первого кадра после появления сцены (main thread может быть занят построением сцены).
-  // TODO(#110): когда парсинг уедет в worker, toast перестанет означать «сцена построена» —
-  // точку замера пересмотреть (стартовать от setInputFiles до первого rAF после появления points).
+  // Время до первого кадра после появления сцены. После #110 парсинг идёт в worker,
+  // поэтому toast «Файл успешно загружен» означает «сцена отдана в viewer», а не
+  // «main thread свободен после парсинга». Замер остаётся валидным: postMessage с
+  // transferable buffer и построение BufferAttribute — main-thread работа, которая
+  // всё ещё может отодвинуть первый кадр; метрика ловит именно это.
   const firstFrameMs = await page.evaluate(
     (): Promise<number> =>
       new Promise((resolvePromise) => {
