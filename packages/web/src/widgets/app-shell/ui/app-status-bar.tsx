@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 
+import { pointCount } from '@/entities/point-cloud'
 import { AnnotationSaveStatus } from '@/features/autosave-annotations'
 import { StatusBar, StatusBarItem } from '@/shared/ui/status-bar'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
@@ -16,7 +17,7 @@ export function AppStatusBar(): ReactElement {
       {scene !== null ? (
         <>
           <StatusBarItem>Формат: {scene.format}</StatusBarItem>
-          <StatusBarItem>Точек: {scene.points.length}</StatusBarItem>
+          <StatusBarItem>Точек: {pointCount(scene)}</StatusBarItem>
         </>
       ) : null}
       <StatusBarItem>Боксы: {cuboidsCount}</StatusBarItem>

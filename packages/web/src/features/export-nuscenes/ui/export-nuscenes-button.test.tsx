@@ -26,7 +26,7 @@ describe('ExportNuscenesButton', () => {
   it('скачивает nuScenes zip с именем сцены по нажатию', () => {
     usePointCloudViewerStore
       .getState()
-      .setScene({ format: 'pcd', points: [{ x: 0, y: 0, z: 0 }] }, 'demo.pcd')
+      .setScene({ format: 'pcd', positions: new Float32Array([0, 0, 0]) }, 'demo.pcd')
     useCuboidAnnotationStore.getState().addCuboid({
       classId: 'car',
       position: [1, 2, 0.75],
@@ -47,7 +47,7 @@ describe('ExportNuscenesButton', () => {
   it('скачивает zip даже если аннотаций нет', () => {
     usePointCloudViewerStore
       .getState()
-      .setScene({ format: 'pcd', points: [{ x: 0, y: 0, z: 0 }] }, 'empty.pcd')
+      .setScene({ format: 'pcd', positions: new Float32Array([0, 0, 0]) }, 'empty.pcd')
 
     render(<ExportNuscenesButton />)
     fireEvent.click(screen.getByRole('button', { name: 'Экспорт nuScenes' }))
