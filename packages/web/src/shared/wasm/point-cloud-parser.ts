@@ -77,7 +77,11 @@ function handleWorkerMessage(message: ParseWorkerResponse): void {
     case 'result':
       // Worker остаётся живым и тёплым для следующего импорта.
       pendingParse = null
-      pending.resolve({ format: message.format, positions: message.positions })
+      pending.resolve({
+        format: message.format,
+        positions: message.positions,
+        overviewPositions: message.overviewPositions,
+      })
       break
     case 'error':
       // После ошибки worker пересоздаём: его состояние больше не доверяем.

@@ -247,7 +247,11 @@ describe('usePointCloudFileImport', () => {
     expect(await screen.findByText('Чтение файла… 42%')).toBeInTheDocument()
     expect(screen.getByText('reading')).toBeInTheDocument()
 
-    resolveParse({ format: 'pcd', positions: new Float32Array([1, 2, 3]) })
+    resolveParse({
+      format: 'pcd',
+      positions: new Float32Array([1, 2, 3]),
+      overviewPositions: new Float32Array(0),
+    })
     await waitFor(() => {
       expect(onSceneParsed).toHaveBeenCalledTimes(1)
     })
@@ -269,7 +273,11 @@ describe('usePointCloudFileImport', () => {
     expect(await screen.findByText('Обработка облака точек…')).toBeInTheDocument()
     expect(screen.getByText('parsing')).toBeInTheDocument()
 
-    resolveParse({ format: 'pcd', positions: new Float32Array([1, 2, 3]) })
+    resolveParse({
+      format: 'pcd',
+      positions: new Float32Array([1, 2, 3]),
+      overviewPositions: new Float32Array(0),
+    })
     await waitFor(() => {
       expect(onSceneParsed).toHaveBeenCalledTimes(1)
     })
