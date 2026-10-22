@@ -11,5 +11,6 @@ export interface PointCloudScene {
 
 /** Число точек сцены: позиции идут тройками x,y,z. */
 export function pointCount(scene: PointCloudScene): number {
-  return scene.positions.length / 3
+  // floor — страховка UI на случай нарушения инварианта кратности трём.
+  return Math.floor(scene.positions.length / 3)
 }
