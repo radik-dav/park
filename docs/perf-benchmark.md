@@ -20,27 +20,30 @@ ground plane + «здания» + «деревья» + шум-выбросы. С
 corepack pnpm -F web perf:scenes   # пишет в tmp/perf-scenes/ (gitignored)
 ```
 
-| Файл | Точек | Размер |
-|---|---|---|
-| scene-1m.pcd (ASCII) | 1M | ~20 МБ |
-| scene-5m.pcd (ASCII) | 5M | ~100 МБ |
-| scene-10m.pcd (ASCII) | 10M | ~199 МБ |
-| scene-5m.ply (binary LE) | 5M | ~57 МБ |
-| scene-10m.ply (binary LE) | 10M | ~114 МБ |
-| scene-20m.ply (binary LE) | 20M | ~229 МБ |
+| Файл                      | Точек | Размер  |
+| ------------------------- | ----- | ------- |
+| scene-1m.pcd (ASCII)      | 1M    | ~20 МБ  |
+| scene-5m.pcd (ASCII)      | 5M    | ~100 МБ |
+| scene-10m.pcd (ASCII)     | 10M   | ~199 МБ |
+| scene-5m.ply (binary LE)  | 5M    | ~57 МБ  |
+| scene-10m.ply (binary LE) | 10M   | ~114 МБ |
+| scene-20m.ply (binary LE) | 20M   | ~229 МБ |
 
 ## Запуск
 
 ```bash
-# стандартный прогон (порты можно не задавать — дефолты 5173/8091):
+# стандартный прогон (выделенные порты 5174/8095, чтобы не переиспользовать
+# случайно запущенный dev-сервер на 5173 с боевым backend):
 corepack pnpm -F web perf:run
 
-# с явными портами, если дефолтные заняты:
-PERF=1 E2E_PORT=5180 E2E_API_PORT=8095 corepack pnpm -F web perf:run
+# с явными портами, если и эти заняты:
+PERF=1 E2E_PORT=5180 E2E_API_PORT=8096 corepack pnpm -F web exec playwright test e2e/perf.spec.ts
 ```
 
 `perf:run` сам генерирует сцены, если их нет (`--if-missing`), и запускает
-`playwright test e2e/perf.spec.ts` с `PERF=1`.
+`playwright test e2e/perf.spec.ts` с `PERF=1` и выделенными портами
+(5174/8095): `reuseExistingServer` в playwright.config иначе может молча
+переиспользовать dev-сервер на 5173, где нет e2e-пароля, и логин упадёт.
 
 Протокол:
 
@@ -56,13 +59,13 @@ PERF=1 E2E_PORT=5180 E2E_API_PORT=8095 corepack pnpm -F web perf:run
 
 ## Метрики
 
-| Метрика | Что меряет |
-|---|---|
-| `importMs` | wall time от `setInputFiles` до видимости «Файл успешно загружен» — чтение файла + WASM-парсинг + serde-перегон + построение сцены |
-| `heapBytes` | `performance.memory.usedJSHeapSize` после загрузки (Chromium-only) |
-| `firstFrameMs` | время до первого rAF-кадра после появления сцены |
-| `fpsIdleAvg` / `fpsIdleP1` | FPS в покое за 3 с: средний и 1-й перцентиль (99-й перцентиль длительности кадра — ловит фризы) |
-| `fpsOrbitAvg` / `fpsOrbitP1` | то же при орбите камеры (скриптовый drag мышью по canvas) |
+| Метрика                      | Что меряет                                                                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `importMs`                   | wall time от `setInputFiles` до видимости «Файл успешно загружен» — чтение файла + WASM-парсинг + serde-перегон + построение сцены |
+| `heapBytes`                  | `performance.memory.usedJSHeapSize` после загрузки (Chromium-only)                                                                 |
+| `firstFrameMs`               | время до первого rAF-кадра после появления сцены                                                                                   |
+| `fpsIdleAvg` / `fpsIdleP1`   | FPS в покое за 3 с: средний и 1-й перцентиль (99-й перцентиль длительности кадра — ловит фризы)                                    |
+| `fpsOrbitAvg` / `fpsOrbitP1` | то же при орбите камеры (скриптовый drag мышью по canvas)                                                                          |
 
 ## Baseline «до» (main, commit `2974d60`)
 
@@ -74,14 +77,14 @@ PERF=1 E2E_PORT=5180 E2E_API_PORT=8095 corepack pnpm -F web perf:run
   следует относительно, по тому же протоколу.
 - Медиана 3 прогонов на файл, окно 1280×800.
 
-| Файл | Импорт, с | Heap, МБ | 1-й кадр, мс | FPS idle avg/p1 | FPS orbit avg/p1 |
-|---|---|---|---|---|---|
-| scene-1m.pcd | 1.0 | 169 | 0.2 | 7.4 / 6.0 | 7.3 / 6.0 |
-| scene-5m.pcd | 5.3 | 670 | 0.4 | 1.7 / 1.3 | 1.7 / 1.3 |
-| scene-5m.ply | 4.1 | 631 | 0.3 | 1.8 / 1.4 | 1.8 / 1.4 |
-| scene-10m.pcd | 8.7 | 1221 | 0.2 | 1.0 / 0.7 | 1.0 / 0.7 |
-| scene-10m.ply | 7.8 | 1078 | 0.3 | 1.0 / 0.7 | 1.0 / 0.7 |
-| scene-20m.ply | 16.1 | 2222 | 0.4 | 0.6 / 0.4 | 0.6 / 0.4 |
+| Файл          | Импорт, с | Heap, МБ | 1-й кадр, мс | FPS idle avg/p1 | FPS orbit avg/p1 |
+| ------------- | --------- | -------- | ------------ | --------------- | ---------------- |
+| scene-1m.pcd  | 1.0       | 169      | 0.2          | 7.4 / 6.0       | 7.3 / 6.0        |
+| scene-5m.pcd  | 5.3       | 670      | 0.4          | 1.7 / 1.3       | 1.7 / 1.3        |
+| scene-5m.ply  | 4.1       | 631      | 0.3          | 1.8 / 1.4       | 1.8 / 1.4        |
+| scene-10m.pcd | 8.7       | 1221     | 0.2          | 1.0 / 0.7       | 1.0 / 0.7        |
+| scene-10m.ply | 7.8       | 1078     | 0.3          | 1.0 / 0.7       | 1.0 / 0.7        |
+| scene-20m.ply | 16.1      | 2222     | 0.4          | 0.6 / 0.4       | 0.6 / 0.4        |
 
 Наблюдения:
 
