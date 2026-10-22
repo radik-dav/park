@@ -24,7 +24,11 @@ import {
   applyFailedSceneImport,
   applySuccessfulSceneImport,
 } from '@/features/import-point-cloud/lib/apply-scene-import'
-import { ImportPointCloudOverlay, usePointCloudFileImport } from '@/features/import-point-cloud'
+import {
+  formatImportProgressMessage,
+  ImportPointCloudOverlay,
+  usePointCloudFileImport,
+} from '@/features/import-point-cloud'
 import {
   fetchSceneCloudFile,
   useExpectedSceneFileStore,
@@ -38,7 +42,10 @@ import type { PointCloudScene } from '@/entities/point-cloud'
 import { useAppViewStore } from '@/shared/model/app-view-store'
 import { ErrorBoundary } from '@/shared/ui/error-boundary'
 import { ToastViewport, useToastStore } from '@/shared/ui/toast'
-import { parsePointCloudFile } from '@/shared/wasm/point-cloud-parser'
+import {
+  isPointCloudImportCancelledError,
+  parsePointCloudFile,
+} from '@/shared/wasm/point-cloud-parser'
 import { AppHeader, AppStatusBar } from '@/widgets/app-shell'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import {
@@ -236,14 +243,24 @@ function App(): ReactElement {
   }
 
   // HF-сцена: облако качается с backend, идентичность для аннотаций — sceneKey
-  // (совпадает со строкой реестра; ADR-014).
+  // (совпадает со строкой реестра; ADR-014). Прогресс парсинга (issue #110)
+  // показываем статусной строкой поверх библиотеки.
   async function handleOpenHfScene(target: OpenHfSceneTarget): Promise<void> {
+    setHfOpenMessage('Загрузка файла...')
     try {
       const file = await fetchSceneCloudFile(target.id, target.fileName)
-      const scene = await parsePointCloudFile(file)
+      const scene = await parsePointCloudFile(file, {
+        onProgress: (progress) => {
+          setHfOpenMessage(formatImportProgressMessage(progress))
+        },
+      })
       handleSceneParsed(scene, target.sceneKey)
     } catch (error) {
-      showErrorMessage(error instanceof Error ? error.message : 'Не удалось открыть сцену')
+      if (!isPointCloudImportCancelledError(error)) {
+        showErrorMessage(error instanceof Error ? error.message : 'Не удалось открыть сцену')
+      }
+    } finally {
+      setHfOpenMessage(null)
     }
   }
 
@@ -256,13 +273,17 @@ function App(): ReactElement {
   }
 
   const [isSidebarVisible, setIsSidebarVisible] = useState(true)
+  // Статус открытия HF-сцены (issue #110): null — импорта нет.
+  const [hfOpenMessage, setHfOpenMessage] = useState<string | null>(null)
 
   const {
     status: importStatus,
     message: importMessage,
+    progress: importProgress,
     isDragOver: isImportDragOver,
     setFileInputNode,
     openFilePicker,
+    cancelImport: cancelCloudImport,
     handleInputChange: handleImportInputChange,
     handleDrop: handleImportDrop,
     handleDragOver: handleImportDragOver,
@@ -303,11 +324,18 @@ function App(): ReactElement {
         }}
       />
       {view === 'library' ? (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <SceneLibraryPage
             onPickFile={openFilePicker}
             onOpenHfScene={(target) => void handleOpenHfScene(target)}
           />
+          {hfOpenMessage !== null ? (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-base/80">
+              <p role="status" className="text-sm text-muted">
+                {hfOpenMessage}
+              </p>
+            </div>
+          ) : null}
           <input
             id="point-cloud-file-input"
             ref={setFileInputNode}
@@ -330,11 +358,15 @@ function App(): ReactElement {
           >
             <PointCloudViewer />
             <ViewerToolbar disabled={pointCloudSceneData === null} onAddCuboid={handleAddCuboid} />
-            {pointCloudSceneData === null ? (
+            {/* Overlay виден и поверх загруженной сцены: повторный импорт (дроп
+                нового файла) иначе шёл бы секундами без индикации и отмены. */}
+            {pointCloudSceneData === null || importStatus === 'loading' ? (
               <ImportPointCloudOverlay
                 status={importStatus}
                 message={importMessage}
+                progress={importProgress}
                 onPickFile={openFilePicker}
+                onCancel={cancelCloudImport}
               />
             ) : null}
             <input
