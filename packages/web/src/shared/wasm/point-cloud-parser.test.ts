@@ -7,6 +7,7 @@ import type { ParseWorkerResponse } from './worker-protocol'
 const parsedScene: PointCloudScene = {
   format: 'pcd',
   positions: new Float32Array([1, 2, 3]),
+  overviewPositions: new Float32Array(0),
 }
 
 function createFile(): File {

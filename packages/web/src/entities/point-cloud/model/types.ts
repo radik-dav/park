@@ -7,6 +7,11 @@ export type PointCloudFormat = 'pcd' | 'ply' | 'las' | 'laz'
 export interface PointCloudScene {
   format: PointCloudFormat
   positions: Float32Array
+  /**
+   * Обзорный LOD (ADR-023): октри-выборка ≤ POINT_CLOUD_OVERVIEW_POINT_BUDGET.
+   * Пустой, если точек ≤ бюджета — тогда рендерить `positions`.
+   */
+  overviewPositions: Float32Array
 }
 
 /** Число точек сцены: позиции идут тройками x,y,z. */

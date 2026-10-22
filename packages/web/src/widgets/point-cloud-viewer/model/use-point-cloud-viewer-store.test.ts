@@ -12,6 +12,7 @@ describe('usePointCloudViewerStore', () => {
     const scene: PointCloudScene = {
       format: 'pcd',
       positions: new Float32Array([1, 2, 3]),
+      overviewPositions: new Float32Array(0),
     }
 
     usePointCloudViewerStore.getState().setScene(scene, 'test.pcd')
@@ -26,6 +27,7 @@ describe('usePointCloudViewerStore', () => {
     const scene: PointCloudScene = {
       format: 'ply',
       positions: new Float32Array([1, 2, 3]),
+      overviewPositions: new Float32Array(0),
     }
 
     usePointCloudViewerStore.getState().setScene(scene, 'cloud.ply')

@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { useEffect, useRef, type ReactElement } from 'react'
 
+import { buildLodView } from '../lib/build-lod-view'
 import { buildVertexColorsFromPositions } from '../lib/build-vertex-colors-from-z'
 import { computePointWorldSize } from '../lib/compute-point-world-size'
 import { createCirclePointTexture } from '../lib/create-circle-point-texture'
@@ -162,9 +163,12 @@ export function PointCloudViewer(): ReactElement {
     directionalLight.position.set(8, 12, 6)
     threeScene.add(directionalLight)
 
-    // Бинарный контракт (ADR-022): positions уже Float32Array интерлива x,y,z —
+    // Бинарный контракт (ADR-022): позиции уже Float32Array интерлива x,y,z —
     // отдаём в GPU без промежуточного копирования.
-    const positions = sceneData.positions
+    // Обзорный LOD (ADR-023): на сценах больше бюджета рендерим октри-выборку,
+    // пикинг/измерение — по полным данным (скрытый объект ниже).
+    const lodView = buildLodView(sceneData)
+    const positions = lodView.renderPositions
 
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -174,11 +178,13 @@ export function PointCloudViewer(): ReactElement {
 
     // sizeAttenuation: true → size в мировых единицах, поэтому размер
     // вычисляем от масштаба сцены, иначе точки сливаются в «кашу».
+    // При активном LOD точек меньше — компенсируем размер (pointSizeScale),
+    // иначе прореженная сцена выглядит дырявой.
     const boundingRadius = geometry.boundingSphere?.radius ?? 0
     const circlePointTexture = createCirclePointTexture()
 
     const material = new THREE.PointsMaterial({
-      size: computePointWorldSize(boundingRadius),
+      size: computePointWorldSize(boundingRadius) * lodView.pointSizeScale,
       vertexColors: true,
       sizeAttenuation: true,
       map: circlePointTexture,
@@ -189,6 +195,24 @@ export function PointCloudViewer(): ReactElement {
     })
     const points = new THREE.Points(geometry, material)
     threeScene.add(points)
+
+    // Пикинг/измерение по полным данным (ADR-023): при активном LOD raycast
+    // по рендер-объекту бил бы по прореженному облаку, поэтому в сцену
+    // добавляется скрытый THREE.Points с полными позициями. Рендер-проход его
+    // пропускает (visible = false), intersectObject работает.
+    let pickPoints = points
+    let pickGeometry: THREE.BufferGeometry | null = null
+    let pickMaterial: THREE.PointsMaterial | null = null
+    if (lodView.isOverviewLod) {
+      pickGeometry = new THREE.BufferGeometry()
+      pickGeometry.setAttribute('position', new THREE.BufferAttribute(lodView.pickPositions, 3))
+      pickGeometry.computeBoundingSphere()
+      pickMaterial = new THREE.PointsMaterial()
+      const hiddenPickPoints = new THREE.Points(pickGeometry, pickMaterial)
+      hiddenPickPoints.visible = false
+      threeScene.add(hiddenPickPoints)
+      pickPoints = hiddenPickPoints
+    }
 
     const sphereForCamera = geometry.boundingSphere
     if (sphereForCamera !== null) {
@@ -472,9 +496,10 @@ export function PointCloudViewer(): ReactElement {
         raycaster.setFromCamera(pointerNdc, camera)
 
         // Режим измерения (issue #57): клик ставит точку по облаку,
-        // выделение боксов пропускаем.
+        // выделение боксов пропускаем. При активном LOD pickPoints — скрытый
+        // объект с полными позициями, иначе совпадает с рендер-объектом.
         if (useMeasureDistanceStore.getState().isActive) {
-          const measureHit = raycaster.intersectObject(points, false)[0]
+          const measureHit = raycaster.intersectObject(pickPoints, false)[0]
           if (measureHit !== undefined) {
             useMeasureDistanceStore
               .getState()
@@ -512,6 +537,11 @@ export function PointCloudViewer(): ReactElement {
       threeScene.remove(points)
       geometry.dispose()
       material.dispose()
+      if (pickPoints !== points) {
+        threeScene.remove(pickPoints)
+      }
+      pickGeometry?.dispose()
+      pickMaterial?.dispose()
       circlePointTexture.dispose()
       for (const [, payloadIterateDisposal] of cuboidsMap.entries()) {
         cuboidsLayer.remove(payloadIterateDisposal.group)
