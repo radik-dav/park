@@ -81,8 +81,9 @@ describe('point-cloud-parser.worker', () => {
   it('читает файл чанками с прогрессом reading и отдаёт результат с transfer', async () => {
     const { scope, posts } = installFakeScope()
     const positions = new Float32Array([9, 8, 7])
+    const overviewPositions = new Float32Array(0)
     const initMock = vi.fn(() => Promise.resolve(undefined))
-    const parseMock = vi.fn(() => ({ format: 'pcd' as const, positions }))
+    const parseMock = vi.fn(() => ({ format: 'pcd' as const, positions, overviewPositions }))
     vi.doMock('@pca/wasm', () => ({ default: initMock, parse_point_cloud: parseMock }))
 
     await import('./point-cloud-parser.worker')
@@ -114,8 +115,8 @@ describe('point-cloud-parser.worker', () => {
     expect(parsingIndex).toBeGreaterThan(0)
     expect(parsingIndex).toBeLessThan(messages.length - 1)
     expect(postTypes(posts).at(-1)).toBe('result')
-    expect(result.message).toEqual({ type: 'result', format: 'pcd', positions })
-    expect(result.transfer).toEqual([positions.buffer])
+    expect(result.message).toEqual({ type: 'result', format: 'pcd', positions, overviewPositions })
+    expect(result.transfer).toEqual([positions.buffer, overviewPositions.buffer])
     expect(parseMock).toHaveBeenCalledWith('scene.pcd', new Uint8Array([1, 2, 3]))
     expect(initMock).toHaveBeenCalledTimes(1)
   })
@@ -123,9 +124,10 @@ describe('point-cloud-parser.worker', () => {
   it('троттлит промежуточный прогресс reading до одного сообщения за интервал', async () => {
     const { scope, posts } = installFakeScope()
     const positions = new Float32Array([1])
+    const overviewPositions = new Float32Array(0)
     vi.doMock('@pca/wasm', () => ({
       default: vi.fn(() => Promise.resolve(undefined)),
-      parse_point_cloud: vi.fn(() => ({ format: 'pcd' as const, positions })),
+      parse_point_cloud: vi.fn(() => ({ format: 'pcd' as const, positions, overviewPositions })),
     }))
 
     let now = 0
@@ -174,7 +176,8 @@ describe('point-cloud-parser.worker', () => {
   it('без File.stream читает через arrayBuffer (прогресс 0→1 скачком)', async () => {
     const { scope, posts } = installFakeScope()
     const positions = new Float32Array([1])
-    const parseMock = vi.fn(() => ({ format: 'pcd' as const, positions }))
+    const overviewPositions = new Float32Array(0)
+    const parseMock = vi.fn(() => ({ format: 'pcd' as const, positions, overviewPositions }))
     vi.doMock('@pca/wasm', () => ({
       default: vi.fn(() => Promise.resolve(undefined)),
       parse_point_cloud: parseMock,

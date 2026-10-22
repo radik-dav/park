@@ -7,7 +7,7 @@ import type { ParseRequest, ParseWorkerResponse } from './worker-protocol'
  * Module-worker парсинга облаков точек (issue #110): WASM-инстанс живёт здесь,
  * main thread не трогает WASM вовсе (кроме fallback без Worker). Чтение файла
  * идёт чанками через file.stream() с честным процентом фазы reading; результат
- * уходит в main zero-copy (transfer positions.buffer).
+ * уходит в main zero-copy (transfer буферов positions и overviewPositions).
  *
  * tsconfig не подключает lib "WebWorker" (конфликты глобальных типов с DOM),
  * поэтому scope типизирован минимальным структурным интерфейсом.
@@ -78,9 +78,15 @@ async function handleParse(request: ParseRequest): Promise<void> {
     const bytes = await readFileWithProgress(request.file)
     post({ type: 'progress', stage: 'parsing' })
     const scene: PointCloudScene = wasmModule.parse_point_cloud(request.file.name, bytes)
-    post({ type: 'result', format: scene.format, positions: scene.positions }, [
-      scene.positions.buffer,
-    ])
+    post(
+      {
+        type: 'result',
+        format: scene.format,
+        positions: scene.positions,
+        overviewPositions: scene.overviewPositions,
+      },
+      [scene.positions.buffer, scene.overviewPositions.buffer]
+    )
   } catch (error: unknown) {
     post({ type: 'error', message: mapUnknownError(error).message })
   }
