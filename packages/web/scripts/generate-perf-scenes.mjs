@@ -14,7 +14,6 @@
  * уже сгенерированные файлы (используется npm-скриптом perf:run).
  */
 import { Buffer } from 'node:buffer'
-import { console } from 'node:console'
 import { closeSync, existsSync, mkdirSync, openSync, statSync, writeSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
