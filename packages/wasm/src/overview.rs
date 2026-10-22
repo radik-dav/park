@@ -434,8 +434,10 @@ mod tests {
         for i in 0..overview.len() / 3 {
             let point = &overview[i * 3..i * 3 + 3];
             let found = positions
-                .chunks_exact(3)
-                .any(|candidate| candidate == point);
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .any(|candidate| candidate.as_slice() == point);
             assert!(
                 found,
                 "точка обзора {point:?} отсутствует в исходном облаке"
