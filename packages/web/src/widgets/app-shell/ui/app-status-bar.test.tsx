@@ -8,6 +8,7 @@ import { AppStatusBar } from './app-status-bar'
 const demoScene = {
   format: 'pcd' as const,
   positions: new Float32Array([0, 0, 0]),
+  overviewPositions: new Float32Array(0),
 }
 
 describe('AppStatusBar', () => {

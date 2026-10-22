@@ -7,6 +7,7 @@ import type { ParseWorkerResponse } from './worker-protocol'
 const parsedScene: PointCloudScene = {
   format: 'pcd',
   positions: new Float32Array([1, 2, 3]),
+  overviewPositions: new Float32Array(0),
 }
 
 function createFile(): File {
@@ -117,7 +118,12 @@ describe('parsePointCloudFile (worker-путь)', () => {
     expect(worker.messages).toEqual([{ type: 'parse', file }])
     expect(worker.options).toEqual({ type: 'module' })
 
-    worker.emit({ type: 'result', format: 'pcd', positions: parsedScene.positions })
+    worker.emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
 
     await expect(promise).resolves.toEqual(parsedScene)
     expect(worker.terminated).toBe(false)
@@ -135,7 +141,12 @@ describe('parsePointCloudFile (worker-путь)', () => {
     const worker = lastWorker()
     worker.emit({ type: 'progress', stage: 'reading', fraction: 0.42 })
     worker.emit({ type: 'progress', stage: 'parsing' })
-    worker.emit({ type: 'result', format: 'pcd', positions: parsedScene.positions })
+    worker.emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
 
     await promise
     expect(progresses).toEqual([{ stage: 'reading', fraction: 0.42 }, { stage: 'parsing' }])
@@ -154,7 +165,12 @@ describe('parsePointCloudFile (worker-путь)', () => {
     const secondPromise = parsePointCloudFile(createFile())
     const secondWorker = lastWorker()
     expect(secondWorker).not.toBe(firstWorker)
-    secondWorker.emit({ type: 'result', format: 'pcd', positions: parsedScene.positions })
+    secondWorker.emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
     await expect(secondPromise).resolves.toEqual(parsedScene)
   })
 
@@ -184,7 +200,12 @@ describe('parsePointCloudFile (worker-путь)', () => {
     expect(firstWorker.terminated).toBe(true)
     expect(secondWorker).not.toBe(firstWorker)
 
-    secondWorker.emit({ type: 'result', format: 'ply', positions: parsedScene.positions })
+    secondWorker.emit({
+      type: 'result',
+      format: 'ply',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
     await expect(secondPromise).resolves.toEqual({ ...parsedScene, format: 'ply' })
   })
 
@@ -193,12 +214,22 @@ describe('parsePointCloudFile (worker-путь)', () => {
 
     const firstPromise = parsePointCloudFile(createFile())
     const worker = lastWorker()
-    worker.emit({ type: 'result', format: 'pcd', positions: parsedScene.positions })
+    worker.emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
     await firstPromise
 
     const secondPromise = parsePointCloudFile(createFile())
     expect(lastWorker()).toBe(worker)
-    worker.emit({ type: 'result', format: 'pcd', positions: parsedScene.positions })
+    worker.emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
     await secondPromise
   })
 
@@ -226,7 +257,12 @@ describe('parsePointCloudFile (worker-путь)', () => {
     const retryPromise = parsePointCloudFile(createFile())
     const retryWorker = lastWorker()
     expect(retryWorker.messages).toHaveLength(1)
-    retryWorker.emit({ type: 'result', format: 'pcd', positions: parsedScene.positions })
+    retryWorker.emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
     await expect(retryPromise).resolves.toEqual(parsedScene)
   })
 })

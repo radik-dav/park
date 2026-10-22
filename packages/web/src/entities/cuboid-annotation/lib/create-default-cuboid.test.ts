@@ -20,6 +20,7 @@ describe('createDefaultCuboid', () => {
     const scene: PointCloudScene = {
       format: 'ply',
       positions: new Float32Array([-2, 0, 4, 6, 8, 10]),
+      overviewPositions: new Float32Array(0),
     }
 
     const cuboid = createDefaultCuboid(scene)

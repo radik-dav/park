@@ -9,6 +9,7 @@ describe('applySceneImport session lifecycle', () => {
   const scene: PointCloudScene = {
     format: 'pcd',
     positions: new Float32Array([0, 0, 0]),
+    overviewPositions: new Float32Array(0),
   }
 
   it('при успешном импорте сбрасывает cuboid и устанавливает сцену', () => {
@@ -64,9 +65,14 @@ describe('applySceneImport (stores)', () => {
   })
 
   it('новый импорт сбрасывает cuboid-разметку предыдущей сессии', () => {
-    usePointCloudViewerStore
-      .getState()
-      .setScene({ format: 'pcd', positions: new Float32Array([0, 0, 0]) }, 'old.pcd')
+    usePointCloudViewerStore.getState().setScene(
+      {
+        format: 'pcd',
+        positions: new Float32Array([0, 0, 0]),
+        overviewPositions: new Float32Array(0),
+      },
+      'old.pcd'
+    )
     useCuboidAnnotationStore.getState().addCuboid({
       classId: 'Старый',
       position: [0, 0, 0],
@@ -77,6 +83,7 @@ describe('applySceneImport (stores)', () => {
     const nextScene: PointCloudScene = {
       format: 'ply',
       positions: new Float32Array([1, 1, 1]),
+      overviewPositions: new Float32Array(0),
     }
 
     applySuccessfulSceneImport(nextScene, 'new.ply', {

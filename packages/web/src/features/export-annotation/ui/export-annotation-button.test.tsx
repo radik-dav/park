@@ -27,6 +27,7 @@ describe('ExportAnnotationButton', () => {
       {
         format: 'ply',
         positions: new Float32Array([0, 0, 0]),
+        overviewPositions: new Float32Array(0),
       },
       'demo.ply'
     )
@@ -61,6 +62,7 @@ describe('ExportAnnotationButton', () => {
       {
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
+        overviewPositions: new Float32Array(0),
       },
       'empty.pcd'
     )
