@@ -223,7 +223,7 @@ describe('restoreSceneAnnotations with apply-scene-import', () => {
       })
     })
 
-    const scene = { format: 'pcd' as const, points: [{ x: 0, y: 0, z: 0 }] }
+    const scene = { format: 'pcd' as const, positions: new Float32Array([0, 0, 0]) }
     const setScene = vi.fn()
 
     applySuccessfulSceneImport(scene, 'beta.pcd', {

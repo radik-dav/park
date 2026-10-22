@@ -696,3 +696,58 @@ annotator размечает, owner принимает или отклоняет
 - ⚠️ Переоткрытие `approved → draft` не сохраняет связь с конкретной
   approved-ревизией; diff по ревизиям — отдельная задача roadmap.
 - ⚠️ События неудаляемы только каскадом сцены; политика retention не задана.
+
+---
+
+## ADR-022: Бинарный контракт WASM↔JS — плоский Float32Array вместо serde-объектов
+
+**Дата:** 2026-10-22
+**Статус:** Accepted
+
+### Context
+
+Issue #109 (M7): главное узкое место больших облаков — граница WASM↔JS, а не
+сам парсинг. `parse_point_cloud` возвращал `Vec<PointCloudPoint>` через
+`serde_wasm_bindgen::to_value`: каждая точка становилась JS-объектом
+`{x, y, z}` (10M точек ≈ 600–800 МБ кучи против ~120 МБ во `Float32Array`),
+материализация медленная, давление на GC; viewer затем делал второй проход,
+перекладывая объекты в `Float32Array`. Массив объектов к тому же не
+transferable — блокирует worker-парсинг (#110). Контракт внутренний (не
+публичный API), обратная совместимость не нужна.
+
+### Decision
+
+- **Плоский Float32Array интерлива `x,y,z,x,y,z,…`:** все парсеры (pcd ascii,
+  ply ascii/binary LE+BE, las/laz) наполняют `Vec<f32>` напрямую;
+  `PointCloudScene` — `{ format: String, positions: Vec<f32> }`;
+  `PointCloudPoint` удалён из горячего пути (остаётся для построчного
+  ascii-парсинга). Число точек — `positions.len() / 3`, кратность трём
+  проверяется тестами крейта.
+- **JS-owned буфер на границе:** `parse_point_cloud` собирает `js_sys::Object`
+  `{ format, positions }`, где `positions` — `Float32Array`, созданный на
+  JS-стороне и заполненный одним memcpy из wasm-памяти
+  (`Float32Array::new_with_length` + `copy_from`). Памятью управляет GC, буфер
+  transferable — шов под передачу из worker'а в #110 заложен.
+- **Web:** `entities/point-cloud` — `PointCloudScene = { format; positions:
+  Float32Array }` + helper `pointCount`; viewer отдаёт
+  `BufferAttribute(scene.positions, 3)` без промежуточного копирования;
+  status-bar и `computePointCloudBBoxCenter` работают с плоским массивом.
+- **Удалено:** `serde-wasm-bindgen` и serde-derive со сцены.
+- **Отклонено:** zero-copy `Float32Array::view` + `mem::forget` (view живёт,
+  пока жив wasm-модуль, — каждая сцена утекала бы до перезагрузки страницы;
+  один memcpy ~десятки мс несоизмеримо дешевле парсинга); raw ptr+len вместо
+  `js_sys::Float32Array` (то же руками, хрупче при росте wasm-memory);
+  serde-сериализация `Vec<f32>` (serde-wasm-bindgen всё равно материализует
+  промежуточный `Array` обёрток — память и время порядка текущих); WASM
+  threads/SIMD (COOP/COEP ломают dev-раздачу — рассмотреть после #110).
+
+### Consequences
+
+- ✅ Массив JS-объектов точек исчез из кодовой базы: путь «парсинг → GPU»
+  без промежуточных массивов, пиковая heap на 10M+ сценах кратно ниже
+  (замер «после» — по протоколу #108 после мержа).
+- ✅ Буфер transferable: #110 (worker-парсинг) передаст его без копий.
+- ✅ Контракт зафиксирован типами: `packages/wasm/index.d.ts` и
+  `entities/point-cloud/model/types.ts` — TS-ошибки всплывут на typecheck.
+- ⚠️ Кратность `positions.length % 3` — инвариант парсера (единственного
+  производителя буфера), защита только тестами, в проде доверяем крейту.

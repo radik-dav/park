@@ -1,1 +1,2 @@
-export type { PointCloudFormat, PointCloudPoint, PointCloudScene } from './model/types'
+export type { PointCloudFormat, PointCloudScene } from './model/types'
+export { pointCount } from './model/types'
