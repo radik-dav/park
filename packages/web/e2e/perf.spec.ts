@@ -17,7 +17,8 @@ import { resolve } from 'node:path'
  */
 
 const PERF_ENABLED = process.env['PERF'] === '1'
-const RUNS_PER_INVOCATION = Number.parseInt(process.env['PERF_RUNS'] ?? '3', 10)
+const parsedRuns = Number.parseInt(process.env['PERF_RUNS'] ?? '3', 10)
+const RUNS_PER_INVOCATION = Number.isNaN(parsedRuns) || parsedRuns < 1 ? 3 : parsedRuns
 
 const SCENES_DIR = resolve(__dirname, '../../../tmp/perf-scenes')
 const RESULTS_DIR = resolve(__dirname, '../../../tmp/perf-results')
@@ -73,7 +74,12 @@ const reportTimestamp = new Date().toISOString().replaceAll(':', '-')
 async function ensureLoggedIn(page: Page): Promise<void> {
   await page.goto('/')
   const passwordInput = page.getByLabel('Пароль')
-  if (await passwordInput.isVisible()) {
+  // isVisible() не ждёт рендер — ждём явно, иначе возможна гонка с пропуском логина.
+  const isLoginVisible = await passwordInput
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (isLoginVisible) {
     // Пароль задаётся в playwright.config.ts (PCA_OWNER_PASSWORD=e2e-owner-password).
     await page.getByLabel('Имя пользователя').fill('owner')
     await passwordInput.fill('e2e-owner-password')
@@ -164,6 +170,8 @@ async function measureRun(page: Page, scenePath: string): Promise<RunMetrics> {
   const importMs = Date.now() - importStarted
 
   // Время до первого кадра после появления сцены (main thread может быть занят построением сцены).
+  // TODO(#110): когда парсинг уедет в worker, toast перестанет означать «сцена построена» —
+  // точку замера пересмотреть (стартовать от setInputFiles до первого rAF после появления points).
   const firstFrameMs = await page.evaluate(
     (): Promise<number> =>
       new Promise((resolvePromise) => {
