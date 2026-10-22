@@ -19,5 +19,10 @@ export interface ParseRequest {
 export type ParseWorkerResponse =
   | { type: 'progress'; stage: 'reading'; fraction: number }
   | { type: 'progress'; stage: 'parsing' }
-  | { type: 'result'; format: PointCloudFormat; positions: Float32Array }
+  | {
+      type: 'result'
+      format: PointCloudFormat
+      positions: Float32Array
+      overviewPositions: Float32Array
+    }
   | { type: 'error'; message: string }

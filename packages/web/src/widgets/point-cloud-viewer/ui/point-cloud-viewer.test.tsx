@@ -24,6 +24,7 @@ describe('PointCloudViewer', () => {
       {
         format: 'ply',
         positions: new Float32Array([1, 2, 3, 4, 5, 6]),
+        overviewPositions: new Float32Array(0),
       },
       'test.ply'
     )
