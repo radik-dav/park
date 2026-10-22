@@ -358,7 +358,9 @@ function App(): ReactElement {
           >
             <PointCloudViewer />
             <ViewerToolbar disabled={pointCloudSceneData === null} onAddCuboid={handleAddCuboid} />
-            {pointCloudSceneData === null ? (
+            {/* Overlay виден и поверх загруженной сцены: повторный импорт (дроп
+                нового файла) иначе шёл бы секундами без индикации и отмены. */}
+            {pointCloudSceneData === null || importStatus === 'loading' ? (
               <ImportPointCloudOverlay
                 status={importStatus}
                 message={importMessage}

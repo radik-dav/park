@@ -86,4 +86,18 @@ describe('ImportPointCloudOverlay', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Отмена' })).toBeInTheDocument()
   })
+
+  it('рендерится модальным слоем с подложкой (читается поверх загруженной сцены)', () => {
+    const { container } = render(
+      <ImportPointCloudOverlay
+        status="loading"
+        message="Обработка облака точек…"
+        progress={{ stage: 'parsing' }}
+        onPickFile={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    )
+
+    expect(container.firstChild).toHaveClass('bg-base/80')
+  })
 })

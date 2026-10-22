@@ -26,7 +26,7 @@ export function ImportPointCloudOverlay({
   const readingPercent = progress?.stage === 'reading' ? Math.round(progress.fraction * 100) : null
 
   return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center">
+    <div className="absolute inset-0 z-10 flex items-center justify-center bg-base/80">
       <EmptyState
         icon={<UploadCloud size={40} strokeWidth={1.5} aria-hidden="true" />}
         title="Перетащите облако точек сюда"

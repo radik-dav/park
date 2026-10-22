@@ -133,6 +133,12 @@ export async function parsePointCloudFile(
   return new Promise<PointCloudScene>((resolve, reject) => {
     pendingParse = { resolve, reject, onProgress: options?.onProgress }
     const request: ParseRequest = { type: 'parse', file }
-    worker.postMessage(request)
+    try {
+      worker.postMessage(request)
+    } catch (error: unknown) {
+      // Синхронный throw (например, файл не клонируется): не оставляем
+      // висеть pendingParse и мёртвый worker.
+      terminateActiveWorker(mapUnknownError(error))
+    }
   })
 }
