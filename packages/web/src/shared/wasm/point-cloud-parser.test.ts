@@ -19,6 +19,7 @@ function createFile(): File {
 /** Фейковый Worker для прогона worker-ветки фасада в jsdom. */
 class FakeWorker {
   static instances: FakeWorker[] = []
+  static failNextPost = false
 
   onmessage: ((event: MessageEvent<ParseWorkerResponse>) => void) | null = null
   onerror: (() => void) | null = null
@@ -33,6 +34,10 @@ class FakeWorker {
   }
 
   postMessage(message: unknown): void {
+    if (FakeWorker.failNextPost) {
+      FakeWorker.failNextPost = false
+      throw new Error('DataCloneError: file could not be cloned')
+    }
     this.messages.push(message)
   }
 
@@ -206,5 +211,22 @@ describe('parsePointCloudFile (worker-путь)', () => {
 
     await expect(promise).rejects.toThrow('Ошибка парсинга файла облака точек')
     expect(worker.terminated).toBe(true)
+  })
+
+  it('при синхронном throw из postMessage отклоняет промис и не оставляет pending', async () => {
+    const { parsePointCloudFile } = await import('./point-cloud-parser')
+
+    FakeWorker.failNextPost = true
+    await expect(parsePointCloudFile(createFile())).rejects.toThrow(
+      'DataCloneError: file could not be cloned'
+    )
+    expect(lastWorker().terminated).toBe(true)
+
+    // Следующий импорт работает: pending не висит, worker пересоздан.
+    const retryPromise = parsePointCloudFile(createFile())
+    const retryWorker = lastWorker()
+    expect(retryWorker.messages).toHaveLength(1)
+    retryWorker.emit({ type: 'result', format: 'pcd', positions: parsedScene.positions })
+    await expect(retryPromise).resolves.toEqual(parsedScene)
   })
 })
