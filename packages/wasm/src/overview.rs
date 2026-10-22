@@ -171,6 +171,67 @@ fn extreme_point_indices(positions: &[f32]) -> Vec<u32> {
     extremes
 }
 
+/// Раздача остатка квот «водоналиванием»: пока остаток > 0 и есть
+/// незаполненные листья, остаток распределяется пропорционально свободной
+/// ёмкости (`len − quota`) среди незаполненных — итерация O(L), итераций на
+/// практике 2–3. Копеечный остаток (все доли < 1) — largest-remainder по
+/// одной точке. Возвращает число итераций — регрессионный тест #115
+/// проверяет его вместо флаки-замера времени.
+///
+/// История: покруговая раздача по одной точке давала O(остаток × L) — на
+/// профиле «гигантский кластер + миллион изолированных выбросов» это были
+/// ~1M проходов по 4k листьям и +4.4 с к импорту.
+fn distribute_remainder(lens: &[usize], quotas: &mut [usize], sampling_budget: usize) -> usize {
+    let mut allocated: usize = quotas.iter().sum();
+    let mut iterations = 0usize;
+
+    while allocated < sampling_budget {
+        iterations += 1;
+        let remainder = sampling_budget - allocated;
+
+        let total_capacity: usize = lens
+            .iter()
+            .enumerate()
+            .map(|(pos, &len)| len.saturating_sub(quotas[pos]))
+            .sum();
+        if total_capacity == 0 {
+            break;
+        }
+
+        let mut fractional: Vec<(usize, f64)> = Vec::new();
+        let mut gave_any = false;
+        for (pos, &len) in lens.iter().enumerate() {
+            let capacity = len.saturating_sub(quotas[pos]);
+            if capacity == 0 {
+                continue;
+            }
+            let share = (remainder as f64) * (capacity as f64) / (total_capacity as f64);
+            let give = (share.floor() as usize).min(capacity);
+            fractional.push((pos, share - give as f64));
+            if give > 0 {
+                quotas[pos] += give;
+                allocated += give;
+                gave_any = true;
+            }
+        }
+
+        if !gave_any {
+            // Все доли < 1: largest-remainder — по одной точке листьям с
+            // наибольшей дробной частью (при равенстве — в порядке обхода).
+            fractional.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+            for (pos, _) in fractional {
+                if allocated >= sampling_budget {
+                    break;
+                }
+                quotas[pos] += 1;
+                allocated += 1;
+            }
+        }
+    }
+
+    iterations
+}
+
 /// Стратифицированная выборка ≤ `budget` точек; пустой вектор, если сцена
 /// уже помещается в бюджет (обзорная копия не нужна).
 fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec<f32> {
@@ -204,10 +265,15 @@ fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec
         .max(MIN_HALF_SIZE)
         / 2.0;
 
+    // При лимите файла 512 МБ число точек заведомо укладывается в u32 даже
+    // для ASCII-форматов (~5 байт на точку → ≤ ~100M); try_from — защита
+    // на случай будущего роста лимита.
+    let point_count_u32 = u32::try_from(point_count).unwrap_or(u32::MAX);
+
     let mut root = OctreeNode {
         center,
         half_size,
-        indices: (0..point_count as u32).collect(),
+        indices: (0..point_count_u32).collect(),
         children: None,
     };
     subdivide(&mut root, positions, 0);
@@ -236,38 +302,10 @@ fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec
         vec![0; leaves.len()]
     };
 
-    // Остаток от округления раздаём листьям с наибольшим объёмом (при
-    // равенстве — в порядке обхода дерева), пока есть ёмкость. Проходы по
-    // отсортированному списку: каждый проход добавляет ≤ 1 точку на лист;
-    // проход без единого добавления означает, что ёмкость исчерпана.
-    // (Ранее был зацикленный обход с проверкой «все листья полны» O(L) на
-    // каждый полный лист — на кластерных сценах это давало квадратичный
-    // прогрев: десятки тысяч спарс-листьев × десятки проходов.)
-    let mut allocated: usize = quotas.iter().sum();
-    let mut by_volume: Vec<usize> = (0..leaves.len()).collect();
-    by_volume.sort_by(|&a, &b| {
-        leaves[b]
-            .volume()
-            .total_cmp(&leaves[a].volume())
-            .then(a.cmp(&b))
-    });
-    while allocated < sampling_budget {
-        let mut added_in_pass = false;
-        for &leaf_pos in &by_volume {
-            if allocated >= sampling_budget {
-                break;
-            }
-            let quota = quotas[leaf_pos];
-            if quota < leaves[leaf_pos].indices.len() {
-                quotas[leaf_pos] = quota + 1;
-                allocated += 1;
-                added_in_pass = true;
-            }
-        }
-        if !added_in_pass {
-            break;
-        }
-    }
+    // Раздача остатка от округления — «водоналивание» (см. distribute_remainder).
+    let lens: Vec<usize> = leaves.iter().map(|leaf| leaf.indices.len()).collect();
+    distribute_remainder(&lens, &mut quotas, sampling_budget);
+    let allocated: usize = quotas.iter().sum();
 
     let mut sampled: Vec<u32> = Vec::with_capacity(allocated + RESERVED_EXTREME_POINTS);
     for (leaf_pos, leaf) in leaves.iter().enumerate() {
@@ -285,8 +323,12 @@ fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec
         }
     }
 
-    // Экстремумы добавляем в конец, пропуская уже отобранные.
+    // Экстремумы добавляем в конец, пропуская уже отобранные, но не выходя
+    // за бюджет (актуально при budget < RESERVED_EXTREME_POINTS).
     for extreme in extreme_point_indices(positions) {
+        if sampled.len() >= budget {
+            break;
+        }
         if !sampled.contains(&extreme) {
             sampled.push(extreme);
         }
@@ -441,6 +483,116 @@ mod tests {
         assert_eq!(overview.len() % 3, 0);
         assert!(overview.len() / 3 <= 100);
         assert!(!overview.is_empty());
+    }
+
+    #[test]
+    fn micro_budget_caps_extreme_points() {
+        // budget < RESERVED_EXTREME_POINTS: экстремумы не должны выйти за
+        // бюджет (ревью #115).
+        let positions = lcg_scene(100);
+        let overview = build_overview_positions_with_budget(&positions, 3);
+        assert_eq!(overview.len() % 3, 0);
+        assert!(overview.len() / 3 <= 3);
+        assert!(!overview.is_empty());
+
+        let overview_one = build_overview_positions_with_budget(&positions, 1);
+        assert_eq!(overview_one.len(), 3);
+    }
+
+    /// Профиль из ревью #115: 3M точек в кластере 1×1×1 + 1M изолированных
+    /// выбросов (решётка 100³ с шагом, заведомо больше листа на глубине 10).
+    fn reviewer_profile_scene() -> Vec<f32> {
+        let mut positions: Vec<f32> = Vec::with_capacity((3_000_000 + 1_000_000) * 3);
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((state >> 33) as f32) / (u32::MAX as f32)
+        };
+        for _ in 0..3_000_000 {
+            positions.push(next());
+            positions.push(next());
+            positions.push(next());
+        }
+        for ix in 0..100 {
+            for iy in 0..100 {
+                for iz in 0..100 {
+                    positions.extend_from_slice(&[
+                        ix as f32 * 1000.0,
+                        iy as f32 * 1000.0,
+                        iz as f32 * 1000.0,
+                    ]);
+                }
+            }
+        }
+        positions
+    }
+
+    #[test]
+    fn reviewer_profile_end_to_end_within_prod_budget() {
+        let positions = reviewer_profile_scene();
+        let overview =
+            build_overview_positions_with_budget(&positions, POINT_CLOUD_OVERVIEW_POINT_BUDGET);
+        assert_eq!(overview.len() % 3, 0);
+        assert!(overview.len() / 3 <= POINT_CLOUD_OVERVIEW_POINT_BUDGET);
+        assert!(!overview.is_empty());
+
+        let (full_min, full_max) = bbox(&positions);
+        let (over_min, over_max) = bbox(&overview);
+        assert_eq!(over_min, full_min);
+        assert_eq!(over_max, full_max);
+    }
+
+    #[test]
+    fn reviewer_profile_distribution_takes_few_iterations() {
+        // Тот же профиль на уровне distribute_remainder: гигантский лист
+        // кластера + миллион заполненных листьев-одиночек выбросов (в реальном
+        // конвейере их объёмные квоты упираются в len = 1 — инициализируем так
+        // же). Покруговая раздача делала бы ~1M проходов; «водоналивание»
+        // обязано уложиться в несколько итераций O(L) — счётчик вместо
+        // флаки-замера времени.
+        let mut lens = vec![3_000_000usize];
+        lens.extend(std::iter::repeat_n(1, 1_000_000));
+        let mut quotas = vec![0usize; lens.len()];
+        for (pos, &len) in lens.iter().enumerate() {
+            if len == 1 {
+                quotas[pos] = 1;
+            }
+        }
+
+        let iterations =
+            distribute_remainder(&lens, &mut quotas, POINT_CLOUD_OVERVIEW_POINT_BUDGET - 6);
+
+        assert!(
+            iterations <= 10,
+            "раздача квот заняла {iterations} итераций — регрессия O(остаток × L)"
+        );
+        let total: usize = quotas.iter().sum();
+        assert!(total <= POINT_CLOUD_OVERVIEW_POINT_BUDGET - 6);
+        assert!(total > 0);
+        for (pos, &quota) in quotas.iter().enumerate() {
+            assert!(quota <= lens[pos]);
+        }
+    }
+
+    #[test]
+    fn waterfilling_distributes_by_free_capacity() {
+        // Равномерные листья с нулевых квот: остаток делится поровну за
+        // одну пропорциональную итерацию + largest-remainder на копейки.
+        let lens = vec![1_000usize; 1_000];
+        let mut quotas = vec![0usize; lens.len()];
+
+        let iterations = distribute_remainder(&lens, &mut quotas, 500_000);
+
+        assert!(iterations <= 10, "итераций: {iterations}");
+        let total: usize = quotas.iter().sum();
+        assert_eq!(total, 500_000);
+        for (pos, &quota) in quotas.iter().enumerate() {
+            assert!(quota <= lens[pos]);
+            // Доли равны → квоты отличаются не больше чем на 1.
+            assert!((499..=501).contains(&quota), "квота листа {pos}: {quota}");
+        }
     }
 
     #[test]

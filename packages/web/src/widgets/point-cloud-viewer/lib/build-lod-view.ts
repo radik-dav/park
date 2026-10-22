@@ -34,8 +34,9 @@ export function buildLodView(scene: PointCloudScene): LodViewBuffers {
   }
 
   const fullCount = scene.positions.length / 3
+  // isOverviewLod гарантирует overviewPositions.length > 0 → count ≥ 1.
   const overviewCount = scene.overviewPositions.length / 3
-  const pointSizeScale = overviewCount > 0 ? Math.cbrt(fullCount / overviewCount) : 1
+  const pointSizeScale = Math.cbrt(fullCount / overviewCount)
 
   return {
     renderPositions: scene.overviewPositions,
