@@ -10,6 +10,8 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY packages/api ./packages/api
 COPY packages/wasm ./packages/wasm
+# validation.rs инклудит JSON Schema через include_str! — нужна в build context (#117).
+COPY docs/schemas ./docs/schemas
 
 RUN cargo build --release -p pca-api
 
