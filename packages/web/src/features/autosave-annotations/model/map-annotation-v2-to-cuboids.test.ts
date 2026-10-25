@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { mapAnnotationV1ToCuboids } from './map-annotation-v1-to-cuboids'
+import { mapAnnotationV2ToCuboids } from './map-annotation-v2-to-cuboids'
 
 const CUBOID_SHAPE = {
   type: 'cuboid' as const,
@@ -14,9 +14,9 @@ const CUBOID_SHAPE = {
   },
 }
 
-describe('mapAnnotationV1ToCuboids', () => {
+describe('mapAnnotationV2ToCuboids', () => {
   it('маппит ссылку {id} в classId как есть', () => {
-    const { cuboids, labelRefs } = mapAnnotationV1ToCuboids({
+    const { cuboids, labelRefs } = mapAnnotationV2ToCuboids({
       objects: [{ id: 'cuboid-1', class: { id: 'car' }, shape: CUBOID_SHAPE }],
     })
 
@@ -33,7 +33,7 @@ describe('mapAnnotationV1ToCuboids', () => {
   })
 
   it('свободный label → classId-сырьё + запись в labelRefs для авто-регистрации', () => {
-    const { cuboids, labelRefs } = mapAnnotationV1ToCuboids({
+    const { cuboids, labelRefs } = mapAnnotationV2ToCuboids({
       objects: [{ id: 'cuboid-1', class: { label: 'Авто' }, shape: CUBOID_SHAPE }],
     })
 
@@ -42,7 +42,7 @@ describe('mapAnnotationV1ToCuboids', () => {
   })
 
   it('извлекает документные classDefinitions', () => {
-    const { definitions } = mapAnnotationV1ToCuboids({
+    const { definitions } = mapAnnotationV2ToCuboids({
       classDefinitions: [
         { id: 'car', label: 'Автомобиль', color: '#3b82f6' },
         { id: 'sign', label: 'Знак' },
@@ -52,7 +52,23 @@ describe('mapAnnotationV1ToCuboids', () => {
 
     expect(definitions).toEqual([
       { id: 'car', label: 'Автомобиль', color: '#3b82f6' },
-      { id: 'sign', label: 'Знак', color: undefined },
+      { id: 'sign', label: 'Знак' },
     ])
+  })
+
+  it('не передаёт 2D-объекты в point-cloud editor', () => {
+    const { cuboids, labelRefs } = mapAnnotationV2ToCuboids({
+      objects: [
+        {
+          id: 'rect-1',
+          class: { label: 'Плоский объект' },
+          shape: { type: 'rect', rect: { x: 0, y: 0, width: 10, height: 20 } },
+        },
+        { id: 'cuboid-1', class: { id: 'car' }, shape: CUBOID_SHAPE },
+      ],
+    })
+
+    expect(cuboids.map((cuboid) => cuboid.id)).toEqual(['cuboid-1'])
+    expect(labelRefs).toEqual([])
   })
 })

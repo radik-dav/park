@@ -101,6 +101,7 @@ async fn get_scenes_lists_saved_scenes_with_fields() {
         .expect("alpha");
     assert_eq!(alpha["fileName"], "alpha.pcd");
     assert_eq!(alpha["format"], "pcd");
+    assert_eq!(alpha["kind"], "point_cloud");
     assert_eq!(alpha["source"], "local-file");
     assert_eq!(alpha["objectCount"], 2);
     assert!(alpha["id"].is_i64());

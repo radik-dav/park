@@ -5,7 +5,7 @@
 в других файлах-инструкциях — они ссылаются сюда.
 
 Self-hosted инструмент разметки облаков точек 3D-кубоидами. MVP: две роли (owner/annotator), одна сцена за раз.
-Обмен аннотациями — JSON по схеме v1: `docs/annotation-schema-v1.md` + `docs/schemas/pca-annotation.v1.schema.json`.
+Обмен аннотациями — JSON по схеме v2 (запись): `docs/annotation-schema-v2.md` + `docs/schemas/pca-annotation.v2.schema.json`; схема v1 поддерживается для чтения.
 
 ## Quick Start
 
@@ -68,7 +68,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 2. FSD-импорты однонаправленные: `widgets → features → entities → shared`; слои не импортируют «соседей» вверх.
 3. Новые фичи согласовываются с ADR в `docs/adr.md`.
 4. Тексты UI и пользовательские сообщения об ошибках — на русском.
-5. Экспорт/импорт аннотаций — строго по схеме v1.
+5. Экспорт/импорт аннотаций — строго по схеме v2 (запись), v1 (чтение с миграцией в памяти).
 6. Rust: clippy без warnings, `cargo fmt` обязателен (проверяется CI).
 7. No `any` в TypeScript.
 
@@ -102,7 +102,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 ## Roadmap (НЕ реализовано — не описывать как текущее)
 
-План развития ведётся вехами M5–M10 в GitHub Issues (M1–M4 закрыты):
+План развития ведётся вехами M5–M11 в GitHub Issues (M1–M4 закрыты):
 
 | Веха                                                             | Тема                                                                                                                                                        |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -112,5 +112,6 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | [M8](https://github.com/radik-dav/point-cloud-app/milestone/8)   | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52                                                                                                |
 | [M9](https://github.com/radik-dav/point-cloud-app/milestone/9)   | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано                                                                                      |
 | [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user (#58), review workflow (#59) — сделано                                                                                                           |
+| [M11](https://github.com/radik-dav/point-cloud-app/milestone/11) | Universal 2D Core: схема v2 + backend (#119) — сделано; image viewer, 2D-формы и COCO/YOLO — в работе                                                     |
 
-Не реализовано сейчас: прочие типы аннотаций (кроме cuboid), progressive refinement LOD (#116), OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.
+Не реализовано сейчас: UI для типов аннотаций кроме cuboid и image-сцен, progressive refinement LOD (#116), OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.

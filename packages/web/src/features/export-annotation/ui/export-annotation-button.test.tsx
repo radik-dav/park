@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
 
-import type { SceneAnnotationExportItem } from '../model/map-cuboids-to-scene-export'
 import { ExportAnnotationButton } from './export-annotation-button'
 
 const downloadJsonFileMock = vi.fn<(data: unknown, fileName: string) => void>()
@@ -22,7 +21,7 @@ describe('ExportAnnotationButton', () => {
     usePointCloudViewerStore.getState().clearScene()
   })
 
-  it('скачивает JSON с аннотациями сцены по нажатию «Экспорт JSON»', () => {
+  it('скачивает документ v2 с аннотациями сцены по нажатию «Экспорт JSON»', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         format: 'ply',
@@ -44,20 +43,29 @@ describe('ExportAnnotationButton', () => {
     expect(downloadJsonFileMock).toHaveBeenCalledTimes(1)
     const [payload, fileName] = downloadJsonFileMock.mock.calls[0] ?? []
     expect(fileName).toBe('demo_annotations.json')
-    expect(payload).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          class: 'Транспорт',
-          position: [1, 2, 3],
-          rotation: [0, 0, 0],
-          size: [2, 1, 1],
-        }),
-      ])
-    )
-    expect(() => JSON.parse(JSON.stringify(payload)) as SceneAnnotationExportItem[]).not.toThrow()
+    expect(payload).toMatchObject({
+      formatVersion: '2.0.0',
+      scene: {
+        id: 'demo.ply',
+        sourcePointCloud: { relativePath: 'demo.ply', format: 'ply' },
+      },
+      objects: [
+        {
+          class: { label: 'Транспорт' },
+          shape: {
+            type: 'cuboid',
+            cuboid: {
+              center: { x: 1, y: 2, z: 3 },
+              size: { x: 2, y: 1, z: 1 },
+            },
+          },
+        },
+      ],
+    })
+    expect(() => JSON.parse(JSON.stringify(payload)) as unknown).not.toThrow()
   })
 
-  it('скачивает пустой массив если сцена загружена без аннотаций', () => {
+  it('скачивает пустой документ v2 если сцена загружена без аннотаций', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         format: 'pcd',
@@ -70,7 +78,10 @@ describe('ExportAnnotationButton', () => {
     render(<ExportAnnotationButton />)
     fireEvent.click(screen.getByRole('button', { name: 'Экспорт JSON' }))
 
-    expect(downloadJsonFileMock).toHaveBeenCalledWith([], 'empty_annotations.json')
+    expect(downloadJsonFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({ formatVersion: '2.0.0', objects: [] }),
+      'empty_annotations.json'
+    )
   })
 
   it('не экспортирует без загруженной сцены', () => {

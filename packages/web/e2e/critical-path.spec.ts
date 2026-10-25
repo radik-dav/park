@@ -5,12 +5,18 @@ import { resolve } from 'node:path'
 /** Критический путь MVP: загрузка сцены → аннотирование → экспорт (issue #39). */
 const demoScenePath = resolve(__dirname, '../../../examples/demo-scene.pcd')
 
-interface ExportedCuboidItem {
-  readonly id: string
-  readonly class: string
-  readonly position: readonly number[]
-  readonly rotation: readonly number[]
-  readonly size: readonly number[]
+interface ExportedAnnotationDocument {
+  readonly formatVersion: '2.0.0'
+  readonly objects: readonly {
+    readonly class: { readonly id: string }
+    readonly shape: {
+      readonly type: 'cuboid'
+      readonly cuboid: {
+        readonly center: { readonly x: number }
+        readonly size: { readonly x: number; readonly y: number; readonly z: number }
+      }
+    }
+  }[]
 }
 
 test('критический путь: импорт сцены → аннотирование → экспорт JSON', async ({ page }) => {
@@ -74,11 +80,14 @@ test('критический путь: импорт сцены → анноти�
   expect(download.suggestedFilename()).toBe('demo-scene_annotations.json')
 
   const downloadedPath = await download.path()
-  const exportedItems = JSON.parse(await readFile(downloadedPath, 'utf8')) as ExportedCuboidItem[]
+  const exportedDocument = JSON.parse(
+    await readFile(downloadedPath, 'utf8')
+  ) as ExportedAnnotationDocument
 
-  expect(exportedItems).toHaveLength(1)
-  const exportedCuboid = exportedItems[0]
-  expect(exportedCuboid?.class).toBe('pedestrian')
-  expect(exportedCuboid?.position[0]).toBe(1.5)
-  expect(exportedCuboid?.size).toEqual([2, 1, 1.5])
+  expect(exportedDocument.formatVersion).toBe('2.0.0')
+  expect(exportedDocument.objects).toHaveLength(1)
+  const exportedObject = exportedDocument.objects[0]
+  expect(exportedObject?.class).toEqual({ id: 'pedestrian' })
+  expect(exportedObject?.shape.cuboid.center.x).toBe(1.5)
+  expect(exportedObject?.shape.cuboid.size).toEqual({ x: 2, y: 1, z: 1.5 })
 })

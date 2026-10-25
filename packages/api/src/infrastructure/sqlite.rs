@@ -12,7 +12,7 @@ use crate::application::repository::{AnnotationRepository, RepositoryError, asyn
 use crate::domain::class_definition::ClassDefinition;
 use crate::domain::review::{ReviewEvent, ReviewEventActor, SceneStatus};
 use crate::domain::scene::{
-    RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneSummary, extract_scene_meta,
+    RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneKind, SceneSummary, extract_scene_meta,
 };
 use crate::domain::user::{Role, User};
 
@@ -195,7 +195,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
     async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError> {
         let rows: Vec<SceneRow> = sqlx::query_as(
             "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
-                    COALESCE(d.object_count, 0), s.updated_at, s.status
+                    COALESCE(d.object_count, 0), s.updated_at, s.status, d.document
              FROM scenes s
              LEFT JOIN annotation_documents d ON d.scene_id = s.id
              ORDER BY s.updated_at DESC",
@@ -281,7 +281,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
     ) -> Result<Option<SceneSummary>, RepositoryError> {
         let row: Option<SceneRow> = sqlx::query_as(
             "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
-                    COALESCE(d.object_count, 0), s.updated_at, s.status
+                    COALESCE(d.object_count, 0), s.updated_at, s.status, d.document
              FROM scenes s
              LEFT JOIN annotation_documents d ON d.scene_id = s.id
              WHERE s.scene_key = ?1",
@@ -525,15 +525,35 @@ impl AnnotationRepository for SqliteAnnotationRepository {
 }
 
 /// Строка реестра сцен (общая для list_scenes/find_scene_by_key).
-type SceneRow = (i64, String, String, String, String, i64, String, String);
+type SceneRow = (
+    i64,
+    String,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    String,
+    Option<String>,
+);
 
 fn scene_summary_from_row(row: SceneRow) -> SceneSummary {
-    let (id, scene_key, file_name, format, source, object_count, updated_at, status) = row;
+    let (id, scene_key, file_name, format, source, object_count, updated_at, status, document) =
+        row;
+    // До появления аннотаций сцена создаётся только HF-импортом облака.
+    let kind = document
+        .as_deref()
+        .and_then(|json| serde_json::from_str::<Value>(json).ok())
+        .as_ref()
+        .and_then(extract_scene_meta)
+        .map_or(SceneKind::PointCloud, |meta| meta.kind);
+
     SceneSummary {
         id,
         scene_key,
         file_name,
         format,
+        kind,
         source,
         object_count,
         updated_at,

@@ -13,7 +13,7 @@ import {
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 import { LoginView, useAuthStore } from '@/features/auth'
 import { useCameraPresetsStore } from '@/features/camera-presets'
-import { mapToAnnotationV1 } from '@/features/export-annotation'
+import { mapToAnnotationV2 } from '@/features/export-annotation'
 import { useMeasureDistanceStore } from '@/features/measure-distance'
 import {
   useAnnotationKeyboardShortcuts,
@@ -127,7 +127,7 @@ function App(): ReactElement {
           return
         }
 
-        const document = mapToAnnotationV1({
+        const document = mapToAnnotationV2({
           cuboids,
           classes: useAnnotationClassesStore.getState().classes,
           sceneId: fileName,
