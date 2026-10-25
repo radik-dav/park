@@ -57,7 +57,7 @@ export function SceneLibraryPage({
           <EmptyState
             icon={<CloudUpload size={32} aria-hidden="true" />}
             title="Нет размеченных сцен"
-            description="Выберите файл облака точек, чтобы начать разметку."
+            description="Выберите облако точек или изображение, чтобы начать разметку."
           >
             <Button variant="primary" size="sm" onClick={onPickFile}>
               Выбрать файл

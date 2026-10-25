@@ -1,11 +1,11 @@
-import type { PointCloudScene } from '@/entities/point-cloud'
+import type { SceneData } from '@/entities/scene'
 import { create } from 'zustand'
 
 export interface PointCloudViewerState {
-  scene: PointCloudScene | null
+  scene: SceneData | null
   sceneId: string | null
   fileName: string | null
-  setScene: (scene: PointCloudScene, fileName: string) => void
+  setScene: (scene: SceneData, fileName: string) => void
   clearScene: () => void
 }
 
@@ -16,14 +16,33 @@ function generateSceneId(): string {
   return `scene-${Math.random().toString(36).slice(2, 11)}`
 }
 
-export const usePointCloudViewerStore = create<PointCloudViewerState>((set) => ({
+function closeImageAfterFrame(scene: SceneData | null): void {
+  if (scene?.kind !== 'image') {
+    return
+  }
+  const image = scene.image
+  if (!('close' in image)) {
+    return
+  }
+  requestAnimationFrame(() => {
+    image.close()
+  })
+}
+
+export const usePointCloudViewerStore = create<PointCloudViewerState>((set, get) => ({
   scene: null,
   sceneId: null,
   fileName: null,
   setScene: (scene, fileName) => {
+    const previousScene = get().scene
     set({ scene, sceneId: generateSceneId(), fileName })
+    if (previousScene !== scene) {
+      closeImageAfterFrame(previousScene)
+    }
   },
   clearScene: () => {
+    const previousScene = get().scene
     set({ scene: null, sceneId: null, fileName: null })
+    closeImageAfterFrame(previousScene)
   },
 }))

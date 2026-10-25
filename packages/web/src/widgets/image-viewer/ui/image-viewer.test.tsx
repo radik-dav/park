@@ -1,0 +1,93 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { ImageSceneData } from '@/entities/scene'
+
+import { ImageViewer } from './image-viewer'
+
+function createScene(close = vi.fn()): ImageSceneData {
+  return {
+    kind: 'image',
+    image: { width: 20, height: 10, close },
+    width: 20,
+    height: 10,
+  }
+}
+
+describe('ImageViewer', () => {
+  const animationFrames: FrameRequestCallback[] = []
+  let dpr = 1
+
+  beforeEach(() => {
+    dpr = 1
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockImplementation(() => dpr)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 200,
+      bottom: 100,
+      width: 200,
+      height: 100,
+      toJSON: () => ({}),
+    })
+    const context = {
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      drawImage: vi.fn(),
+      imageSmoothingEnabled: true,
+    } as unknown as CanvasRenderingContext2D
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((callback: FrameRequestCallback) => {
+        animationFrames.push(callback)
+        return animationFrames.length
+      })
+    )
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn()
+        disconnect = vi.fn()
+      }
+    )
+  })
+
+  afterEach(() => {
+    animationFrames.length = 0
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('обновляет backing store при смене DPR без resize', () => {
+    render(<ImageViewer scene={createScene()} fileName="photo.png" />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    animationFrames.shift()?.(0)
+    expect(canvas.width).toBe(200)
+    expect(canvas.height).toBe(100)
+
+    dpr = 2
+    fireEvent.wheel(canvas, { deltaY: -10, clientX: 100, clientY: 50 })
+    animationFrames.shift()?.(0)
+
+    expect(canvas.width).toBe(400)
+    expect(canvas.height).toBe(200)
+  })
+
+  it('не закрывает bitmap при повторном рендере overlay', () => {
+    const close = vi.fn()
+    const scene = createScene(close)
+    const { rerender } = render(
+      <ImageViewer scene={scene} fileName="photo.png" renderOverlay={() => undefined} />
+    )
+
+    rerender(<ImageViewer scene={scene} fileName="photo.png" renderOverlay={() => undefined} />)
+
+    expect(close).not.toHaveBeenCalled()
+  })
+})

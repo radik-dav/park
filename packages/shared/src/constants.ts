@@ -4,6 +4,9 @@
  */
 export const MAX_POINT_CLOUD_FILE_SIZE_BYTES = 512 * 1024 * 1024
 
+/** Лимит импортируемого изображения; число согласовано с лимитом облаков точек. */
+export const MAX_IMAGE_FILE_SIZE_BYTES = MAX_POINT_CLOUD_FILE_SIZE_BYTES
+
 /**
  * Бюджет точек обзорного LOD (ADR-023): сцены больше бюджета рендерятся
  * октри-выборкой `overviewPositions`, сцены ≤ бюджета — полным буфером.

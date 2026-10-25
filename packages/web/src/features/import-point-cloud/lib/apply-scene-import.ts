@@ -1,21 +1,21 @@
-import type { PointCloudScene } from '@/entities/point-cloud'
+import type { SceneData } from '@/entities/scene'
 
 export interface SceneImportSessionActions {
   resetCuboidMarkup: () => void
-  setScene: (scene: PointCloudScene, fileName: string) => void
+  setScene: (scene: SceneData, fileName: string) => void
   clearScene: () => void
-  restoreAnnotationsForScene?: (fileName: string) => void
+  restoreAnnotationsForScene?: (fileName: string) => Promise<boolean | null>
 }
 
 /** Успешный импорт: новая сцена и сброс cuboid-разметки предыдущей сессии. */
 export function applySuccessfulSceneImport(
-  scene: PointCloudScene,
+  scene: SceneData,
   fileName: string,
   actions: SceneImportSessionActions
-): void {
+): Promise<boolean | null> | undefined {
   actions.resetCuboidMarkup()
   actions.setScene(scene, fileName)
-  actions.restoreAnnotationsForScene?.(fileName)
+  return actions.restoreAnnotationsForScene?.(fileName)
 }
 
 /** Ошибка импорта: сброс разметки и очистка viewer. */

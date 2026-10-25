@@ -171,7 +171,7 @@ describe('restoreSceneAnnotations', () => {
       ],
     })
 
-    await expect(firstRestore).resolves.toBe(false)
+    await expect(firstRestore).resolves.toBeNull()
     expect(replaceCuboids).toHaveBeenCalledTimes(1)
     expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Сцена B')
   })
@@ -224,25 +224,25 @@ describe('restoreSceneAnnotations with apply-scene-import', () => {
     })
 
     const scene = {
+      kind: 'point_cloud' as const,
       format: 'pcd' as const,
       positions: new Float32Array([0, 0, 0]),
       overviewPositions: new Float32Array(0),
     }
     const setScene = vi.fn()
 
-    applySuccessfulSceneImport(scene, 'beta.pcd', {
+    void applySuccessfulSceneImport(scene, 'beta.pcd', {
       resetCuboidMarkup: () => {
         useCuboidAnnotationStore.getState().clearAll()
       },
       setScene,
       clearScene: vi.fn(),
-      restoreAnnotationsForScene: (fileName) => {
-        void restoreSceneAnnotations(fileName, {
+      restoreAnnotationsForScene: (fileName) =>
+        restoreSceneAnnotations(fileName, {
           replaceCuboids: (cuboids) => {
             useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
           },
-        })
-      },
+        }),
     })
 
     await Promise.resolve()

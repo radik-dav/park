@@ -1,6 +1,7 @@
 import { FolderOpen } from 'lucide-react'
 import type { ReactElement } from 'react'
 
+import type { SceneKind } from '@/entities/scene'
 import type { SceneSummary } from '@/features/scene-library'
 import { IconButton } from '@/shared/ui/icon-button'
 
@@ -11,6 +12,7 @@ export interface OpenHfSceneTarget {
   id: number
   sceneKey: string
   fileName: string
+  kind: SceneKind
 }
 
 export interface OpenSceneButtonProps {
@@ -32,7 +34,12 @@ export function OpenSceneButton({
       label={`Открыть сцену ${scene.fileName}`}
       onClick={() => {
         if (scene.source === 'huggingface' && onOpenHfScene !== undefined) {
-          onOpenHfScene({ id: scene.id, sceneKey: scene.sceneKey, fileName: scene.fileName })
+          onOpenHfScene({
+            id: scene.id,
+            sceneKey: scene.sceneKey,
+            fileName: scene.fileName,
+            kind: scene.kind,
+          })
           return
         }
         expectFile(scene.sceneKey)

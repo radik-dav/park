@@ -1,4 +1,4 @@
-import type { PointCloudScene } from '@/entities/point-cloud'
+import type { PointCloudSceneData } from '@/entities/scene'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyFailedSceneImport, applySuccessfulSceneImport } from './apply-scene-import'
 
 describe('applySceneImport session lifecycle', () => {
-  const scene: PointCloudScene = {
+  const scene: PointCloudSceneData = {
+    kind: 'point_cloud',
     format: 'pcd',
     positions: new Float32Array([0, 0, 0]),
     overviewPositions: new Float32Array(0),
@@ -17,7 +18,7 @@ describe('applySceneImport session lifecycle', () => {
     const setScene = vi.fn()
     const clearScene = vi.fn()
 
-    applySuccessfulSceneImport(scene, 'scan.pcd', {
+    void applySuccessfulSceneImport(scene, 'scan.pcd', {
       resetCuboidMarkup,
       setScene,
       clearScene,
@@ -31,7 +32,7 @@ describe('applySceneImport session lifecycle', () => {
   it('вызывает restoreAnnotationsForScene после успешного импорта', () => {
     const restoreAnnotationsForScene = vi.fn()
 
-    applySuccessfulSceneImport(scene, 'scan.pcd', {
+    void applySuccessfulSceneImport(scene, 'scan.pcd', {
       resetCuboidMarkup: vi.fn(),
       setScene: vi.fn(),
       clearScene: vi.fn(),
@@ -67,6 +68,7 @@ describe('applySceneImport (stores)', () => {
   it('новый импорт сбрасывает cuboid-разметку предыдущей сессии', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -80,13 +82,14 @@ describe('applySceneImport (stores)', () => {
       scale: [1, 1, 1],
     })
 
-    const nextScene: PointCloudScene = {
+    const nextScene: PointCloudSceneData = {
+      kind: 'point_cloud',
       format: 'ply',
       positions: new Float32Array([1, 1, 1]),
       overviewPositions: new Float32Array(0),
     }
 
-    applySuccessfulSceneImport(nextScene, 'new.ply', {
+    void applySuccessfulSceneImport(nextScene, 'new.ply', {
       resetCuboidMarkup: () => {
         useCuboidAnnotationStore.getState().clearAll()
       },
