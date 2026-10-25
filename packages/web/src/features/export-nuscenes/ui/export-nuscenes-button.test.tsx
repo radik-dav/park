@@ -26,6 +26,7 @@ describe('ExportNuscenesButton', () => {
   it('скачивает nuScenes zip с именем сцены по нажатию', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -52,6 +53,7 @@ describe('ExportNuscenesButton', () => {
   it('скачивает zip даже если аннотаций нет', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),

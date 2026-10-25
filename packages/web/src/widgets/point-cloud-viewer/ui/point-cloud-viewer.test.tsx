@@ -22,6 +22,7 @@ describe('PointCloudViewer', () => {
   it('не падает при загруженной сцене в jsdom (WebGL недоступен)', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'ply',
         positions: new Float32Array([1, 2, 3, 4, 5, 6]),
         overviewPositions: new Float32Array(0),

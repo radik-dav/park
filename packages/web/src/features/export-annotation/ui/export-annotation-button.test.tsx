@@ -24,6 +24,7 @@ describe('ExportAnnotationButton', () => {
   it('скачивает документ v2 с аннотациями сцены по нажатию «Экспорт JSON»', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'ply',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -68,6 +69,7 @@ describe('ExportAnnotationButton', () => {
   it('скачивает пустой документ v2 если сцена загружена без аннотаций', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
