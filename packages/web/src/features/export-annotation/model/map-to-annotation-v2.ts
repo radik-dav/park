@@ -83,7 +83,16 @@ export function mapToAnnotationV2(input: MapToAnnotationV2Input): AnnotationV2Do
     (sourceDocument?.classDefinitions ?? []).map((definition) => definition.id)
   )
   const classDefinitions = [
-    ...(sourceDocument?.classDefinitions ?? []),
+    ...(sourceDocument?.classDefinitions ?? []).map((sourceDefinition) => {
+      const editorDefinition = classById.get(sourceDefinition.id)
+      return editorDefinition === undefined
+        ? sourceDefinition
+        : {
+            id: editorDefinition.id,
+            label: editorDefinition.label,
+            color: editorDefinition.color,
+          }
+    }),
     ...editorClassDefinitions.filter((definition) => !sourceDefinitionIds.has(definition.id)),
   ]
 
