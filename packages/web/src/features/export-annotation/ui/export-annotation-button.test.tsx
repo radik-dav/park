@@ -92,4 +92,136 @@ describe('ExportAnnotationButton', () => {
     fireEvent.click(button)
     expect(downloadJsonFileMock).not.toHaveBeenCalled()
   })
+
+  it('сохраняет restore payload при редактировании и удалении cuboids', async () => {
+    const sourceDocument = {
+      formatVersion: '2.0.0' as const,
+      scene: {
+        id: 'preserved-scene',
+        name: 'Исходная сцена',
+        sourcePointCloud: { relativePath: 'preserved.pcd', format: 'pcd' },
+        metadata: { lengthUnit: 'cm' as const, upAxis: '-y' as const, sensor: 'lidar-64' },
+      },
+      classDefinitions: [
+        { id: 'car', label: 'Автомобиль', color: '#3b82f6' },
+        { id: 'unused', label: 'Неиспользуемый класс' },
+      ],
+      tags: ['night'],
+      objects: [
+        {
+          id: 'edited',
+          class: { id: 'car' },
+          attributes: { confidence: 0.8 },
+          timestamps: { createdAt: '2026-01-01T00:00:00Z' },
+          shape: {
+            type: 'cuboid' as const,
+            cuboid: {
+              center: { x: 0, y: 0, z: 0 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'euler-xyz-radians' as const,
+                eulerXyz: { x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+        {
+          id: 'deleted',
+          class: { id: 'car' },
+          shape: {
+            type: 'cuboid' as const,
+            cuboid: {
+              center: { x: 2, y: 2, z: 2 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'euler-xyz-radians' as const,
+                eulerXyz: { x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+        {
+          id: 'quaternion',
+          class: { id: 'car' },
+          shape: {
+            type: 'cuboid' as const,
+            cuboid: {
+              center: { x: 3, y: 3, z: 3 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'quaternion-wxyz' as const,
+                wxyz: { w: 1, x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+        {
+          id: 'rect',
+          class: { id: 'unused' },
+          attributes: { source: 'external' },
+          shape: {
+            type: 'rect' as const,
+            rect: { x: 1, y: 2, width: 30, height: 40 },
+          },
+        },
+      ],
+    }
+    loadAnnotationsMock.mockResolvedValue(sourceDocument)
+    usePointCloudViewerStore.getState().setScene(
+      {
+        format: 'pcd',
+        positions: new Float32Array([0, 0, 0]),
+        overviewPositions: new Float32Array(0),
+      },
+      'preserved.pcd'
+    )
+    const { restoreSceneAnnotations } =
+      await import('@/features/autosave-annotations/model/restore-scene-annotations')
+    await restoreSceneAnnotations('preserved.pcd', {
+      replaceCuboids: (cuboids) => {
+        useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+      },
+    })
+    useCuboidAnnotationStore.getState().updateCuboidTransform('edited', {
+      position: [10, 20, 30],
+    })
+    useCuboidAnnotationStore.getState().removeCuboid('deleted')
+
+    render(<ExportAnnotationButton />)
+    fireEvent.click(screen.getByRole('button', { name: 'Экспорт JSON' }))
+
+    const [payload] = downloadJsonFileMock.mock.calls[0] ?? []
+    expect(payload).toMatchObject({
+      scene: sourceDocument.scene,
+      classDefinitions: sourceDocument.classDefinitions,
+      tags: ['night'],
+      objects: [
+        {
+          id: 'edited',
+          attributes: { confidence: 0.8 },
+          timestamps: { createdAt: '2026-01-01T00:00:00Z' },
+          shape: { cuboid: { center: { x: 10, y: 20, z: 30 } } },
+        },
+        sourceDocument.objects[2],
+        sourceDocument.objects[3],
+      ],
+    })
+    expect(payload).not.toMatchObject({ objects: [{ id: 'deleted' }] })
+  })
 })
+
+const loadAnnotationsMock = vi.hoisted(() => vi.fn())
+
+vi.mock('@/features/autosave-annotations/api/annotation-api', () => ({
+  loadAnnotations: loadAnnotationsMock,
+}))
+
+vi.mock('@/features/annotation-classes', () => ({
+  useAnnotationClassesStore: {
+    getState: () => ({
+      classes: [],
+      ensureClassForLabel: vi.fn().mockResolvedValue(null),
+      ensureClassFromDefinition: vi.fn().mockResolvedValue(undefined),
+    }),
+  },
+}))

@@ -331,23 +331,28 @@
       },
       "oneOf": [
         {
-          "properties": { "type": { "const": "cuboid" } },
+          "additionalProperties": false,
+          "properties": { "type": { "const": "cuboid" }, "cuboid": {} },
           "required": ["cuboid"]
         },
         {
-          "properties": { "type": { "const": "rect" } },
+          "additionalProperties": false,
+          "properties": { "type": { "const": "rect" }, "rect": {} },
           "required": ["rect"]
         },
         {
-          "properties": { "type": { "const": "polygon" } },
+          "additionalProperties": false,
+          "properties": { "type": { "const": "polygon" }, "polygon": {} },
           "required": ["polygon"]
         },
         {
-          "properties": { "type": { "const": "polyline" } },
+          "additionalProperties": false,
+          "properties": { "type": { "const": "polyline" }, "polyline": {} },
           "required": ["polyline"]
         },
         {
-          "properties": { "type": { "const": "point" } },
+          "additionalProperties": false,
+          "properties": { "type": { "const": "point" }, "point": {} },
           "required": ["point"]
         }
       ]

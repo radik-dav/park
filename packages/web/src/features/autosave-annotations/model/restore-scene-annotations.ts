@@ -1,4 +1,4 @@
-import { migrateAnnotationToV2 } from '@/entities/annotation'
+import { migrateAnnotationToV2, setRestoredAnnotationDocument } from '@/entities/annotation'
 import type { AnnotationDocument, AnnotationV2Document } from '@/entities/annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
@@ -26,16 +26,19 @@ export async function restoreSceneAnnotations(
   }
 
   if (document === null) {
+    setRestoredAnnotationDocument(sceneFileName, null)
     useAnnotationSaveStatusStore.getState().markSaved()
     return false
   }
 
   setAnnotationRestoreInProgress(true)
   try {
-    const cuboids = await resolveClassRefs(migrateAnnotationToV2(document))
+    const migratedDocument = migrateAnnotationToV2(document)
+    const cuboids = await resolveClassRefs(migratedDocument)
     if (requestId !== latestRestoreRequestId) {
       return false
     }
+    setRestoredAnnotationDocument(sceneFileName, migratedDocument)
     options.replaceCuboids(cuboids)
     useAnnotationSaveStatusStore.getState().markSaved()
     return true

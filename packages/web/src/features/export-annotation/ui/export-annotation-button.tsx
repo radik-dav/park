@@ -3,6 +3,7 @@ import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { usePointCloudViewerStore } from '@/widgets/point-cloud-viewer/model/use-point-cloud-viewer-store'
 import { useCallback, type ReactElement } from 'react'
 
+import { getRestoredAnnotationDocument } from '@/entities/annotation'
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 import { useAuthStore } from '@/features/auth'
 import { Button } from '@/shared/ui/button'
@@ -27,6 +28,7 @@ export function ExportAnnotationButton(): ReactElement {
       sceneId: fileName,
       fileName,
       format: scene.format,
+      sourceDocument: getRestoredAnnotationDocument(fileName),
       annotator: useAuthStore.getState().user?.username,
     })
     downloadJsonFile(payload, buildSceneExportFileName(fileName))

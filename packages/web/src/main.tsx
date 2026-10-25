@@ -36,6 +36,7 @@ import {
 } from '@/features/open-scene'
 import { useReviewStore } from '@/features/review-workflow'
 import { useSceneLibraryStore } from '@/features/scene-library'
+import { getRestoredAnnotationDocument } from '@/entities/annotation'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudScene } from '@/entities/point-cloud'
@@ -133,6 +134,7 @@ function App(): ReactElement {
           sceneId: fileName,
           fileName,
           format: scene.format,
+          sourceDocument: getRestoredAnnotationDocument(fileName),
           annotator: useAuthStore.getState().user?.username,
         })
 
