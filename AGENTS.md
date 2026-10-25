@@ -41,7 +41,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 ## CI и pre-commit
 
 - **CI** (`.github/workflows/ci.yml`): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e Playwright, требует предварительной сборки WASM: vitest и dev-сервер резолвят `@pca/wasm`), `rust` (fmt+clippy `-D warnings`+test), `build` (полная wasm+web сборка).
-- **Релизы** (`.github/workflows/release.yml`): по тегу `v*` — образ API (`docker/api.Dockerfile`) в GHCR `ghcr.io/radik-dav/point-cloud-app` (теги `X.Y.Z`, `X.Y`, `latest`) + GitHub Release с авто-changelog (`generate_release_notes`).
+- **Релизы** (`.github/workflows/release.yml`): по тегу `v*` — образ API (`docker/api.Dockerfile`) в GHCR `ghcr.io/radik-dav/point-cloud-app` (теги `X.Y.Z`, `X.Y`, `latest`) + GitHub Release с авто-changelog (`generate_release_notes`). **Когда резать:** после закрытия вехи или крупной пачки фич — минорный тег (`v0.X.0`), после фиксов — патч (`v0.X.Y`); тег ставится на зелёный `main` (CI прошёл), аннотированный `git tag -a vX.Y.Z -m ...`, затем `git push origin vX.Y.Z`. Релизы не должны застаиваться: если последний тег отстаёт от `main` на веху и более — предложить пользователю выпустить новый.
 - **Pre-commit**: husky (корень) + lint-staged (`packages/web`) — `eslint --fix` + `prettier --write` по стадированным файлам. lint-staged на v15: системный git 2.18, v17 требует ≥2.32.
 
 ## Workflow репозитория
