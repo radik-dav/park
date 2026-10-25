@@ -444,7 +444,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         comment: Option<String>,
     ) -> Result<ReviewEvent, RepositoryError> {
         let now = Utc::now().to_rfc3339();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
 
         let row: Option<(String,)> = sqlx::query_as("SELECT status FROM scenes WHERE id = ?1")
             .bind(scene_id)
@@ -1464,6 +1464,44 @@ mod tests {
             repo.scene_status(scene_id).await.expect("status"),
             SceneStatus::InReview
         );
+    }
+
+    #[tokio::test]
+    async fn concurrent_save_and_status_transition_do_not_lock_database() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        let review_document = sample_document("review-race.pcd");
+        repo.save(&review_document, None).await.expect("save");
+        let scene_id = repo.list_scenes().await.expect("list")[0].id;
+        repo.transition_scene_status(scene_id, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect("submit");
+
+        for iteration in 0..100 {
+            let other_document = sample_document(&format!("other-race-{iteration}.pcd"));
+            let (save_result, transition_result) = tokio::join!(
+                repo.save(&other_document, Some(owner.id)),
+                repo.transition_scene_status(scene_id, SceneStatus::Approved, owner.id, None)
+            );
+            save_result.unwrap_or_else(|error| {
+                panic!(
+                    "save не должен получать database is locked (iteration {iteration}): {error}"
+                )
+            });
+            transition_result.unwrap_or_else(|error| {
+                panic!(
+                    "transition не должен получать database is locked (iteration {iteration}): {error}"
+                )
+            });
+
+            repo.save(&review_document, Some(owner.id))
+                .await
+                .expect("reset approved scene to draft");
+            repo.transition_scene_status(scene_id, SceneStatus::InReview, owner.id, None)
+                .await
+                .expect("submit next iteration");
+        }
     }
 
     #[tokio::test]
