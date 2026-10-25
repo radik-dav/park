@@ -38,7 +38,10 @@ pub async fn save_annotations(
     let scene_key = crate::domain::scene::extract_scene_meta(&document)
         .map(|meta| meta.scene_key)
         .ok_or_else(|| {
-            ApiError::BadRequest("Отсутствует scene.sourcePointCloud.relativePath".to_string())
+            ApiError::BadRequest(
+                "Отсутствует scene.sourcePointCloud.relativePath или scene.sourceImage.relativePath"
+                    .to_string(),
+            )
         })?;
 
     match validate_annotation_document(&document) {
@@ -49,7 +52,7 @@ pub async fn save_annotations(
             ));
         }
         Err(ValidationFailure::SchemaBroken(reason)) => {
-            error!(error = %reason, "Встроенная схема аннотаций v1 недоступна");
+            error!(error = %reason, "Встроенная схема аннотаций недоступна");
             return Err(ApiError::Internal);
         }
     }

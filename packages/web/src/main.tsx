@@ -13,7 +13,7 @@ import {
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 import { LoginView, useAuthStore } from '@/features/auth'
 import { useCameraPresetsStore } from '@/features/camera-presets'
-import { mapToAnnotationV1 } from '@/features/export-annotation'
+import { mapToAnnotationV2 } from '@/features/export-annotation'
 import { useMeasureDistanceStore } from '@/features/measure-distance'
 import {
   useAnnotationKeyboardShortcuts,
@@ -36,6 +36,7 @@ import {
 } from '@/features/open-scene'
 import { useReviewStore } from '@/features/review-workflow'
 import { useSceneLibraryStore } from '@/features/scene-library'
+import { getRestoredAnnotationDocument } from '@/entities/annotation'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import type { PointCloudScene } from '@/entities/point-cloud'
@@ -127,12 +128,13 @@ function App(): ReactElement {
           return
         }
 
-        const document = mapToAnnotationV1({
+        const document = mapToAnnotationV2({
           cuboids,
           classes: useAnnotationClassesStore.getState().classes,
           sceneId: fileName,
           fileName,
           format: scene.format,
+          sourceDocument: getRestoredAnnotationDocument(fileName),
           annotator: useAuthStore.getState().user?.username,
         })
 

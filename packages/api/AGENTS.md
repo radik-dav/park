@@ -25,7 +25,7 @@ src/
                         # user.rs: User, Role (owner/annotator)
   application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
                         # auth.rs: трейт AuthRepository, AuthError, hash_password/verify_password (argon2id), issue_token, sha256_hex;
-                        # validation.rs: валидация документов по схеме v1 (jsonschema);
+                        # validation.rs: валидация документов по схемам v1/v2 (jsonschema, выбор по formatVersion);
                         # huggingface.rs: HuggingFaceService (оркестрация импорта, import_one/import_many)
   infrastructure/       # sqlite.rs (SqliteAnnotationRepository: AnnotationRepository + AuthRepository), import.rs (import_storage_dir),
                         # huggingface.rs (трейт HuggingFaceClient + reqwest, download_file_streaming),
@@ -51,13 +51,13 @@ migrations/             # sqlx-миграции (0001_init.sql … 0007_scene_re
 - `POST /api/auth/logout` — инвалидация сессии (best-effort, всегда 200)
 - `GET /api/auth/me` → `{ user }` — текущий пользователь по токену
 - `GET /api/users` / `POST /api/users` `{ username, password, role? }` — управление аккаунтами (только owner; 403 annotator, 409 дубликат, 400 невалидная роль)
-- `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath`;
+- `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath` или `scene.sourceImage.relativePath`;
   upsert сцены + документа в одной транзакции, инкремент `revision`; документ валидируется по
-  схеме v1 — невалидный отклоняется 422 с перечнем нарушений, модуль `application/validation.rs`;
+  схеме v1 или v2 по `formatVersion` — невалидный отклоняется 422 с перечнем нарушений, модуль `application/validation.rs`;
   `export.annotator` перезаписывается из сессии; автосброс не-draft статуса сцены в `draft`,
   ответ += `sceneStatus`)
 - `GET /api/annotations/{scene_id}` — загрузить (404, если нет)
-- `GET /api/scenes` — реестр сцен (SceneSummary[] + поле `status`, сортировка updated_at DESC)
+- `GET /api/scenes` — реестр сцен (SceneSummary[] + поля `kind` (`point_cloud`/`image`) и `status`, сортировка updated_at DESC)
 - `DELETE /api/scenes/{id}` — удалить сцену и её аннотации (204; 404, если нет)
 - `POST /api/scenes/{id}/status` `{ to, comment? }` → 201 `{ status, event }` — review workflow (ADR-021):
   annotator только `draft → in_review`; reject требует comment (400); 403 роль; 404 сцена; 422 недопустимый переход

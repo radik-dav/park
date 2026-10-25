@@ -1,12 +1,11 @@
+import { migrateAnnotationToV2, setRestoredAnnotationDocument } from '@/entities/annotation'
+import type { AnnotationDocument, AnnotationV2Document } from '@/entities/annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 
 import { loadAnnotations } from '../api/annotation-api'
 import { setAnnotationRestoreInProgress } from './annotation-autosave-guard'
-import {
-  mapAnnotationV1ToCuboids,
-  type AnnotationDocumentForCuboids,
-} from './map-annotation-v1-to-cuboids'
+import { mapAnnotationV2ToCuboids } from './map-annotation-v2-to-cuboids'
 import { useAnnotationSaveStatusStore } from './use-annotation-save-status-store'
 
 export interface RestoreSceneAnnotationsOptions {
@@ -21,22 +20,25 @@ export async function restoreSceneAnnotations(
 ): Promise<boolean> {
   latestRestoreRequestId += 1
   const requestId = latestRestoreRequestId
-  const document = await loadAnnotations<AnnotationDocumentForCuboids>(sceneFileName)
+  const document = await loadAnnotations<AnnotationDocument>(sceneFileName)
   if (requestId !== latestRestoreRequestId) {
     return false
   }
 
   if (document === null) {
+    setRestoredAnnotationDocument(sceneFileName, null)
     useAnnotationSaveStatusStore.getState().markSaved()
     return false
   }
 
   setAnnotationRestoreInProgress(true)
   try {
-    const cuboids = await resolveClassRefs(document)
+    const migratedDocument = migrateAnnotationToV2(document)
+    const cuboids = await resolveClassRefs(migratedDocument)
     if (requestId !== latestRestoreRequestId) {
       return false
     }
+    setRestoredAnnotationDocument(sceneFileName, migratedDocument)
     options.replaceCuboids(cuboids)
     useAnnotationSaveStatusStore.getState().markSaved()
     return true
@@ -46,15 +48,15 @@ export async function restoreSceneAnnotations(
 }
 
 /**
- * Маппит документ в cuboids, регистрируя классы в справочнике:
+ * Маппит v2-документ в cuboids, регистрируя классы в справочнике:
  * документные classDefinitions (отсутствующие глобально) — с их цветом,
  * свободные label — авто-регистрация (slug + цвет из палитры).
  * При недоступном backend cuboids сохраняют сырые ссылки — документ не теряется.
  */
 async function resolveClassRefs(
-  document: AnnotationDocumentForCuboids
+  document: AnnotationV2Document
 ): Promise<readonly CuboidAnnotation[]> {
-  const { cuboids, labelRefs, definitions } = mapAnnotationV1ToCuboids(document)
+  const { cuboids, labelRefs, definitions } = mapAnnotationV2ToCuboids(document)
   const classesStore = useAnnotationClassesStore.getState()
 
   for (const definition of definitions) {

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
 
-import type { SceneAnnotationExportItem } from '../model/map-cuboids-to-scene-export'
 import { ExportAnnotationButton } from './export-annotation-button'
 
 const downloadJsonFileMock = vi.fn<(data: unknown, fileName: string) => void>()
@@ -22,7 +21,7 @@ describe('ExportAnnotationButton', () => {
     usePointCloudViewerStore.getState().clearScene()
   })
 
-  it('скачивает JSON с аннотациями сцены по нажатию «Экспорт JSON»', () => {
+  it('скачивает документ v2 с аннотациями сцены по нажатию «Экспорт JSON»', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         format: 'ply',
@@ -44,20 +43,29 @@ describe('ExportAnnotationButton', () => {
     expect(downloadJsonFileMock).toHaveBeenCalledTimes(1)
     const [payload, fileName] = downloadJsonFileMock.mock.calls[0] ?? []
     expect(fileName).toBe('demo_annotations.json')
-    expect(payload).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          class: 'Транспорт',
-          position: [1, 2, 3],
-          rotation: [0, 0, 0],
-          size: [2, 1, 1],
-        }),
-      ])
-    )
-    expect(() => JSON.parse(JSON.stringify(payload)) as SceneAnnotationExportItem[]).not.toThrow()
+    expect(payload).toMatchObject({
+      formatVersion: '2.0.0',
+      scene: {
+        id: 'demo.ply',
+        sourcePointCloud: { relativePath: 'demo.ply', format: 'ply' },
+      },
+      objects: [
+        {
+          class: { label: 'Транспорт' },
+          shape: {
+            type: 'cuboid',
+            cuboid: {
+              center: { x: 1, y: 2, z: 3 },
+              size: { x: 2, y: 1, z: 1 },
+            },
+          },
+        },
+      ],
+    })
+    expect(() => JSON.parse(JSON.stringify(payload)) as unknown).not.toThrow()
   })
 
-  it('скачивает пустой массив если сцена загружена без аннотаций', () => {
+  it('скачивает пустой документ v2 если сцена загружена без аннотаций', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         format: 'pcd',
@@ -70,7 +78,10 @@ describe('ExportAnnotationButton', () => {
     render(<ExportAnnotationButton />)
     fireEvent.click(screen.getByRole('button', { name: 'Экспорт JSON' }))
 
-    expect(downloadJsonFileMock).toHaveBeenCalledWith([], 'empty_annotations.json')
+    expect(downloadJsonFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({ formatVersion: '2.0.0', objects: [] }),
+      'empty_annotations.json'
+    )
   })
 
   it('не экспортирует без загруженной сцены', () => {
@@ -81,4 +92,136 @@ describe('ExportAnnotationButton', () => {
     fireEvent.click(button)
     expect(downloadJsonFileMock).not.toHaveBeenCalled()
   })
+
+  it('сохраняет restore payload при редактировании и удалении cuboids', async () => {
+    const sourceDocument = {
+      formatVersion: '2.0.0' as const,
+      scene: {
+        id: 'preserved-scene',
+        name: 'Исходная сцена',
+        sourcePointCloud: { relativePath: 'preserved.pcd', format: 'pcd' },
+        metadata: { lengthUnit: 'cm' as const, upAxis: '-y' as const, sensor: 'lidar-64' },
+      },
+      classDefinitions: [
+        { id: 'car', label: 'Автомобиль', color: '#3b82f6' },
+        { id: 'unused', label: 'Неиспользуемый класс' },
+      ],
+      tags: ['night'],
+      objects: [
+        {
+          id: 'edited',
+          class: { id: 'car' },
+          attributes: { confidence: 0.8 },
+          timestamps: { createdAt: '2026-01-01T00:00:00Z' },
+          shape: {
+            type: 'cuboid' as const,
+            cuboid: {
+              center: { x: 0, y: 0, z: 0 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'euler-xyz-radians' as const,
+                eulerXyz: { x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+        {
+          id: 'deleted',
+          class: { id: 'car' },
+          shape: {
+            type: 'cuboid' as const,
+            cuboid: {
+              center: { x: 2, y: 2, z: 2 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'euler-xyz-radians' as const,
+                eulerXyz: { x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+        {
+          id: 'quaternion',
+          class: { id: 'car' },
+          shape: {
+            type: 'cuboid' as const,
+            cuboid: {
+              center: { x: 3, y: 3, z: 3 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'quaternion-wxyz' as const,
+                wxyz: { w: 1, x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+        {
+          id: 'rect',
+          class: { id: 'unused' },
+          attributes: { source: 'external' },
+          shape: {
+            type: 'rect' as const,
+            rect: { x: 1, y: 2, width: 30, height: 40 },
+          },
+        },
+      ],
+    }
+    loadAnnotationsMock.mockResolvedValue(sourceDocument)
+    usePointCloudViewerStore.getState().setScene(
+      {
+        format: 'pcd',
+        positions: new Float32Array([0, 0, 0]),
+        overviewPositions: new Float32Array(0),
+      },
+      'preserved.pcd'
+    )
+    const { restoreSceneAnnotations } =
+      await import('@/features/autosave-annotations/model/restore-scene-annotations')
+    await restoreSceneAnnotations('preserved.pcd', {
+      replaceCuboids: (cuboids) => {
+        useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+      },
+    })
+    useCuboidAnnotationStore.getState().updateCuboidTransform('edited', {
+      position: [10, 20, 30],
+    })
+    useCuboidAnnotationStore.getState().removeCuboid('deleted')
+
+    render(<ExportAnnotationButton />)
+    fireEvent.click(screen.getByRole('button', { name: 'Экспорт JSON' }))
+
+    const [payload] = downloadJsonFileMock.mock.calls[0] ?? []
+    expect(payload).toMatchObject({
+      scene: sourceDocument.scene,
+      classDefinitions: sourceDocument.classDefinitions,
+      tags: ['night'],
+      objects: [
+        {
+          id: 'edited',
+          attributes: { confidence: 0.8 },
+          timestamps: { createdAt: '2026-01-01T00:00:00Z' },
+          shape: { cuboid: { center: { x: 10, y: 20, z: 30 } } },
+        },
+        sourceDocument.objects[2],
+        sourceDocument.objects[3],
+      ],
+    })
+    expect(payload).not.toMatchObject({ objects: [{ id: 'deleted' }] })
+  })
 })
+
+const loadAnnotationsMock = vi.hoisted(() => vi.fn())
+
+vi.mock('@/features/autosave-annotations/api/annotation-api', () => ({
+  loadAnnotations: loadAnnotationsMock,
+}))
+
+vi.mock('@/features/annotation-classes', () => ({
+  useAnnotationClassesStore: {
+    getState: () => ({
+      classes: [],
+      ensureClassForLabel: vi.fn().mockResolvedValue(null),
+      ensureClassFromDefinition: vi.fn().mockResolvedValue(undefined),
+    }),
+  },
+}))

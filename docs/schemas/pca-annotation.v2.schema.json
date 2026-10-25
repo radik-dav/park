@@ -1,0 +1,405 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://point-cloud-app.local/schemas/pca-annotation.v2.json",
+  "title": "Point Cloud App — Annotations (v2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "scene", "objects"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Опциональная ссылка на JSON Schema для валидации в IDE/CI."
+    },
+    "formatVersion": {
+      "type": "string",
+      "const": "2.0.0",
+      "description": "Версия формата exchange-файла (схема v2; поле в документе, не URI)."
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Метаданные экспорта/среза, не сцены.",
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Время выгрузки (ISO-8601, смещение Z или +00:00)."
+        },
+        "tool": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": "string" }
+          }
+        },
+        "annotator": {
+          "type": "string",
+          "description": "Идентификатор аннотатора."
+        }
+      }
+    },
+    "scene": { "$ref": "#/$defs/scene" },
+    "classDefinitions": {
+      "type": "array",
+      "description": "Справочник классов: опционален, если используются только свободные label в object.class.",
+      "items": { "$ref": "#/$defs/classDefinition" }
+    },
+    "objects": {
+      "type": "array",
+      "description": "Объекты сцены с геометрией cuboid, rect, polygon, polyline или point.",
+      "items": { "$ref": "#/$defs/annotatedObject" }
+    },
+    "tags": {
+      "type": "array",
+      "description": "Метки, относящиеся ко всей сцене.",
+      "items": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Метаданные одной сцены: облака точек или изображения.",
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Стабильный идентификатор сцены (UUID, slug, хеш пути — на усмотрение приложения)."
+        },
+        "name": { "type": "string", "description": "Человекочитаемое имя сцены." },
+        "sourcePointCloud": { "$ref": "#/$defs/pointCloudRef" },
+        "sourceImage": { "$ref": "#/$defs/imageRef" },
+        "metadata": { "$ref": "#/$defs/sceneMetadata" }
+      },
+      "oneOf": [
+        { "required": ["sourcePointCloud"] },
+        { "required": ["sourceImage"] }
+      ]
+    },
+    "pointCloudRef": {
+      "description": "Ссылка на исходный облачный файл; ровно одна из трёх веток.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["relativePath"],
+          "properties": {
+            "relativePath": { "type": "string", "minLength": 1 },
+            "format": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uri"],
+          "properties": {
+            "uri": { "type": "string", "minLength": 1 },
+            "format": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["storageKey"],
+          "properties": {
+            "storageKey": { "type": "string", "minLength": 1 },
+            "format": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "imageRef": {
+      "description": "Ссылка на исходное изображение; ровно одна из трёх веток. Размеры задаются в пикселях.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["relativePath"],
+          "properties": {
+            "relativePath": { "type": "string", "minLength": 1 },
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uri"],
+          "properties": {
+            "uri": { "type": "string", "minLength": 1 },
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["storageKey"],
+          "properties": {
+            "storageKey": { "type": "string", "minLength": 1 },
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "sceneMetadata": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Произвольные метаданные (единицы, лидар, сетка и т.д.).",
+      "properties": {
+        "lengthUnit": {
+          "type": "string",
+          "enum": ["m", "cm", "mm"],
+          "description": "Соглашение единиц для геометрии/безразмерного масштаба."
+        },
+        "upAxis": {
+          "type": "string",
+          "enum": ["x", "y", "z", "-x", "-y", "-z"],
+          "description": "Направление «вверх» (для конверсии)."
+        }
+      }
+    },
+    "classDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Стабильный id класса (slug)."
+        },
+        "label": { "type": "string", "minLength": 1 },
+        "color": { "type": "string", "description": "Напр. #RRGGBB для UI" }
+      }
+    },
+    "classRef": {
+      "description": "Ссылка на класс: либо id из classDefinitions, либо свободный label.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label"],
+          "properties": {
+            "label": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "cuboid": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ориентированный куб (OBB) в мировой системе сцены.",
+      "required": ["center", "size", "rotation"],
+      "properties": {
+        "center": { "$ref": "#/$defs/vec3" },
+        "size": { "$ref": "#/$defs/vec3" },
+        "rotation": { "$ref": "#/$defs/rotation" }
+      }
+    },
+    "vec3": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "rotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Соглашение о повороте задаётся полем type.",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["euler-xyz-radians", "euler-zyx-radians", "quaternion-wxyz", "yaw-pitch-roll-radians"]
+        },
+        "eulerXyz": { "$ref": "#/$defs/vec3" },
+        "eulerZyx": { "$ref": "#/$defs/vec3" },
+        "wxyz": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["w", "x", "y", "z"],
+          "properties": {
+            "w": { "type": "number" },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": { "type": "number" }
+          }
+        },
+        "yawPitchRoll": { "$ref": "#/$defs/vec3" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "euler-xyz-radians" } } },
+          "then": { "required": ["eulerXyz"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "euler-zyx-radians" } } },
+          "then": { "required": ["eulerZyx"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "quaternion-wxyz" } } },
+          "then": { "required": ["wxyz"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "yaw-pitch-roll-radians" } } },
+          "then": { "required": ["yawPitchRoll"] }
+        }
+      ]
+    },
+    "point2d": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Точка в системе координат изображения: левый верхний угол — начало, ось Y направлена вниз.",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Оси-выравненный прямоугольник в пикселях изображения (левый верх, Y вниз).",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" }
+      }
+    },
+    "polygon": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Полигон в пикселях изображения, минимум три вершины.",
+      "required": ["points"],
+      "properties": {
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/$defs/point2d" }
+        }
+      }
+    },
+    "polyline": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ломаная в пикселях изображения, минимум две вершины.",
+      "required": ["points"],
+      "properties": {
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/point2d" }
+        }
+      }
+    },
+    "point": {
+      "$ref": "#/$defs/point2d"
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Дискриминированное объединение геометрии объекта.",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["cuboid", "rect", "polygon", "polyline", "point"]
+        },
+        "cuboid": { "$ref": "#/$defs/cuboid" },
+        "rect": { "$ref": "#/$defs/rect" },
+        "polygon": { "$ref": "#/$defs/polygon" },
+        "polyline": { "$ref": "#/$defs/polyline" },
+        "point": { "$ref": "#/$defs/point" }
+      },
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": { "type": { "const": "cuboid" }, "cuboid": {} },
+          "required": ["cuboid"]
+        },
+        {
+          "additionalProperties": false,
+          "properties": { "type": { "const": "rect" }, "rect": {} },
+          "required": ["rect"]
+        },
+        {
+          "additionalProperties": false,
+          "properties": { "type": { "const": "polygon" }, "polygon": {} },
+          "required": ["polygon"]
+        },
+        {
+          "additionalProperties": false,
+          "properties": { "type": { "const": "polyline" }, "polyline": {} },
+          "required": ["polyline"]
+        },
+        {
+          "additionalProperties": false,
+          "properties": { "type": { "const": "point" }, "point": {} },
+          "required": ["point"]
+        }
+      ]
+    },
+    "annotatedObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "class", "shape"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Уникальный id объекта в сцене."
+        },
+        "class": { "$ref": "#/$defs/classRef" },
+        "attributes": { "$ref": "#/$defs/attributes" },
+        "shape": { "$ref": "#/$defs/shape" },
+        "timestamps": { "$ref": "#/$defs/objectTimestamps" }
+      }
+    },
+    "attributes": {
+      "type": "object",
+      "description": "Произвольные атрибуты объекта; значения — примитивы для детерминизма и конверсии.",
+      "additionalProperties": {
+        "anyOf": [
+          { "type": "string" },
+          { "type": "number" },
+          { "type": "boolean" },
+          { "type": "null" }
+        ]
+      }
+    },
+    "objectTimestamps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "createdAt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ISO-8601"
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ISO-8601"
+        }
+      }
+    }
+  }
+}
