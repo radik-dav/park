@@ -118,6 +118,9 @@ export function useSceneFileImport({
         return
       }
       await onSceneParsed(scene, file.name)
+      if (requestId !== importRequestIdRef.current) {
+        return
+      }
       setStatus('success')
       setMessage('Файл успешно загружен')
       setProgress(null)
