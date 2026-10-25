@@ -3,6 +3,13 @@ import { MAX_IMAGE_FILE_SIZE_BYTES } from '@pca/shared'
 import type { ImageSceneData } from '@/entities/scene'
 
 const SUPPORTED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as const
+const IMAGE_PIXEL_WARNING_THRESHOLD = 100_000_000
+
+export function getImagePixelWarning(width: number, height: number): string | null {
+  return width * height > IMAGE_PIXEL_WARNING_THRESHOLD
+    ? 'Изображение содержит более 100 мегапикселей: отображение может работать медленно'
+    : null
+}
 
 export function validateImageFile(file: File): string | null {
   const lowerName = file.name.toLowerCase()
@@ -19,6 +26,11 @@ export function validateImageFile(file: File): string | null {
 }
 
 export async function decodeImageFile(file: File): Promise<ImageSceneData> {
+  const validationError = validateImageFile(file)
+  if (validationError !== null) {
+    throw new Error(validationError)
+  }
+
   try {
     const image = await createImageBitmap(file)
     return { kind: 'image', image, width: image.width, height: image.height }

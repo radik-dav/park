@@ -41,6 +41,41 @@ describe('useSceneFileImport', () => {
     })
   })
 
+  it('показывает успех только после завершения обработки сцены', async () => {
+    const bitmap = { width: 32, height: 16, close: vi.fn() } as unknown as ImageBitmap
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap))
+    let finishSceneHandling: (() => void) | undefined
+    const sceneHandled = new Promise<void>((resolve) => {
+      finishSceneHandling = resolve
+    })
+    function AsyncHarness(): ReactElement {
+      const { message, setFileInputNode, handleInputChange } = useSceneFileImport({
+        onSceneParsed: () => sceneHandled,
+      })
+      return (
+        <>
+          <input
+            aria-label="Выбрать файл сцены"
+            ref={setFileInputNode}
+            type="file"
+            onChange={(event) => void handleInputChange(event)}
+          />
+          {message}
+        </>
+      )
+    }
+    render(<AsyncHarness />)
+
+    fireEvent.change(screen.getByLabelText('Выбрать файл сцены'), {
+      target: { files: [new File(['image'], 'photo.png', { type: 'image/png' })] },
+    })
+
+    await screen.findByText('Чтение изображения…')
+    expect(screen.queryByText('Файл успешно загружен')).not.toBeInTheDocument()
+    finishSceneHandling?.()
+    expect(await screen.findByText('Файл успешно загружен')).toBeInTheDocument()
+  })
+
   it('проверяет строгое имя изображения при открытии из библиотеки', async () => {
     const onSceneParsed = vi.fn()
     const onUnexpectedFile = vi.fn()

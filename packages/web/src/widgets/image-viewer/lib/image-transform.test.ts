@@ -16,6 +16,25 @@ describe('image transform', () => {
     expect(worldToScreen(transform, { x: 100, y: 50 })).toEqual({ x: 200, y: 200 })
   })
 
+  it('ограничивает fit маленького изображения максимальным масштабом', () => {
+    expect(createFitTransform(1, 1, 1000, 1000)).toEqual({
+      scale: 100,
+      offsetX: 450,
+      offsetY: 450,
+    })
+  })
+
+  it('не сбрасывает масштаб после fit при первом зуме', () => {
+    const fitted = createFitTransform(1, 1, 1000, 1000)
+    const cursor = { x: 500, y: 500 }
+    const worldBefore = screenToWorld(fitted, cursor)
+
+    const zoomed = zoomTransformAt(fitted, cursor, 1.01)
+
+    expect(zoomed.scale).toBe(100)
+    expect(worldToScreen(zoomed, worldBefore)).toEqual(cursor)
+  })
+
   it('обратно преобразует screen-координаты в world', () => {
     const transform = { scale: 2, offsetX: 10, offsetY: 20 }
 

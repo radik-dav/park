@@ -40,6 +40,14 @@ export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps
     const draw = (): void => {
       frameId = null
       const dpr = window.devicePixelRatio || 1
+      const backingWidth = Math.round(viewportWidth * dpr)
+      const backingHeight = Math.round(viewportHeight * dpr)
+      if (canvas.width !== backingWidth) {
+        canvas.width = backingWidth
+      }
+      if (canvas.height !== backingHeight) {
+        canvas.height = backingHeight
+      }
       context.setTransform(dpr, 0, 0, dpr, 0, 0)
       context.clearRect(0, 0, viewportWidth, viewportHeight)
       context.translate(transform.offsetX, transform.offsetY)

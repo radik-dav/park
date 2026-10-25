@@ -23,7 +23,7 @@ import {
 const IMAGE_FILE_PATTERN = /\.(?:jpe?g|png|webp)$/i
 
 export interface UseSceneFileImportOptions {
-  onSceneParsed: (scene: SceneData, fileName: string) => void
+  onSceneParsed: (scene: SceneData, fileName: string) => void | Promise<void>
   onImportError?: (() => void) | undefined
   getExpectedFileName?: (() => string | null) | undefined
   onUnexpectedFile?: ((expectedName: string, actualName: string) => void) | undefined
@@ -117,7 +117,7 @@ export function useSceneFileImport({
         }
         return
       }
-      onSceneParsed(scene, file.name)
+      await onSceneParsed(scene, file.name)
       setStatus('success')
       setMessage('Файл успешно загружен')
       setProgress(null)

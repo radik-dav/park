@@ -12,6 +12,10 @@ export interface ImageTransform {
 const MIN_SCALE = 0.01
 const MAX_SCALE = 100
 
+function clampImageScale(scale: number): number {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale))
+}
+
 export function createFitTransform(
   imageWidth: number,
   imageHeight: number,
@@ -22,7 +26,7 @@ export function createFitTransform(
     return { scale: 1, offsetX: 0, offsetY: 0 }
   }
 
-  const scale = Math.min(viewportWidth / imageWidth, viewportHeight / imageHeight)
+  const scale = clampImageScale(Math.min(viewportWidth / imageWidth, viewportHeight / imageHeight))
   return {
     scale,
     offsetX: (viewportWidth - imageWidth * scale) / 2,
@@ -50,7 +54,7 @@ export function zoomTransformAt(
   scaleFactor: number
 ): ImageTransform {
   const world = screenToWorld(transform, cursor)
-  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, transform.scale * scaleFactor))
+  const scale = clampImageScale(transform.scale * scaleFactor)
   return {
     scale,
     offsetX: cursor.x - world.x * scale,
