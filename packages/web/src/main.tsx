@@ -39,7 +39,7 @@ import { useSceneLibraryStore } from '@/features/scene-library'
 import { getRestoredAnnotationDocument } from '@/entities/annotation'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
-import { decodeImageFile, type SceneData } from '@/entities/scene'
+import { decodeImageFile, getImagePixelWarning, type SceneData } from '@/entities/scene'
 import { useAppViewStore } from '@/shared/model/app-view-store'
 import { ErrorBoundary } from '@/shared/ui/error-boundary'
 import { ToastViewport, useToastStore } from '@/shared/ui/toast'
@@ -259,7 +259,7 @@ function App(): ReactElement {
     },
   }
 
-  function handleSceneParsed(scene: SceneData, fileName: string): void {
+  async function handleSceneParsed(scene: SceneData, fileName: string): Promise<void> {
     useExpectedSceneFileStore.getState().clear()
     runWithAnnotationAutosaveSuppressed(() => {
       useAnnotationSaveStatusStore.getState().reset()
@@ -267,6 +267,13 @@ function App(): ReactElement {
     })
     bindReviewScene(fileName)
     openEditor()
+    if (scene.kind === 'image') {
+      await autosaveOptions.persistAnnotations(fileName, [])
+      const pixelWarning = getImagePixelWarning(scene.width, scene.height)
+      if (pixelWarning !== null) {
+        useToastStore.getState().showToast('info', pixelWarning)
+      }
+    }
   }
 
   // Server-side сцена скачивается с backend, идентичность — sceneKey.
@@ -285,7 +292,7 @@ function App(): ReactElement {
         })
         scene = { kind: 'point_cloud', ...pointCloud }
       }
-      handleSceneParsed(scene, target.sceneKey)
+      await handleSceneParsed(scene, target.sceneKey)
     } catch (error) {
       if (!isPointCloudImportCancelledError(error)) {
         showErrorMessage(error instanceof Error ? error.message : 'Не удалось открыть сцену')

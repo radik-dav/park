@@ -8,7 +8,7 @@ export async function fetchSceneCloudFile(sceneId: number, fileName: string): Pr
   const response = await apiFetch(`/api/scenes/${String(sceneId)}/cloud`)
 
   if (!response.ok) {
-    throw new Error('Не удалось загрузить облако точек сцены')
+    throw new Error('Не удалось загрузить файл сцены')
   }
 
   const blob = await response.blob()
