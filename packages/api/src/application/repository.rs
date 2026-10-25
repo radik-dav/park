@@ -8,7 +8,7 @@ use crate::domain::scene::{RevisionSummary, SceneSummary};
 /// Ошибки хранилища аннотаций.
 #[derive(Debug, thiserror::Error)]
 pub enum RepositoryError {
-    #[error("Отсутствует scene.sourcePointCloud.relativePath")]
+    #[error("Отсутствует scene.sourcePointCloud.relativePath или scene.sourceImage.relativePath")]
     MissingSceneId,
     #[error("Аннотации для сцены не найдены")]
     NotFound,

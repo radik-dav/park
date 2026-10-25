@@ -1,0 +1,80 @@
+{
+  "$schema": "../docs/schemas/pca-annotation.v2.schema.json",
+  "formatVersion": "2.0.0",
+  "export": {
+    "exportedAt": "2026-10-25T11:00:00.000Z",
+    "tool": {
+      "name": "point-cloud-app",
+      "version": "0.1.0"
+    }
+  },
+  "scene": {
+    "id": "scene-image-2d-exemplar",
+    "name": "street-001",
+    "sourceImage": {
+      "relativePath": "datasets/demo-001/street-001.jpg",
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "classDefinitions": [
+    {
+      "id": "vehicle",
+      "label": "Транспорт",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "pedestrian",
+      "label": "Пешеход",
+      "color": "#22c55e"
+    }
+  ],
+  "tags": ["street", "daylight"],
+  "objects": [
+    {
+      "id": "obj-rect-1",
+      "class": { "id": "vehicle" },
+      "shape": {
+        "type": "rect",
+        "rect": { "x": 120.5, "y": 240.25, "width": 320.75, "height": 180.5 }
+      }
+    },
+    {
+      "id": "obj-polygon-1",
+      "class": { "id": "vehicle" },
+      "shape": {
+        "type": "polygon",
+        "polygon": {
+          "points": [
+            { "x": 600.0, "y": 400.5 },
+            { "x": 820.25, "y": 380.0 },
+            { "x": 900.5, "y": 620.75 },
+            { "x": 650.0, "y": 650.25 }
+          ]
+        }
+      }
+    },
+    {
+      "id": "obj-polyline-1",
+      "class": { "label": "road-border" },
+      "shape": {
+        "type": "polyline",
+        "polyline": {
+          "points": [
+            { "x": 20.0, "y": 900.5 },
+            { "x": 500.25, "y": 820.0 },
+            { "x": 1100.75, "y": 790.5 }
+          ]
+        }
+      }
+    },
+    {
+      "id": "obj-point-1",
+      "class": { "id": "pedestrian" },
+      "shape": {
+        "type": "point",
+        "point": { "x": 1440.5, "y": 512.25 }
+      }
+    }
+  ]
+}

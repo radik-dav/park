@@ -17,6 +17,7 @@ const SCENE: SceneSummary = {
   sceneKey: 'demo.pcd',
   fileName: 'demo.pcd',
   format: 'pcd',
+  kind: 'point_cloud',
   source: 'local-file',
   objectCount: 4,
   status: 'in_review',

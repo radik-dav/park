@@ -20,7 +20,7 @@ src/
   main.tsx      # корневой App: переключение экранов library/editor + compose app-shell
   shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser), model/ (app-view-store),
                 # api/ (base-url: базовый URL backend — единственная точка)
-  entities/     # cuboid-annotation, point-cloud, scene (типы + мелкая логика)
+  entities/     # annotation (документ v1/v2 + миграция), cuboid-annotation, point-cloud, scene
   features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts,
                 # scene-library, open-scene, delete-scene, theme, import-from-huggingface
   widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, scene-library
@@ -54,11 +54,11 @@ src/
 - `features/delete-scene/` — удаление сцены с подтверждением
 - `features/import-from-huggingface/` — диалог импорта с HF (поиск → дерево → SSE-прогресс, ADR-013/014); отмена = AbortController
 - `features/import-point-cloud/` — hook `use-point-cloud-file-import` + overlay поверх viewer (и поверх открытой сцены при повторном импорте), валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`); этапный прогресс («Чтение файла… N%» → «Обработка облака точек…») и кнопка «Отмена» (worker-парсинг, ADR-023)
-- `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены (с авто-регистрацией классов из документа, ADR-015)
+- `features/autosave-annotations/` — debounce-автосейв v2 через HTTP API, статусы, restore v1/v2 с миграцией в памяти при импорте сцены (с авто-регистрацией классов из документа, ADR-015)
 - `features/annotation-classes/` — справочник классов (CRUD `/api/classes`, ClassSelect, менеджер классов, палитра/slugify, ADR-015)
 - `features/camera-presets/` — пресеты камеры (стор-команд top/front/side, кнопки шапки, ADR-018)
 - `features/measure-distance/` — измерение расстояний (режим-переключатель, два клика по облаку, ADR-019)
-- `features/export-annotation/` — выгрузка JSON по схеме v1
+- `features/export-annotation/` — выгрузка JSON по схеме v2
 - `features/export-kitti/` — выгрузка KITTI label `.txt` (velodyne-конвенция, ADR-016)
 - `features/export-nuscenes/` — выгрузка nuScenes zip (13 devkit-таблиц, fflate, ADR-017)
 - `features/auth/` — аутентификация (ADR-020): стор {status, user}, LoginView, login/logout/checkSession; регистрирует 401-обработчик в api-client

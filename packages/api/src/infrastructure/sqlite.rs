@@ -12,7 +12,7 @@ use crate::application::repository::{AnnotationRepository, RepositoryError, asyn
 use crate::domain::class_definition::ClassDefinition;
 use crate::domain::review::{ReviewEvent, ReviewEventActor, SceneStatus};
 use crate::domain::scene::{
-    RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneSummary, extract_scene_meta,
+    RevisionSummary, SCENE_SOURCE_HUGGINGFACE, SceneKind, SceneSummary, extract_scene_meta,
 };
 use crate::domain::user::{Role, User};
 
@@ -195,7 +195,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
     async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError> {
         let rows: Vec<SceneRow> = sqlx::query_as(
             "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
-                    COALESCE(d.object_count, 0), s.updated_at, s.status
+                    COALESCE(d.object_count, 0), s.updated_at, s.status, d.document
              FROM scenes s
              LEFT JOIN annotation_documents d ON d.scene_id = s.id
              ORDER BY s.updated_at DESC",
@@ -281,7 +281,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
     ) -> Result<Option<SceneSummary>, RepositoryError> {
         let row: Option<SceneRow> = sqlx::query_as(
             "SELECT s.id, s.scene_key, s.file_name, s.format, s.source,
-                    COALESCE(d.object_count, 0), s.updated_at, s.status
+                    COALESCE(d.object_count, 0), s.updated_at, s.status, d.document
              FROM scenes s
              LEFT JOIN annotation_documents d ON d.scene_id = s.id
              WHERE s.scene_key = ?1",
@@ -444,7 +444,7 @@ impl AnnotationRepository for SqliteAnnotationRepository {
         comment: Option<String>,
     ) -> Result<ReviewEvent, RepositoryError> {
         let now = Utc::now().to_rfc3339();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
 
         let row: Option<(String,)> = sqlx::query_as("SELECT status FROM scenes WHERE id = ?1")
             .bind(scene_id)
@@ -525,15 +525,35 @@ impl AnnotationRepository for SqliteAnnotationRepository {
 }
 
 /// Строка реестра сцен (общая для list_scenes/find_scene_by_key).
-type SceneRow = (i64, String, String, String, String, i64, String, String);
+type SceneRow = (
+    i64,
+    String,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    String,
+    Option<String>,
+);
 
 fn scene_summary_from_row(row: SceneRow) -> SceneSummary {
-    let (id, scene_key, file_name, format, source, object_count, updated_at, status) = row;
+    let (id, scene_key, file_name, format, source, object_count, updated_at, status, document) =
+        row;
+    // До появления аннотаций сцена создаётся только HF-импортом облака.
+    let kind = document
+        .as_deref()
+        .and_then(|json| serde_json::from_str::<Value>(json).ok())
+        .as_ref()
+        .and_then(extract_scene_meta)
+        .map_or(SceneKind::PointCloud, |meta| meta.kind);
+
     SceneSummary {
         id,
         scene_key,
         file_name,
         format,
+        kind,
         source,
         object_count,
         updated_at,
@@ -1444,6 +1464,44 @@ mod tests {
             repo.scene_status(scene_id).await.expect("status"),
             SceneStatus::InReview
         );
+    }
+
+    #[tokio::test]
+    async fn concurrent_save_and_status_transition_do_not_lock_database() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = test_repo(&dir).await;
+        let owner = seed_owner_user(&repo).await;
+        let review_document = sample_document("review-race.pcd");
+        repo.save(&review_document, None).await.expect("save");
+        let scene_id = repo.list_scenes().await.expect("list")[0].id;
+        repo.transition_scene_status(scene_id, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect("submit");
+
+        for iteration in 0..100 {
+            let other_document = sample_document(&format!("other-race-{iteration}.pcd"));
+            let (save_result, transition_result) = tokio::join!(
+                repo.save(&other_document, Some(owner.id)),
+                repo.transition_scene_status(scene_id, SceneStatus::Approved, owner.id, None)
+            );
+            save_result.unwrap_or_else(|error| {
+                panic!(
+                    "save не должен получать database is locked (iteration {iteration}): {error}"
+                )
+            });
+            transition_result.unwrap_or_else(|error| {
+                panic!(
+                    "transition не должен получать database is locked (iteration {iteration}): {error}"
+                )
+            });
+
+            repo.save(&review_document, Some(owner.id))
+                .await
+                .expect("reset approved scene to draft");
+            repo.transition_scene_status(scene_id, SceneStatus::InReview, owner.id, None)
+                .await
+                .expect("submit next iteration");
+        }
     }
 
     #[tokio::test]

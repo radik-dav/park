@@ -2,15 +2,24 @@ use serde_json::Value;
 
 use crate::domain::review::SceneStatus;
 
-/// Метаданные сцены, извлечённые из JSON-документа аннотаций (схема v1).
+/// Модальность сцены в реестре и JSON API (`point_cloud` / `image`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SceneKind {
+    PointCloud,
+    Image,
+}
+
+/// Метаданные сцены, извлечённые из JSON-документа аннотаций (схема v1/v2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SceneMeta {
-    /// Ключ сцены: `scene.sourcePointCloud.relativePath`.
+    /// Ключ сцены: `scene.sourcePointCloud.relativePath` или `scene.sourceImage.relativePath`.
     pub scene_key: String,
     /// Имя файла — последний сегмент пути (`scenes/demo.pcd` → `demo.pcd`).
     pub file_name: String,
-    /// Формат облака: из `sourcePointCloud.format`, иначе расширение файла (lower-case).
+    /// Явный `format` источника, иначе расширение файла (lower-case).
     pub format: String,
+    pub kind: SceneKind,
 }
 
 /// Строка реестра сцен для `GET /api/scenes`.
@@ -22,6 +31,7 @@ pub struct SceneSummary {
     pub scene_key: String,
     pub file_name: String,
     pub format: String,
+    pub kind: SceneKind,
     pub source: String,
     pub object_count: i64,
     pub updated_at: String,
@@ -46,7 +56,12 @@ pub struct RevisionSummary {
 
 /// Извлекает метаданные сцены из документа; `None`, если нет/пустой `relativePath`.
 pub fn extract_scene_meta(document: &Value) -> Option<SceneMeta> {
-    let source = document.get("scene")?.get("sourcePointCloud")?;
+    let scene = document.get("scene")?;
+    let (source, kind) = if let Some(source) = scene.get("sourcePointCloud") {
+        (source, SceneKind::PointCloud)
+    } else {
+        (scene.get("sourceImage")?, SceneKind::Image)
+    };
     let scene_key = source.get("relativePath")?.as_str()?.trim();
     if scene_key.is_empty() {
         return None;
@@ -73,6 +88,7 @@ pub fn extract_scene_meta(document: &Value) -> Option<SceneMeta> {
         scene_key: scene_key.to_string(),
         file_name,
         format,
+        kind,
     })
 }
 
@@ -84,7 +100,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn extracts_meta_from_document() {
+    fn extracts_meta_from_point_cloud_document() {
         let document = json!({
             "scene": {
                 "sourcePointCloud": { "relativePath": "scenes/demo.PCD", "format": "pcd" }
@@ -96,6 +112,23 @@ mod tests {
         assert_eq!(meta.scene_key, "scenes/demo.PCD");
         assert_eq!(meta.file_name, "demo.PCD");
         assert_eq!(meta.format, "pcd");
+        assert_eq!(meta.kind, SceneKind::PointCloud);
+    }
+
+    #[test]
+    fn extracts_meta_from_image_document() {
+        let document = json!({
+            "scene": {
+                "sourceImage": { "relativePath": "images/street.JPG", "width": 1920, "height": 1080 }
+            }
+        });
+
+        let meta = extract_scene_meta(&document).expect("meta");
+
+        assert_eq!(meta.scene_key, "images/street.JPG");
+        assert_eq!(meta.file_name, "street.JPG");
+        assert_eq!(meta.format, "jpg");
+        assert_eq!(meta.kind, SceneKind::Image);
     }
 
     #[test]
@@ -125,7 +158,7 @@ mod tests {
         let document = json!({ "scene": { "sourcePointCloud": { "format": "pcd" } } });
         assert!(extract_scene_meta(&document).is_none());
 
-        let empty = json!({ "scene": { "sourcePointCloud": { "relativePath": "  " } } });
+        let empty = json!({ "scene": { "sourceImage": { "relativePath": "  " } } });
         assert!(extract_scene_meta(&empty).is_none());
     }
 }
