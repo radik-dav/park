@@ -280,4 +280,60 @@ describe('mapToAnnotationV2', () => {
     ])
     expectValidAnnotationV2(document)
   })
+
+  it('приоритетно применяет изменённые label/color editor classDefinitions', () => {
+    const sourceDocument: AnnotationV2Document = {
+      formatVersion: '2.0.0',
+      scene: {
+        id: 'source-scene',
+        sourcePointCloud: { relativePath: 'source.pcd', format: 'pcd' },
+      },
+      classDefinitions: [CAR, { id: 'sign', label: 'Знак', color: '#ffffff' }],
+      objects: [
+        {
+          id: 'edited',
+          class: { id: 'car' },
+          shape: {
+            type: 'cuboid',
+            cuboid: {
+              center: { x: 0, y: 0, z: 0 },
+              size: { x: 1, y: 1, z: 1 },
+              rotation: {
+                type: 'euler-xyz-radians',
+                eulerXyz: { x: 0, y: 0, z: 0 },
+              },
+            },
+          },
+        },
+      ],
+    }
+    const editedCar: ClassDefinition = {
+      ...CAR,
+      label: 'Легковой автомобиль',
+      color: '#123456',
+    }
+
+    const document = mapToAnnotationV2({
+      sourceDocument,
+      sceneId: 'source-scene',
+      fileName: 'source.pcd',
+      format: 'pcd',
+      classes: [editedCar],
+      cuboids: [
+        {
+          id: 'edited',
+          classId: 'car',
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          scale: [1, 1, 1],
+        },
+      ],
+    })
+
+    expect(document.classDefinitions).toEqual([
+      editedCar,
+      { id: 'sign', label: 'Знак', color: '#ffffff' },
+    ])
+    expectValidAnnotationV2(document)
+  })
 })

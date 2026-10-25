@@ -709,13 +709,21 @@ async fn post_example_v1_annotation_document_roundtrips() {
     let dir = tempdir().expect("tempdir");
     let (app, token) = test_app_authed(&dir).await;
 
-    let payload: Value = serde_json::from_str(include_str!("../../../examples/annotation-v1.json"))
-        .expect("example doc parses");
+    let mut payload: Value =
+        serde_json::from_str(include_str!("../../../examples/annotation-v1.json"))
+            .expect("example doc parses");
+    // HTTP-маршрут принимает один path-сегмент, поэтому для roundtrip используем плоский ключ.
+    payload["scene"]["sourcePointCloud"]["relativePath"] = json!("scan.ply");
+    let scene_key = payload["scene"]["sourcePointCloud"]["relativePath"]
+        .as_str()
+        .expect("point cloud relativePath")
+        .to_string();
     // Сервер перезаписывает export.annotator из сессии (ADR-020).
     let mut expected = payload.clone();
     expected["export"]["annotator"] = json!("owner");
     // POST-ответ дополнительно несёт sceneStatus (автосброс review, issue #59).
-    expected["sceneStatus"] = json!("draft");
+    let mut expected_post = expected.clone();
+    expected_post["sceneStatus"] = json!("draft");
 
     let post_response = app
         .clone()
@@ -738,8 +746,26 @@ async fn post_example_v1_annotation_document_roundtrips() {
     );
     assert_json_body(
         &post_body,
+        &expected_post,
+        "POST should echo the saved example document and sceneStatus",
+    );
+
+    let get_response = app
+        .oneshot(
+            Request::get(format!("/api/annotations/{scene_key}"))
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let get_status = get_response.status();
+    let get_body = response_body_text(get_response).await;
+    assert_eq!(get_status, StatusCode::OK, "{get_body}");
+    assert_json_body(
+        &get_body,
         &expected,
-        "POST should echo the saved example document",
+        "GET should return the complete stored v1 document without POST-only fields",
     );
 }
 
