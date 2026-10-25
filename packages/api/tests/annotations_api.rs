@@ -754,7 +754,12 @@ async fn post_v2_image_document_roundtrips_and_lists_image_kind() {
     payload["scene"]["sourceImage"]["relativePath"] = json!("street-001.jpg");
     let scene_key = payload["scene"]["sourceImage"]["relativePath"]
         .as_str()
-        .expect("image relativePath");
+        .expect("image relativePath")
+        .to_string();
+    let mut expected = payload.clone();
+    expected["export"]["annotator"] = json!("owner");
+    let mut expected_post = expected.clone();
+    expected_post["sceneStatus"] = json!("draft");
 
     let post_response = app
         .clone()
@@ -767,7 +772,14 @@ async fn post_v2_image_document_roundtrips_and_lists_image_kind() {
         )
         .await
         .expect("response");
-    assert_eq!(post_response.status(), StatusCode::OK);
+    let post_status = post_response.status();
+    let post_body = response_body_text(post_response).await;
+    assert_eq!(post_status, StatusCode::OK, "{post_body}");
+    assert_json_body(
+        &post_body,
+        &expected_post,
+        "POST should return the complete v2 document and sceneStatus",
+    );
 
     let get_response = app
         .clone()
@@ -779,7 +791,14 @@ async fn post_v2_image_document_roundtrips_and_lists_image_kind() {
         )
         .await
         .expect("response");
-    assert_eq!(get_response.status(), StatusCode::OK);
+    let get_status = get_response.status();
+    let get_body = response_body_text(get_response).await;
+    assert_eq!(get_status, StatusCode::OK, "{get_body}");
+    assert_json_body(
+        &get_body,
+        &expected,
+        "GET should return the complete stored v2 document without POST-only fields",
+    );
 
     let scenes_response = app
         .oneshot(
@@ -826,6 +845,38 @@ async fn post_v2_invalid_geometry_returns_unprocessable_entity() {
     let body = response_body_text(response).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert!(body.contains("/objects/1/shape"), "{body}");
+}
+
+#[tokio::test]
+async fn post_v2_mixed_geometry_returns_unprocessable_entity() {
+    let dir = tempdir().expect("tempdir");
+    let (app, token) = test_app_authed(&dir).await;
+    let mut payload: Value =
+        serde_json::from_str(include_str!("../../../examples/annotation-v2.json"))
+            .expect("v2 example doc parses");
+    payload["objects"][0]["shape"]["polygon"] = json!({
+        "points": [
+            { "x": 0.0, "y": 0.0 },
+            { "x": 1.0, "y": 0.0 },
+            { "x": 1.0, "y": 1.0 }
+        ]
+    });
+
+    let response = app
+        .oneshot(
+            Request::post("/api/annotations")
+                .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::from(payload.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    let status = response.status();
+    let body = response_body_text(response).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.contains("/objects/0/shape"), "{body}");
 }
 
 #[tokio::test]

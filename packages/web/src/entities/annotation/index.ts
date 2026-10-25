@@ -1,4 +1,8 @@
 export { migrateAnnotationToV2 } from './lib/migrate-annotation-to-v2'
+export {
+  getRestoredAnnotationDocument,
+  setRestoredAnnotationDocument,
+} from './model/restored-annotation-document'
 export type {
   AnnotationAttributeValue,
   AnnotationClassDefinition,
