@@ -248,31 +248,37 @@ function App(): ReactElement {
     resetCuboidMarkup,
     setScene,
     clearScene,
-    restoreAnnotationsForScene: (fileName: string) => {
+    restoreAnnotationsForScene: (fileName: string) =>
       restoreSceneAnnotations(fileName, {
         replaceCuboids: (cuboids) => {
           useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
         },
-      }).catch(() => {
-        showErrorMessage('Не удалось загрузить сохранённые аннотации сцены')
-      })
-    },
+      }),
   }
 
   async function handleSceneParsed(scene: SceneData, fileName: string): Promise<void> {
     useExpectedSceneFileStore.getState().clear()
+    let restoreResult: Promise<boolean | null> | undefined
     runWithAnnotationAutosaveSuppressed(() => {
       useAnnotationSaveStatusStore.getState().reset()
-      applySuccessfulSceneImport(scene, fileName, sessionActions)
+      restoreResult = applySuccessfulSceneImport(scene, fileName, sessionActions)
     })
     bindReviewScene(fileName)
     openEditor()
     if (scene.kind === 'image') {
-      await autosaveOptions.persistAnnotations(fileName, [])
+      // Только 404 (document === null) разрешает первичное сохранение новой сцены.
+      // Существующий документ, устаревший restore и ошибка загрузки сохранение запрещают.
+      if ((await restoreResult) === false) {
+        await autosaveOptions.persistAnnotations(fileName, [])
+      }
       const pixelWarning = getImagePixelWarning(scene.width, scene.height)
       if (pixelWarning !== null) {
         useToastStore.getState().showToast('info', pixelWarning)
       }
+    } else {
+      void restoreResult?.catch(() => {
+        showErrorMessage('Не удалось загрузить сохранённые аннотации сцены')
+      })
     }
   }
 

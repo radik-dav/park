@@ -18,7 +18,7 @@ describe('applySceneImport session lifecycle', () => {
     const setScene = vi.fn()
     const clearScene = vi.fn()
 
-    applySuccessfulSceneImport(scene, 'scan.pcd', {
+    void applySuccessfulSceneImport(scene, 'scan.pcd', {
       resetCuboidMarkup,
       setScene,
       clearScene,
@@ -32,7 +32,7 @@ describe('applySceneImport session lifecycle', () => {
   it('вызывает restoreAnnotationsForScene после успешного импорта', () => {
     const restoreAnnotationsForScene = vi.fn()
 
-    applySuccessfulSceneImport(scene, 'scan.pcd', {
+    void applySuccessfulSceneImport(scene, 'scan.pcd', {
       resetCuboidMarkup: vi.fn(),
       setScene: vi.fn(),
       clearScene: vi.fn(),
@@ -89,7 +89,7 @@ describe('applySceneImport (stores)', () => {
       overviewPositions: new Float32Array(0),
     }
 
-    applySuccessfulSceneImport(nextScene, 'new.ply', {
+    void applySuccessfulSceneImport(nextScene, 'new.ply', {
       resetCuboidMarkup: () => {
         useCuboidAnnotationStore.getState().clearAll()
       },
