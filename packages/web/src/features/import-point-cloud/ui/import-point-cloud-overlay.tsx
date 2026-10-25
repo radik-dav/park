@@ -30,7 +30,7 @@ export function ImportPointCloudOverlay({
       <EmptyState
         icon={<UploadCloud size={40} strokeWidth={1.5} aria-hidden="true" />}
         title="Перетащите облако точек сюда"
-        description="Поддерживаемые форматы: ASCII .pcd; .ply — ASCII и binary (little/big-endian), координаты вершин x, y, z; .las и сжатые .laz (LAS 1.0–1.4, laszip)"
+        description="Облака точек: .pcd, .ply, .las, .laz. Изображения: .jpg, .jpeg, .png, .webp"
       >
         <Button variant="secondary" onClick={onPickFile}>
           Выбрать файл

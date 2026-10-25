@@ -97,6 +97,7 @@ describe('ImportFromHuggingFaceDialog', () => {
       id: 42,
       sceneKey: 'huggingface/acme/scans/data/scene.pcd',
       fileName: 'scene.pcd',
+      kind: 'point_cloud',
     })
     // После «Открыть» диалог закрывается.
     expect(dialog).not.toBeInTheDocument()

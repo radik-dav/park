@@ -1,11 +1,11 @@
-import type { PointCloudScene } from '@/entities/point-cloud'
+import type { SceneData } from '@/entities/scene'
 import { create } from 'zustand'
 
 export interface PointCloudViewerState {
-  scene: PointCloudScene | null
+  scene: SceneData | null
   sceneId: string | null
   fileName: string | null
-  setScene: (scene: PointCloudScene, fileName: string) => void
+  setScene: (scene: SceneData, fileName: string) => void
   clearScene: () => void
 }
 

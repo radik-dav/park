@@ -21,7 +21,7 @@ export function ExportNuscenesButton(): ReactElement {
   const cuboids = useCuboidAnnotationStore((s) => s.cuboids)
 
   const handleExport = useCallback(() => {
-    if (scene === null || fileName === null) {
+    if (scene?.kind !== 'point_cloud' || fileName === null) {
       return
     }
 
@@ -35,7 +35,7 @@ export function ExportNuscenesButton(): ReactElement {
     downloadNuscenesZip(buildNuscenesZip(tables), buildNuscenesExportFileName(fileName))
   }, [scene, fileName, cuboids])
 
-  const disabled = scene === null
+  const disabled = scene?.kind !== 'point_cloud'
 
   return (
     <Button variant="ghost" size="sm" onClick={handleExport} disabled={disabled}>

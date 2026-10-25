@@ -27,7 +27,7 @@ import {
 import {
   formatImportProgressMessage,
   ImportPointCloudOverlay,
-  usePointCloudFileImport,
+  useSceneFileImport,
 } from '@/features/import-point-cloud'
 import {
   fetchSceneCloudFile,
@@ -39,7 +39,7 @@ import { useSceneLibraryStore } from '@/features/scene-library'
 import { getRestoredAnnotationDocument } from '@/entities/annotation'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
-import type { PointCloudScene } from '@/entities/point-cloud'
+import { decodeImageFile, type SceneData } from '@/entities/scene'
 import { useAppViewStore } from '@/shared/model/app-view-store'
 import { ErrorBoundary } from '@/shared/ui/error-boundary'
 import { ToastViewport, useToastStore } from '@/shared/ui/toast'
@@ -49,6 +49,7 @@ import {
 } from '@/shared/wasm/point-cloud-parser'
 import { AppHeader, AppStatusBar } from '@/widgets/app-shell'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
+import { ImageAnnotationSidebar, ImageViewer } from '@/widgets/image-viewer'
 import {
   PointCloudViewer,
   ViewerToolbar,
@@ -128,15 +129,37 @@ function App(): ReactElement {
           return
         }
 
-        const document = mapToAnnotationV2({
-          cuboids,
-          classes: useAnnotationClassesStore.getState().classes,
-          sceneId: fileName,
-          fileName,
-          format: scene.format,
-          sourceDocument: getRestoredAnnotationDocument(fileName),
-          annotator: useAuthStore.getState().user?.username,
-        })
+        const annotator = useAuthStore.getState().user?.username
+        const document =
+          scene.kind === 'point_cloud'
+            ? mapToAnnotationV2({
+                cuboids,
+                classes: useAnnotationClassesStore.getState().classes,
+                sceneId: fileName,
+                fileName,
+                format: scene.format,
+                sourceDocument: getRestoredAnnotationDocument(fileName),
+                annotator,
+              })
+            : {
+                formatVersion: '2.0.0' as const,
+                export: {
+                  exportedAt: new Date().toISOString(),
+                  tool: { name: 'point-cloud-app', version: '0.1.0' },
+                  ...(annotator !== undefined ? { annotator } : {}),
+                },
+                scene: {
+                  id: fileName,
+                  name: fileName,
+                  sourceImage: {
+                    relativePath: fileName,
+                    width: scene.width,
+                    height: scene.height,
+                  },
+                },
+                classDefinitions: [],
+                objects: [],
+              }
 
         const saved = await saveAnnotations(document)
         // Автосброс не-draft → draft (issue #59): статус после сохранения.
@@ -166,10 +189,12 @@ function App(): ReactElement {
 
   const shortcutHandlers = useMemo(
     () => ({
-      isSceneLoaded: () => usePointCloudViewerStore.getState().scene !== null,
+      isSceneLoaded: () => usePointCloudViewerStore.getState().scene?.kind === 'point_cloud',
       addCuboid: () => {
         const scene = usePointCloudViewerStore.getState().scene
-        useCuboidAnnotationStore.getState().addCuboid(createDefaultCuboid(scene))
+        if (scene === null || scene.kind === 'point_cloud') {
+          useCuboidAnnotationStore.getState().addCuboid(createDefaultCuboid(scene))
+        }
       },
       removeSelectedCuboid: () => {
         const { selectedId, removeCuboid } = useCuboidAnnotationStore.getState()
@@ -234,7 +259,7 @@ function App(): ReactElement {
     },
   }
 
-  function handleSceneParsed(scene: PointCloudScene, fileName: string): void {
+  function handleSceneParsed(scene: SceneData, fileName: string): void {
     useExpectedSceneFileStore.getState().clear()
     runWithAnnotationAutosaveSuppressed(() => {
       useAnnotationSaveStatusStore.getState().reset()
@@ -244,18 +269,22 @@ function App(): ReactElement {
     openEditor()
   }
 
-  // HF-сцена: облако качается с backend, идентичность для аннотаций — sceneKey
-  // (совпадает со строкой реестра; ADR-014). Прогресс парсинга (issue #110)
-  // показываем статусной строкой поверх библиотеки.
+  // Server-side сцена скачивается с backend, идентичность — sceneKey.
   async function handleOpenHfScene(target: OpenHfSceneTarget): Promise<void> {
     setHfOpenMessage('Загрузка файла...')
     try {
       const file = await fetchSceneCloudFile(target.id, target.fileName)
-      const scene = await parsePointCloudFile(file, {
-        onProgress: (progress) => {
-          setHfOpenMessage(formatImportProgressMessage(progress))
-        },
-      })
+      let scene: SceneData
+      if (target.kind === 'image') {
+        scene = await decodeImageFile(file)
+      } else {
+        const pointCloud = await parsePointCloudFile(file, {
+          onProgress: (progress) => {
+            setHfOpenMessage(formatImportProgressMessage(progress))
+          },
+        })
+        scene = { kind: 'point_cloud', ...pointCloud }
+      }
       handleSceneParsed(scene, target.sceneKey)
     } catch (error) {
       if (!isPointCloudImportCancelledError(error)) {
@@ -290,7 +319,7 @@ function App(): ReactElement {
     handleDrop: handleImportDrop,
     handleDragOver: handleImportDragOver,
     handleDragLeave: handleImportDragLeave,
-  } = usePointCloudFileImport({
+  } = useSceneFileImport({
     onSceneParsed: handleSceneParsed,
     onImportError: handleCloudImportFailed,
     getExpectedFileName: () => useExpectedSceneFileStore.getState().expectedFileName,
@@ -301,7 +330,9 @@ function App(): ReactElement {
 
   function handleAddCuboid(): void {
     const scene = usePointCloudViewerStore.getState().scene
-    useCuboidAnnotationStore.getState().addCuboid(createDefaultCuboid(scene))
+    if (scene === null || scene.kind === 'point_cloud') {
+      useCuboidAnnotationStore.getState().addCuboid(createDefaultCuboid(scene))
+    }
   }
 
   if (view === 'login') {
@@ -342,9 +373,9 @@ function App(): ReactElement {
             id="point-cloud-file-input"
             ref={setFileInputNode}
             type="file"
-            accept=".pcd,.ply,.las,.laz"
+            accept=".pcd,.ply,.las,.laz,.jpg,.jpeg,.png,.webp"
             className="hidden"
-            aria-label="Выбрать файл облака точек"
+            aria-label="Выбрать файл сцены"
             onChange={(event) => void handleImportInputChange(event)}
           />
         </div>
@@ -358,8 +389,20 @@ function App(): ReactElement {
             onDragOver={handleImportDragOver}
             onDragLeave={handleImportDragLeave}
           >
-            <PointCloudViewer />
-            <ViewerToolbar disabled={pointCloudSceneData === null} onAddCuboid={handleAddCuboid} />
+            {pointCloudSceneData?.kind === 'image' ? (
+              <ImageViewer
+                scene={pointCloudSceneData}
+                fileName={usePointCloudViewerStore.getState().fileName ?? 'изображение'}
+              />
+            ) : (
+              <>
+                <PointCloudViewer />
+                <ViewerToolbar
+                  disabled={pointCloudSceneData?.kind !== 'point_cloud'}
+                  onAddCuboid={handleAddCuboid}
+                />
+              </>
+            )}
             {/* Overlay виден и поверх загруженной сцены: повторный импорт (дроп
                 нового файла) иначе шёл бы секундами без индикации и отмены. */}
             {pointCloudSceneData === null || importStatus === 'loading' ? (
@@ -375,13 +418,19 @@ function App(): ReactElement {
               id="point-cloud-file-input"
               ref={setFileInputNode}
               type="file"
-              accept=".pcd,.ply,.las,.laz"
+              accept=".pcd,.ply,.las,.laz,.jpg,.jpeg,.png,.webp"
               className="hidden"
-              aria-label="Выбрать файл облака точек"
+              aria-label="Выбрать файл сцены"
               onChange={(event) => void handleImportInputChange(event)}
             />
           </div>
-          {isSidebarVisible ? <CuboidAnnotationSidebar /> : null}
+          {isSidebarVisible ? (
+            pointCloudSceneData?.kind === 'image' ? (
+              <ImageAnnotationSidebar />
+            ) : (
+              <CuboidAnnotationSidebar />
+            )
+          ) : null}
         </div>
       )}
       <AppStatusBar />

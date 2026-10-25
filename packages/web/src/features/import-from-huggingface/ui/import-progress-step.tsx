@@ -50,6 +50,7 @@ export function ImportProgressStep({ onOpenScene }: ImportProgressStepProps): Re
                         id: entry.sceneId ?? 0,
                         sceneKey: `huggingface/${dataset.owner}/${dataset.name}/${path}`,
                         fileName: name,
+                        kind: 'point_cloud',
                       })
                       close()
                     }}

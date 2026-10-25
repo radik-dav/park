@@ -224,6 +224,7 @@ describe('restoreSceneAnnotations with apply-scene-import', () => {
     })
 
     const scene = {
+      kind: 'point_cloud' as const,
       format: 'pcd' as const,
       positions: new Float32Array([0, 0, 0]),
       overviewPositions: new Float32Array(0),

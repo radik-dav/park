@@ -14,13 +14,18 @@ export function AppStatusBar(): ReactElement {
   return (
     <StatusBar>
       <StatusBarItem>{fileName ?? 'Сцена не загружена'}</StatusBarItem>
-      {scene !== null ? (
+      {scene?.kind === 'point_cloud' ? (
         <>
           <StatusBarItem>Формат: {scene.format}</StatusBarItem>
           <StatusBarItem>Точек: {pointCount(scene)}</StatusBarItem>
         </>
       ) : null}
-      <StatusBarItem>Боксы: {cuboidsCount}</StatusBarItem>
+      {scene?.kind === 'image' ? (
+        <StatusBarItem>
+          Размер: {scene.width} × {scene.height} px
+        </StatusBarItem>
+      ) : null}
+      {scene?.kind !== 'image' ? <StatusBarItem>Боксы: {cuboidsCount}</StatusBarItem> : null}
       <span className="ml-auto">
         <AnnotationSaveStatus />
       </span>
