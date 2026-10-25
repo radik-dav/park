@@ -11,18 +11,24 @@
 
 ## Экспорт
 
-`parse_point_cloud(fileName: string, bytes: Uint8Array): { format, positions: Float32Array }` —
+`parse_point_cloud(fileName: string, bytes: Uint8Array): { format, positions, overviewPositions }` —
 единственный публичный entry point; типы в `packages/wasm/index.d.ts` (ручной файл, коммитится;
-сгенерированный `pkg/` — нет).
+сгенерированный `pkg/` — нет). Оба буфера — JS-owned `Float32Array`, transferable (worker #110
+передаёт оба без копий).
 
-## Контракт (ADR-022)
+## Контракт (ADR-022, ADR-024)
 
-- Сцена — `{ format: String, positions: Vec<f32> }`: координаты плоским интерливом
+- Сцена — `{ format, positions, overviewPositions }`: координаты плоским интерливом
   `x,y,z,x,y,z,…`, число точек = `positions.len() / 3` (кратность трём проверяется тестами).
-- На границе собирается `js_sys::Object`: `positions` — **JS-owned** `Float32Array`
+- На границе собирается `js_sys::Object`: буферы — **JS-owned** `Float32Array`
   (`new_with_length` + `copy_from`, один memcpy из wasm-памяти). Zero-copy view + `mem::forget`
-  запрещены: view живёт, пока жив wasm-модуль, и утекал бы на каждую сцену. JS-owned буфер
-  transferable — шов под worker-парсинг (#110).
+  запрещены: view живёт, пока жив wasm-модуль, и утекал бы на каждую сцену.
+- `overviewPositions` — обзорный LOD (ADR-024, `src/overview.rs`): октри (глубина ≤ 10, лист ≤ 512),
+  стратифицированная выборка ≤ `POINT_CLOUD_OVERVIEW_POINT_BUDGET` = 2M (зеркало константы в
+  `packages/shared/src/constants.ts`), квоты по объёму листьев + waterfilling-раздача остатка
+  (O(L) на итерацию, итераций единицы — регрессионные тесты на кластерных сценах), экстремумы
+  всегда включены (bbox обзора = полному), детерминизм. Сцены ≤ бюджета: обзор пустой, октри
+  не строится.
 - `PointCloudPoint` вне горячего пути — только построчный ascii-парсинг и тесты.
 - `serde-wasm-bindgen` не используется и не добавляется обратно.
 

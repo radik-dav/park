@@ -1,8 +1,0 @@
----
-description: Frontend (packages/web) — детали в packages/web/AGENTS.md.
-globs: ["packages/web/**/*"]
-alwaysApply: false
----
-
-Правила фронтенда — **`packages/web/AGENTS.md`** (стек, FSD, сторы, соглашения).
-Общий контекст — `AGENTS.md` в корне. Эти файлы — источник истины, здесь не дублируются.

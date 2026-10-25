@@ -1,6 +1,6 @@
 # AGENTS.md — Point Cloud Annotation Platform
 
-Контекст для AI-агентов (Codex, Cursor, Claude Code, Zed, Gemini CLI и др.).
+Контекст для AI-агентов (Codex, Kimi, Claude Code, Zed, Gemini CLI и др.).
 Канонические файлы: этот файл (корень) и `packages/*/AGENTS.md`. Не дублировать содержимое
 в других файлах-инструкциях — они ссылаются сюда.
 
@@ -21,22 +21,22 @@ cd packages/api && cargo run   # API: http://localhost:8080
 ## Архитектура (текущее состояние)
 
 - **packages/web** (`@pca/web`) — React 19 + Vite 8 + TS (strict) + Zustand 5 + Three.js. FSD: `entities/`, `features/`, `widgets/`, `shared/`; корневой App — `src/main.tsx`. Подробности: `packages/web/AGENTS.md`.
-- **packages/shared** (`@pca/shared`) — TS-константы (`MAX_POINT_CLOUD_FILE_SIZE_BYTES` = 512 МБ).
-- **packages/wasm** (`pca-wasm`) — Rust → WASM (wasm-pack). Парсинг `.pcd` (ASCII), `.ply` (ASCII/binary LE+BE), `.las`/`.laz` (LAS 1.0–1.4, laszip). Экспорт: `parse_point_cloud(fileName, bytes): { format, positions: Float32Array }` — бинарный контракт (ADR-022), плоский интерлив x,y,z без serde-объектов. Подробности: `packages/wasm/AGENTS.md`.
+- **packages/shared** (`@pca/shared`) — TS-константы (`MAX_POINT_CLOUD_FILE_SIZE_BYTES` = 512 МБ, `POINT_CLOUD_OVERVIEW_POINT_BUDGET` = 2M точек).
+- **packages/wasm** (`pca-wasm`) — Rust → WASM (wasm-pack). Парсинг `.pcd` (ASCII), `.ply` (ASCII/binary LE+BE), `.las`/`.laz` (LAS 1.0–1.4, laszip). Экспорт: `parse_point_cloud(fileName, bytes): { format, positions: Float32Array, overviewPositions: Float32Array }` — бинарный контракт (ADR-022), плоский интерлив x,y,z без serde-объектов; `overviewPositions` — обзорный октри-LOD ≤ бюджета (ADR-024, пустой для сцен ≤ бюджета). Подробности: `packages/wasm/AGENTS.md`.
 - **packages/api** (`pca-api`) — axum 0.8 + sqlx (SQLite). `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/scenes`, `DELETE /api/scenes/{id}`; хранилище SQLite (`DATABASE_URL`), миграции в `packages/api/migrations/`, импорт старых JSON — `cargo run -p pca-api --bin import-storage`. Rust workspace, к pnpm не подключён — запуск через `cargo run`. Подробности: `packages/api/AGENTS.md`.
 
 ## Команды
 
-| Команда | Назначение |
-|---|---|
-| `corepack pnpm dev` | dev-сервер UI |
-| `corepack pnpm build` | сборка WASM + web |
-| `corepack pnpm typecheck` / `lint` / `test` / `format` | проверки веб-части |
-| `corepack pnpm test:e2e` | e2e Playwright (критический путь); нужен собранный `@pca/wasm`, при первом запуске — `corepack pnpm -F web exec playwright install chromium` |
-| `corepack pnpm agent:check` | **обязательная самопроверка перед PR**: format:check + lint + typecheck + test + cargo fmt/clippy/test одной командой (нужен собранный `@pca/wasm`) |
-| `cargo test --workspace` | Rust-тесты (api + wasm) |
-| `cargo clippy --workspace --all-targets` | линт Rust |
-| `cargo fmt --all --check` | форматирование Rust |
+| Команда                                                | Назначение                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `corepack pnpm dev`                                    | dev-сервер UI                                                                                                                                                                                                                                                                                               |
+| `corepack pnpm build`                                  | сборка WASM + web                                                                                                                                                                                                                                                                                           |
+| `corepack pnpm typecheck` / `lint` / `test` / `format` | проверки веб-части                                                                                                                                                                                                                                                                                          |
+| `corepack pnpm test:e2e`                               | e2e Playwright (критический путь); нужен собранный `@pca/wasm`, при первом запуске — `corepack pnpm -F web exec playwright install chromium`. Порты переопределяются `E2E_PORT` (dev, дефолт 5173) и `E2E_API_PORT` (API, дефолт 8091) — при параллельных прогонах каждому агенту выдавать свою пару портов |
+| `corepack pnpm agent:check`                            | **обязательная самопроверка перед PR**: format:check + lint + typecheck + test + cargo fmt/clippy/test одной командой (нужен собранный `@pca/wasm`)                                                                                                                                                         |
+| `cargo test --workspace`                               | Rust-тесты (api + wasm)                                                                                                                                                                                                                                                                                     |
+| `cargo clippy --workspace --all-targets`               | линт Rust                                                                                                                                                                                                                                                                                                   |
+| `cargo fmt --all --check`                              | форматирование Rust                                                                                                                                                                                                                                                                                         |
 
 ## CI и pre-commit
 
@@ -49,6 +49,18 @@ cd packages/api && cargo run   # API: http://localhost:8080
 - Одна issue = одна ветка `<номер>-<slug>` → PR в `main` → merge (квитирование «Closes #N» в PR).
 - Коммит-месседжи: `#<issue> <что сделано>` (en); docs-правки без issue — `docs: <что>`.
 - Правки, затрагивающие описанное в `README.md` (команды, стек, структура), обновлять в том же PR.
+- **Merge в `main` — только по явной команде пользователя** и только при зелёном CI. Прямые коммиты в `main` — только docs-правки (`docs:`), код — всегда через PR.
+- Перед merge — код-ревью (свежий взгляд отдельного агента/пользователя); замечания Critical/Important закрываются до merge.
+- Крупные фичи идут через спеку (`docs/superpowers/specs/`) и план (`docs/superpowers/plans/`), одобряемые пользователем до реализации; архитектурные решения — ADR в `docs/adr.md`.
+- Параллельная работа агентов (только по согласованию с пользователем): каждый агент — в своём `git worktree` под `.worktrees/<номер>-<slug>` от свежего `main`, со своей парой `E2E_PORT`/`E2E_API_PORT`; зоны файлов разводить заранее, общие файлы (типы, ADR, perf-док) — ожидать конфликтов при ребейзе. После merge worktree и ветки удаляются.
+- Rebase feature-ветки на свежий `main` перед merge; push после ребейза — только `--force-with-lease` в свою ветку, никогда в `main`.
+
+## Безопасность агентных действий
+
+- Не коммитить секреты и окружение (`.env`, токены); `.env.example` — единственный коммитимый env-файл. `HF_TOKEN` и пароли — только backend, никогда во frontend/логи/PR.
+- Деструктивные операции (удаление данных `storage/`, `git reset --hard`, `git clean -fd`, удаление веток/worktree с незакоммиченными изменениями, drop/reset БД) — только после явного подтверждения пользователя.
+- Не менять CI, pre-commit хуки, lint/tsconfig-правила и зависимости без необходимости задачи; ослабление проверок (удаление тестов, `allow`/`skip` ради зелёного CI) запрещено — фиксить причину.
+- PR оформлять через `gh` (body — файлом, не inline-экранированием); внешние действия (push, PR, issues, релизы) не выполнять мимо пользователя скрытно — кратко сообщать, что сделано.
 
 ## Критичные правила
 
@@ -81,17 +93,24 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 У сцены статус разметки: `draft` → `in_review` → `approved` (отклонение/переоткрытие → `draft`). Annotator отправляет на ревью; owner принимает, отклоняет (комментарий обязателен) и переоткрывает. Любое сохранение не-draft сцены в той же транзакции сбрасывает статус в `draft` (авто-событие в истории). Endpoints: `POST /api/scenes/{id}/status`, `GET /api/scenes/{id}/review-events`; web — `features/review-workflow`.
 
+## Производительность больших облаков (M7, ADR-022/023/024)
+
+- Бинарный контракт WASM↔JS (ADR-022): `Float32Array` позиций, JS-owned transferable, без serde-объектов.
+- Парсинг — в выделенном Web Worker (ADR-023): `shared/wasm/point-cloud-parser.ts` — фасад (singleton, пересоздание после terminate/error), протокол — `worker-protocol.ts`, чтение `file.stream()` с этапным прогрессом (reading → parsing), отмена через `worker.terminate()`, результат zero-copy (transfer обоих буферов). Fallback без Worker — прежний синхронный путь (jsdom).
+- Обзорный LOD (ADR-024): октри в `packages/wasm/src/overview.rs` (стратифицированная выборка ≤ `POINT_CLOUD_OVERVIEW_POINT_BUDGET`, waterfilling-раздача квот, детерминизм, bbox обзора = полному). Вьювер рендерит обзор, размер точки × `(full/overview)^(1/3)`; пикинг/измерение — по полным данным через скрытый `THREE.Points` (на GPU не загружается). Выбор буферов — `widgets/point-cloud-viewer/lib/build-lod-view.ts`.
+- Замеры — `docs/perf-benchmark.md` (протокол #108: генератор сцен `packages/web/scripts/generate-perf-scenes.mjs`, медиана 3 прогонов, строки «до/после» по каждой перф-задаче).
+
 ## Roadmap (НЕ реализовано — не описывать как текущее)
 
 План развития ведётся вехами M5–M10 в GitHub Issues (M1–M4 закрыты):
 
-| Веха | Тема |
-|---|---|
-| [M5](https://github.com/radik-dav/point-cloud-app/milestone/5) | Надёжность и качество базы (undo/redo, e2e, релизы) |
-| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (#42), реестр сцен (#43), валидация документов (#44), ревизии (#45) — сделано |
-| [M7](https://github.com/radik-dav/point-cloud-app/milestone/7) | Производительность больших облаков (Worker, LOD) |
-| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52 |
-| [M9](https://github.com/radik-dav/point-cloud-app/milestone/9) | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано |
-| [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user (#58), review workflow (#59) — сделано |
+| Веха                                                             | Тема                                                                                                                                                        |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [M5](https://github.com/radik-dav/point-cloud-app/milestone/5)   | Надёжность и качество базы (undo/redo, e2e, релизы) — сделано                                                                                               |
+| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6)   | Сцены и хранение: SQLite (#42), реестр сцен (#43), валидация документов (#44), ревизии (#45) — сделано                                                      |
+| [M7](https://github.com/radik-dav/point-cloud-app/milestone/7)   | Производительность: benchmark (#108), бинарный контракт (#109), worker-парсинг (#110), обзорный LOD (#111) — сделано; остался #116 (progressive refinement) |
+| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8)   | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52                                                                                                |
+| [M9](https://github.com/radik-dav/point-cloud-app/milestone/9)   | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано                                                                                      |
+| [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user (#58), review workflow (#59) — сделано                                                                                                           |
 
-Не реализовано сейчас: прочие типы аннотаций (кроме cuboid), Potree/LOD (M7), CQRS.
+Не реализовано сейчас: прочие типы аннотаций (кроме cuboid), progressive refinement LOD (#116), OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.
