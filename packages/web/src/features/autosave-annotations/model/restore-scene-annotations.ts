@@ -17,12 +17,12 @@ let latestRestoreRequestId = 0
 export async function restoreSceneAnnotations(
   sceneFileName: string,
   options: RestoreSceneAnnotationsOptions
-): Promise<boolean> {
+): Promise<boolean | null> {
   latestRestoreRequestId += 1
   const requestId = latestRestoreRequestId
   const document = await loadAnnotations<AnnotationDocument>(sceneFileName)
   if (requestId !== latestRestoreRequestId) {
-    return false
+    return null
   }
 
   if (document === null) {
@@ -36,7 +36,7 @@ export async function restoreSceneAnnotations(
     const migratedDocument = migrateAnnotationToV2(document)
     const cuboids = await resolveClassRefs(migratedDocument)
     if (requestId !== latestRestoreRequestId) {
-      return false
+      return null
     }
     setRestoredAnnotationDocument(sceneFileName, migratedDocument)
     options.replaceCuboids(cuboids)

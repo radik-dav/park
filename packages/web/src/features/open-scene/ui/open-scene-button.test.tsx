@@ -62,6 +62,7 @@ describe('OpenSceneButton', () => {
       id: 2,
       sceneKey: 'huggingface/acme/scans/data/scene.pcd',
       fileName: 'scene.pcd',
+      kind: 'point_cloud',
     })
     expect(onPickFile).not.toHaveBeenCalled()
     expect(useExpectedSceneFileStore.getState().expectedFileName).toBeNull()

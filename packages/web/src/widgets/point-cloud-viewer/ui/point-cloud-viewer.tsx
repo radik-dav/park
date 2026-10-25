@@ -115,7 +115,7 @@ export function PointCloudViewer(): ReactElement {
   const measureLabelRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (sceneData === null || mountRef.current === null) {
+    if (sceneData?.kind !== 'point_cloud' || mountRef.current === null) {
       return
     }
 

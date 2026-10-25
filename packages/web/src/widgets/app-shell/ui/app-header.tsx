@@ -36,6 +36,7 @@ export function AppHeader({
   onToggleView,
 }: AppHeaderProps): ReactElement {
   const fileName = usePointCloudViewerStore((state) => state.fileName)
+  const sceneKind = usePointCloudViewerStore((state) => state.scene?.kind)
   const undo = useCuboidAnnotationStore((state) => state.undo)
   const redo = useCuboidAnnotationStore((state) => state.redo)
   const canUndo = useCuboidAnnotationStore((state) => state.undoStack.length > 0)
@@ -75,8 +76,12 @@ export function AppHeader({
           <Redo2 size={16} aria-hidden="true" />
         </IconButton>
         <ToolbarDivider />
-        <CameraPresetButtons />
-        <MeasureDistanceButton />
+        {sceneKind !== 'image' ? (
+          <>
+            <CameraPresetButtons />
+            <MeasureDistanceButton />
+          </>
+        ) : null}
         <ToolbarDivider />
         <ThemeToggleButton />
         <ToolbarDivider />

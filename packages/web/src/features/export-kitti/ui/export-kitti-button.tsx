@@ -29,7 +29,7 @@ export function ExportKittiButton(): ReactElement {
     downloadKittiFile(content, buildKittiExportFileName(fileName))
   }, [scene, fileName, cuboids])
 
-  const disabled = scene === null
+  const disabled = scene?.kind !== 'point_cloud'
 
   return (
     <Button variant="ghost" size="sm" onClick={handleExport} disabled={disabled}>

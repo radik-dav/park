@@ -26,6 +26,7 @@ describe('ExportKittiButton', () => {
   it('скачивает KITTI .txt с маппингом классов по нажатию', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -51,6 +52,7 @@ describe('ExportKittiButton', () => {
   it('использует label справочника для неизвестного маппингу класса', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -78,6 +80,7 @@ describe('ExportKittiButton', () => {
   it('скачивает пустой файл если аннотаций нет', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),

@@ -24,6 +24,7 @@ describe('ExportAnnotationButton', () => {
   it('скачивает документ v2 с аннотациями сцены по нажатию «Экспорт JSON»', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'ply',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -68,6 +69,7 @@ describe('ExportAnnotationButton', () => {
   it('скачивает пустой документ v2 если сцена загружена без аннотаций', () => {
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud' as const,
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -169,6 +171,7 @@ describe('ExportAnnotationButton', () => {
     loadAnnotationsMock.mockResolvedValue(sourceDocument)
     usePointCloudViewerStore.getState().setScene(
       {
+        kind: 'point_cloud',
         format: 'pcd',
         positions: new Float32Array([0, 0, 0]),
         overviewPositions: new Float32Array(0),
@@ -207,6 +210,22 @@ describe('ExportAnnotationButton', () => {
       ],
     })
     expect(payload).not.toMatchObject({ objects: [{ id: 'deleted' }] })
+  })
+
+  it('отключает cuboid-экспорт для image-сцены', () => {
+    usePointCloudViewerStore.getState().setScene(
+      {
+        kind: 'image',
+        image: { width: 1, height: 1, close: vi.fn() },
+        width: 1,
+        height: 1,
+      },
+      'scene.png'
+    )
+
+    render(<ExportAnnotationButton />)
+
+    expect(screen.getByRole('button', { name: 'Экспорт JSON' })).toBeDisabled()
   })
 })
 
