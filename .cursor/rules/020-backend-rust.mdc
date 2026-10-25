@@ -1,8 +1,0 @@
----
-description: Rust (packages/api, packages/wasm) — детали в packages/*/AGENTS.md.
-globs: ["packages/api/**/*", "packages/wasm/**/*"]
-alwaysApply: false
----
-
-Правила бэкенда — **`packages/api/AGENTS.md`**, парсера — **`packages/wasm/AGENTS.md`**.
-Общий контекст — `AGENTS.md` в корне. Эти файлы — источник истины, здесь не дублируются.

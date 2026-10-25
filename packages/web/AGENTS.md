@@ -47,13 +47,13 @@ src/
 
 - `widgets/app-shell/` — каркас: AppHeader (переключение library/editor, экспорт, undo/redo, тема, сворачивание сайдбара), AppStatusBar
 - `widgets/scene-library/` — экран библиотеки сцен (список реестра, открытие/удаление)
-- `widgets/point-cloud-viewer/` — Three.js viewer на весь экран (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`) + плавающий ViewerToolbar
+- `widgets/point-cloud-viewer/` — Three.js viewer на весь экран (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`) + плавающий ViewerToolbar. Обзорный LOD (ADR-024): рендер `overviewPositions` при наличии, выбор буфера/масштаба точки — `lib/build-lod-view.ts`; пикинг/измерение — по полным данным через скрытый `THREE.Points` (visible=false, на GPU не загружается)
 - `widgets/cuboid-annotation/` — сайдбар: список, свойства, `TransformControls` (translate/rotate/scale)
 - `features/scene-library/` — API `/api/scenes` + стор списка сцен
 - `features/open-scene/` — открытие сцены из библиотеки: local-file — строгое сопоставление имени файла; huggingface — облако с `GET /api/scenes/{id}/cloud` (ADR-014)
 - `features/delete-scene/` — удаление сцены с подтверждением
 - `features/import-from-huggingface/` — диалог импорта с HF (поиск → дерево → SSE-прогресс, ADR-013/014); отмена = AbortController
-- `features/import-point-cloud/` — hook `use-point-cloud-import` + dropzone-overlay поверх viewer, валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`)
+- `features/import-point-cloud/` — hook `use-point-cloud-file-import` + overlay поверх viewer (и поверх открытой сцены при повторном импорте), валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`); этапный прогресс («Чтение файла… N%» → «Обработка облака точек…») и кнопка «Отмена» (worker-парсинг, ADR-023)
 - `features/autosave-annotations/` — debounce-автосейв через HTTP API, статусы, restore при импорте сцены (с авто-регистрацией классов из документа, ADR-015)
 - `features/annotation-classes/` — справочник классов (CRUD `/api/classes`, ClassSelect, менеджер классов, палитра/slugify, ADR-015)
 - `features/camera-presets/` — пресеты камеры (стор-команд top/front/side, кнопки шапки, ADR-018)
@@ -69,10 +69,7 @@ src/
 - `shared/model/app-view-store.ts` — переключение экранов login/library/editor (роутера нет)
 - `shared/api/base-url.ts` — базовый URL backend (env `VITE_ANNOTATION_API_BASE_URL`, dev-дефолт localhost:8080)
 - `shared/api/api-client.ts` — `apiFetch`: Bearer-токен из localStorage (`pca.auth.token`), 401 → logout + экран логина; единственный файл с прямым fetch (eslint)
-- `shared/wasm/point-cloud-parser.ts` — обёртка над `@pca/wasm`; бинарный контракт (ADR-022):
-  `parse_point_cloud` возвращает `{ format, positions: Float32Array }` (плоский интерлив x,y,z,
-  JS-owned transferable-буфер). Тип сцены — `entities/point-cloud` (`PointCloudScene` + helper
-  `pointCount`); массивов JS-объектов точек в коде нет.
+- `shared/wasm/point-cloud-parser.ts` — фасад над Web Worker (ADR-023): `parsePointCloudFile(file, { onProgress? })`, worker singleton с пересозданием после terminate/error, `cancelPointCloudImport`; fallback без Worker — прежний синхронный путь (jsdom). Протокол — `worker-protocol.ts`, сам worker — `point-cloud-parser.worker.ts` (WASM живёт только там + fallback). Бинарный контракт (ADR-022/024): `parse_point_cloud` возвращает `{ format, positions, overviewPositions }` (Float32Array, плоский интерлив x,y,z, transferable). Тип сцены — `entities/point-cloud` (`PointCloudScene` + helper `pointCount`); массивов JS-объектов точек в коде нет.
 
 ## Stores (Zustand, один на домен)
 
@@ -93,4 +90,6 @@ src/
 - Ошибки, видимые пользователю, — на русском.
 - Naming: файлы kebab-case, компоненты PascalCase.tsx, сторы `use{Name}Store`.
 - Тесты требуют собранного `@pca/wasm` (артефакты wasm-pack не коммитятся) — CI собирает wasm перед vitest.
+- E2E-порты переопределяются `E2E_PORT` (dev) и `E2E_API_PORT` (API) — при параллельной работе агентов каждому своя пара; перед прогоном убеждаться, что на портах нет чужого dev-сервера (тесты должны идти против кода своего worktree).
+- `tsconfig.json` (strict + `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` и др.) — не ослаблять; `any` и non-null assertion `!` запрещены (`strictTypeChecked`).
 - TanStack Query / Shadcn / React Router / Potree не установлены — не использовать до появления в deps.

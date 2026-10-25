@@ -33,7 +33,7 @@ src/
   api/                  # router + CORS (PCA_CORS_ORIGINS), errors (ApiError), auth_extractor.rs (AuthUser, RequireOwner),
                         # handlers/{auth,annotations,classes,revisions,scenes,huggingface}.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
-migrations/             # sqlx-миграции (0001_init.sql … 0006_users_sessions.sql), применяются при старте
+migrations/             # sqlx-миграции (0001_init.sql … 0007_scene_review.sql), применяются при старте
 ```
 
 ## Аутентификация (ADR-020, issue #58)
