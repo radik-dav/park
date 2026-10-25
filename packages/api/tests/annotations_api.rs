@@ -170,7 +170,7 @@ async fn post_without_relative_path_returns_bad_request() {
     assert_json_body(
         &body,
         &json!({
-            "error": "Отсутствует scene.sourcePointCloud.relativePath",
+            "error": "Отсутствует scene.sourcePointCloud.relativePath или scene.sourceImage.relativePath",
         }),
         "POST /api/annotations should return validation error payload",
     );
@@ -691,7 +691,7 @@ async fn post_schema_invalid_document_returns_unprocessable_entity() {
     let parsed: Value = serde_json::from_str(&body).expect("error payload is JSON");
     let message = parsed["error"].as_str().expect("error message is string");
     assert!(
-        message.starts_with("Документ не соответствует схеме аннотаций v1 ("),
+        message.starts_with("Документ не соответствует схеме аннотаций ("),
         "русский заголовок со счётчиком: {message}"
     );
     assert!(
@@ -705,7 +705,7 @@ async fn post_schema_invalid_document_returns_unprocessable_entity() {
 }
 
 #[tokio::test]
-async fn post_example_annotation_document_roundtrips() {
+async fn post_example_v1_annotation_document_roundtrips() {
     let dir = tempdir().expect("tempdir");
     let (app, token) = test_app_authed(&dir).await;
 
@@ -741,4 +741,113 @@ async fn post_example_annotation_document_roundtrips() {
         &expected,
         "POST should echo the saved example document",
     );
+}
+
+#[tokio::test]
+async fn post_v2_image_document_roundtrips_and_lists_image_kind() {
+    let dir = tempdir().expect("tempdir");
+    let (app, token) = test_app_authed(&dir).await;
+    let mut payload: Value =
+        serde_json::from_str(include_str!("../../../examples/annotation-v2.json"))
+            .expect("v2 example doc parses");
+    // HTTP-маршрут принимает один path-сегмент, поэтому для roundtrip используем плоский ключ.
+    payload["scene"]["sourceImage"]["relativePath"] = json!("street-001.jpg");
+    let scene_key = payload["scene"]["sourceImage"]["relativePath"]
+        .as_str()
+        .expect("image relativePath");
+
+    let post_response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/annotations")
+                .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::from(payload.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(post_response.status(), StatusCode::OK);
+
+    let get_response = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/annotations/{scene_key}"))
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(get_response.status(), StatusCode::OK);
+
+    let scenes_response = app
+        .oneshot(
+            Request::get("/api/scenes")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(scenes_response.status(), StatusCode::OK);
+    let scenes_body = response_body_text(scenes_response).await;
+    let scenes: Value = serde_json::from_str(&scenes_body).expect("scenes JSON");
+    assert_eq!(scenes[0]["sceneKey"], scene_key);
+    assert_eq!(scenes[0]["kind"], "image");
+    assert_eq!(scenes[0]["format"], "jpg");
+    assert_eq!(scenes[0]["objectCount"], 4);
+}
+
+#[tokio::test]
+async fn post_v2_invalid_geometry_returns_unprocessable_entity() {
+    let dir = tempdir().expect("tempdir");
+    let (app, token) = test_app_authed(&dir).await;
+    let mut payload: Value =
+        serde_json::from_str(include_str!("../../../examples/annotation-v2.json"))
+            .expect("v2 example doc parses");
+    payload["objects"][1]["shape"]["polygon"]["points"] = json!([
+        { "x": 0.0, "y": 0.0 },
+        { "x": 1.0, "y": 1.0 }
+    ]);
+
+    let response = app
+        .oneshot(
+            Request::post("/api/annotations")
+                .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::from(payload.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    let status = response.status();
+    let body = response_body_text(response).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.contains("/objects/1/shape"), "{body}");
+}
+
+#[tokio::test]
+async fn post_unknown_format_version_returns_unprocessable_entity() {
+    let dir = tempdir().expect("tempdir");
+    let (app, token) = test_app_authed(&dir).await;
+    let mut payload = sample_document("scene-a.pcd");
+    payload["formatVersion"] = json!("3.0.0");
+
+    let response = app
+        .oneshot(
+            Request::post("/api/annotations")
+                .header("content-type", "application/json")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::from(payload.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    let status = response.status();
+    let body = response_body_text(response).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.contains("Неподдерживаемая версия формата"), "{body}");
 }

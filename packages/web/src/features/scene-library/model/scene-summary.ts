@@ -6,6 +6,7 @@ export interface SceneSummary {
   sceneKey: string
   fileName: string
   format: string
+  kind: 'point_cloud' | 'image'
   /** Источник сцены: 'local-file' (выбор с диска) | 'huggingface' (облако с backend). */
   source: string
   objectCount: number

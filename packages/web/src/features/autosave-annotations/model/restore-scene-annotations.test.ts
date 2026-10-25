@@ -1,4 +1,4 @@
-import type { AnnotationDocumentForCuboids } from './map-annotation-v1-to-cuboids'
+import type { AnnotationDocumentForCuboids } from './map-annotation-v2-to-cuboids'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
