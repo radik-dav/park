@@ -39,7 +39,8 @@ export function LoginView(): ReactElement {
         onSubmit={(event) => void handleSubmit(event)}
       >
         <div className="flex flex-col gap-1">
-          <h1 className="text-lg font-semibold">Point Cloud Annotator</h1>
+          <h1 className="text-lg font-semibold">ПАРК</h1>
+          <p className="text-sm text-muted">Платформа аннотирования и разметки контента</p>
           <p className="text-sm text-muted">Войдите, чтобы продолжить</p>
         </div>
 
