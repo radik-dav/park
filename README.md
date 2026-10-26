@@ -1,9 +1,11 @@
-# Point Cloud Annotation Platform
+# ПАРК / PARK
 
-[![CI](https://github.com/radik-dav/point-cloud-app/actions/workflows/ci.yml/badge.svg)](https://github.com/radik-dav/point-cloud-app/actions/workflows/ci.yml)
+**Платформа аннотирования и разметки контента.**
+
+[![CI](https://github.com/radik-dav/park/actions/workflows/ci.yml/badge.svg)](https://github.com/radik-dav/park/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-Self-hosted инструмент разметки облаков точек 3D-кубоидами: локальный запуск, тёмная тема по умолчанию, автосохранение аннотаций на backend и экспорт разметки в JSON по формализованной схеме.
+Self-hosted платформа аннотирования контента: 3D-кубоиды для облаков точек, image-сцены с Canvas-просмотром, локальный запуск, автосохранение на backend и экспорт разметки по версионированной схеме.
 
 ![Обзор приложения: 3D-вьювер с облаком точек, выделенный cuboid, панель аннотаций](docs/assets/app-overview.png)
 
@@ -30,7 +32,7 @@ mkdir -p storage
 docker run -d --name pca-api \
   -p 8080:8080 \
   -v "$(pwd)/storage:/data/storage" \
-  ghcr.io/radik-dav/point-cloud-app:latest
+  ghcr.io/radik-dav/park:latest
 ```
 
 Доступны теги версии (`v0.1.0` → `0.1.0`, `0.1`) и `latest`. UI распространяется из исходников —
@@ -41,8 +43,8 @@ docker run -d --name pca-api \
 Требуется только Docker:
 
 ```bash
-git clone https://github.com/radik-dav/point-cloud-app.git
-cd point-cloud-app
+git clone https://github.com/radik-dav/park.git
+cd park
 docker compose up --build
 ```
 
@@ -153,7 +155,7 @@ API: `POST /api/scenes/{id}/status` (`{to, comment?}`). Недопустимый
 | `cargo clippy --workspace --all-targets` / `cargo fmt --all --check` | линт и форматирование Rust |
 
 - **CI** (GitHub Actions): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e), `rust` (fmt+clippy+test), `build` (полная сборка).
-- **Релизы** (GitHub Actions, `release.yml`): по тегу `v*` — публикация образа API в GHCR (`ghcr.io/radik-dav/point-cloud-app`) и GitHub Release с авто-changelog (см. [«Релизы»](#релизы)).
+- **Релизы** (GitHub Actions, `release.yml`): по тегу `v*` — публикация образа API в GHCR (`ghcr.io/radik-dav/park`) и GitHub Release с авто-changelog (см. [«Релизы»](#релизы)).
 - **Pre-commit**: husky + lint-staged — `eslint --fix` и `prettier --write` по стадированным файлам.
 - Контекст для AI-агентов: [`AGENTS.md`](./AGENTS.md) (корень) и `packages/*/AGENTS.md`.
 - Решения по архитектуре фиксируются ADR: [`docs/adr.md`](./docs/adr.md). Scope MVP: [`docs/mvp-scope.md`](./docs/mvp-scope.md).
@@ -167,7 +169,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) и опубликует его в `ghcr.io/radik-dav/point-cloud-app` с тегами `0.1.0`, `0.1` и `latest`, а также создаст GitHub Release с авто-changelog из коммитов. После первого релиза сделайте пакет публичным (GitHub → Packages → пакет → Package settings → Change visibility), чтобы образ качался без авторизации.
+Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) и опубликует его в `ghcr.io/radik-dav/park` с тегами `0.1.0`, `0.1` и `latest`, а также создаст GitHub Release с авто-changelog из коммитов. После первого релиза сделайте пакет публичным (GitHub → Packages → пакет → Package settings → Change visibility), чтобы образ качался без авторизации.
 
 ### Переменные окружения
 

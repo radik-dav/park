@@ -85,9 +85,7 @@ async function ensureLoggedIn(page: Page): Promise<void> {
     await passwordInput.fill('e2e-owner-password')
     await page.getByRole('button', { name: 'Войти' }).click()
   }
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Приложение разметки облаков точек' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'ПАРК' })).toBeVisible()
 }
 
 /** rAF-счётчик длительностей кадров в течение windowMs. */
@@ -158,9 +156,7 @@ async function orbitCamera(page: Page, durationMs: number): Promise<void> {
 async function measureRun(page: Page, scenePath: string): Promise<RunMetrics> {
   // Свежий документ на каждый прогон — heap предыдущей сцены не влияет.
   await page.goto('/')
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Приложение разметки облаков точек' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'ПАРК' })).toBeVisible()
 
   const importStarted = Date.now()
   await page.locator('#point-cloud-file-input').setInputFiles(scenePath)

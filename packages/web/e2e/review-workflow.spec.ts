@@ -27,9 +27,7 @@ test('review workflow: ревью цикл и автосброс при прав
   await page.getByLabel('Имя пользователя').fill('owner')
   await page.getByLabel('Пароль').fill('e2e-owner-password')
   await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Приложение разметки облаков точек' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'ПАРК' })).toBeVisible()
 
   // Импорт под отдельным именем: сцена critical-path.spec уже есть в общей e2e-БД.
   const sceneBuffer = await readFile(demoScenePath)
