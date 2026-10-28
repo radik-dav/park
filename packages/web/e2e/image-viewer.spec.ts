@@ -127,9 +127,7 @@ test('reopen не перезаписывает non-empty image v2 и non-draft s
   await page.getByLabel('Имя пользователя').fill('owner')
   await page.getByLabel('Пароль').fill('e2e-owner-password')
   await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Приложение разметки облаков точек' })
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
   await seedReviewedImage(page, 'reviewed-image.png')
   let saveRequests = 0
   await page.route('**/api/annotations', async (route) => {
@@ -170,9 +168,7 @@ test('ошибка загрузки image-документа запрещает 
   await page.getByLabel('Имя пользователя').fill('owner')
   await page.getByLabel('Пароль').fill('e2e-owner-password')
   await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Приложение разметки облаков точек' })
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
   await seedReviewedImage(page, 'load-error-image.png')
   let saveRequests = 0
   await page.route('**/api/annotations', async (route) => {

@@ -1,10 +1,10 @@
-# AGENTS.md — Point Cloud Annotation Platform
+# AGENTS.md — ПАРК / PARK
 
 Контекст для AI-агентов (Codex, Kimi, Claude Code, Zed, Gemini CLI и др.).
 Канонические файлы: этот файл (корень) и `packages/*/AGENTS.md`. Не дублировать содержимое
 в других файлах-инструкциях — они ссылаются сюда.
 
-Self-hosted инструмент разметки облаков точек 3D-кубоидами. MVP: две роли (owner/annotator), одна сцена за раз.
+**ПАРК** — «Платформа аннотирования и разметки контента». Self-hosted: 3D-кубоиды для облаков точек, image-сцены с Canvas-просмотром, две роли (owner/annotator), одна сцена за раз.
 Обмен аннотациями — JSON по схеме v2 (запись): `docs/annotation-schema-v2.md` + `docs/schemas/pca-annotation.v2.schema.json`; схема v1 поддерживается для чтения.
 
 ## Quick Start
@@ -41,7 +41,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 ## CI и pre-commit
 
 - **CI** (`.github/workflows/ci.yml`): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e Playwright, требует предварительной сборки WASM: vitest и dev-сервер резолвят `@pca/wasm`), `rust` (fmt+clippy `-D warnings`+test), `build` (полная wasm+web сборка).
-- **Релизы** (`.github/workflows/release.yml`): по тегу `v*` — образ API (`docker/api.Dockerfile`) в GHCR `ghcr.io/radik-dav/point-cloud-app` (теги `X.Y.Z`, `X.Y`, `latest`) + GitHub Release с авто-changelog (`generate_release_notes`). **Когда резать:** после закрытия вехи или крупной пачки фич — минорный тег (`v0.X.0`), после фиксов — патч (`v0.X.Y`); тег ставится на зелёный `main` (CI прошёл), аннотированный `git tag -a vX.Y.Z -m ...`, затем `git push origin vX.Y.Z`. Релизы не должны застаиваться: если последний тег отстаёт от `main` на веху и более — предложить пользователю выпустить новый.
+- **Релизы** (`.github/workflows/release.yml`): по тегу `v*` — образ API (`docker/api.Dockerfile`) в GHCR `ghcr.io/radik-dav/park` (теги `X.Y.Z`, `X.Y`, `latest`) + GitHub Release с авто-changelog (`generate_release_notes`). **Когда резать:** после закрытия вехи или крупной пачки фич — минорный тег (`v0.X.0`), после фиксов — патч (`v0.X.Y`); тег ставится на зелёный `main` (CI прошёл), аннотированный `git tag -a vX.Y.Z -m ...`, затем `git push origin vX.Y.Z`. Релизы не должны застаиваться: если последний тег отстаёт от `main` на веху и более — предложить пользователю выпустить новый.
 - **Pre-commit**: husky (корень) + lint-staged (`packages/web`) — `eslint --fix` + `prettier --write` по стадированным файлам. lint-staged на v15: системный git 2.18, v17 требует ≥2.32.
 
 ## Workflow репозитория
@@ -106,12 +106,12 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 | Веха                                                             | Тема                                                                                                                                                        |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [M5](https://github.com/radik-dav/point-cloud-app/milestone/5)   | Надёжность и качество базы (undo/redo, e2e, релизы) — сделано                                                                                               |
-| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6)   | Сцены и хранение: SQLite (#42), реестр сцен (#43), валидация документов (#44), ревизии (#45) — сделано                                                      |
-| [M7](https://github.com/radik-dav/point-cloud-app/milestone/7)   | Производительность: benchmark (#108), бинарный контракт (#109), worker-парсинг (#110), обзорный LOD (#111) — сделано; остался #116 (progressive refinement) |
-| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8)   | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52                                                                                                |
-| [M9](https://github.com/radik-dav/point-cloud-app/milestone/9)   | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано                                                                                      |
-| [M10](https://github.com/radik-dav/point-cloud-app/milestone/10) | Multi-user (#58), review workflow (#59) — сделано                                                                                                           |
-| [M11](https://github.com/radik-dav/point-cloud-app/milestone/11) | Universal 2D Core: схема v2 + backend (#119) — сделано; image viewer, 2D-формы и COCO/YOLO — в работе                                                     |
+| [M5](https://github.com/radik-dav/park/milestone/5)   | Надёжность и качество базы (undo/redo, e2e, релизы) — сделано                                                                                               |
+| [M6](https://github.com/radik-dav/park/milestone/6)   | Сцены и хранение: SQLite (#42), реестр сцен (#43), валидация документов (#44), ревизии (#45) — сделано                                                      |
+| [M7](https://github.com/radik-dav/park/milestone/7)   | Производительность: benchmark (#108), бинарный контракт (#109), worker-парсинг (#110), обзорный LOD (#111) — сделано; остался #116 (progressive refinement) |
+| [M8](https://github.com/radik-dav/park/milestone/8)   | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52                                                                                                |
+| [M9](https://github.com/radik-dav/park/milestone/9)   | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано                                                                                      |
+| [M10](https://github.com/radik-dav/park/milestone/10) | Multi-user (#58), review workflow (#59) — сделано                                                                                                           |
+| [M11](https://github.com/radik-dav/park/milestone/11) | Universal 2D Core: схема v2 + backend (#119) — сделано; image viewer, 2D-формы и COCO/YOLO — в работе                                                     |
 
 Не реализовано сейчас: UI для типов аннотаций кроме cuboid и image-сцен, progressive refinement LOD (#116), OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.

@@ -1,4 +1,4 @@
-name: point-cloud-app
+name: park
 
 services:
   # One-shot: собирает WASM-пакет (артефакты в packages/wasm/pkg на bind-монте).
