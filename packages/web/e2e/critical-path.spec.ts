@@ -38,14 +38,12 @@ test('критический путь: импорт сцены → анноти�
 
   // Шаг 0 (issue #58): API защищён — входим под bootstrap owner
   // (PCA_OWNER_PASSWORD=e2e-owner-password задан в playwright.config.ts).
-  await expect(page.getByRole('heading', { name: 'Point Cloud Annotator' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ПАРК' })).toBeVisible()
   await page.getByLabel('Имя пользователя').fill('owner')
   await page.getByLabel('Пароль').fill('e2e-owner-password')
   await page.getByRole('button', { name: 'Войти' }).click()
 
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Приложение разметки облаков точек' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'ПАРК' })).toBeVisible()
 
   // Шаг 1: импорт demo-сцены через файловый инпут панели импорта.
   await page.locator('#point-cloud-file-input').setInputFiles(demoScenePath)
