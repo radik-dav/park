@@ -90,4 +90,58 @@ describe('ImageViewer', () => {
 
     expect(close).not.toHaveBeenCalled()
   })
+
+  it('перерисовывает overlay без сброса pan и zoom', () => {
+    const scene = createScene()
+    const renderOverlay = vi.fn()
+    const { rerender } = render(
+      <ImageViewer
+        scene={scene}
+        fileName="photo.png"
+        renderOverlay={renderOverlay}
+        overlayRevision={0}
+      />
+    )
+    animationFrames.shift()?.(0)
+    fireEvent.wheel(screen.getByRole('img'), { deltaY: -10, clientX: 100, clientY: 50 })
+    animationFrames.shift()?.(0)
+    const zoomedTransform: unknown = renderOverlay.mock.calls.at(-1)?.[1]
+
+    rerender(
+      <ImageViewer
+        scene={scene}
+        fileName="photo.png"
+        renderOverlay={renderOverlay}
+        overlayRevision={1}
+      />
+    )
+    animationFrames.shift()?.(0)
+
+    expect(renderOverlay.mock.calls.at(-1)?.[1]).toEqual(zoomedTransform)
+    expect(renderOverlay).toHaveBeenCalledTimes(3)
+  })
+
+  it('передаёт редактору world-координаты обычного left pointer', () => {
+    const onWorldPointerDown = vi.fn()
+    render(
+      <ImageViewer
+        scene={createScene()}
+        fileName="photo.png"
+        onWorldPointerDown={onWorldPointerDown}
+      />
+    )
+    animationFrames.shift()?.(0)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    canvas.setPointerCapture = vi.fn()
+    canvas.hasPointerCapture = vi.fn().mockReturnValue(false)
+
+    fireEvent.pointerDown(canvas, { pointerId: 7, button: 0, clientX: 100, clientY: 50 })
+
+    expect(onWorldPointerDown).toHaveBeenCalledWith({
+      point: { x: 10, y: 5 },
+      screenPoint: { x: 100, y: 50 },
+      button: 0,
+      pointerId: 7,
+    })
+  })
 })
