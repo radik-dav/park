@@ -175,6 +175,86 @@ describe('restoreSceneAnnotations', () => {
     expect(replaceCuboids).toHaveBeenCalledTimes(1)
     expect(useCuboidAnnotationStore.getState().cuboids[0]?.classId).toBe('Сцена B')
   })
+
+  it('восстанавливает image objects/tags отдельно от cuboids', async () => {
+    loadAnnotationsMock.mockResolvedValue({
+      formatVersion: '2.0.0',
+      scene: {
+        id: 'image',
+        sourceImage: { relativePath: 'image.png', width: 100, height: 80 },
+      },
+      classDefinitions: [{ id: 'car', label: 'Автомобиль', color: '#ff0000' }],
+      tags: ['road'],
+      objects: [
+        {
+          id: 'rect',
+          class: { id: 'car' },
+          shape: { type: 'rect', rect: { x: 1, y: 2, width: 10, height: 20 } },
+        },
+      ],
+    })
+    const replaceCuboids = vi.fn()
+    const replaceImageAnnotations = vi.fn()
+
+    const hydrated = await restoreSceneAnnotations('image.png', {
+      replaceCuboids,
+      replaceImageAnnotations,
+    })
+
+    expect(hydrated).toBe(true)
+    expect(replaceCuboids).not.toHaveBeenCalled()
+    expect(replaceImageAnnotations).toHaveBeenCalledWith({
+      objects: [
+        {
+          id: 'rect',
+          classId: 'car',
+          shape: { type: 'rect', rect: { x: 1, y: 2, width: 10, height: 20 } },
+        },
+      ],
+      tags: ['road'],
+    })
+    expect(ensureClassFromDefinitionMock).toHaveBeenCalledWith({
+      id: 'car',
+      label: 'Автомобиль',
+      color: '#ff0000',
+    })
+  })
+
+  it('разрешает image label refs перед атомарным restore', async () => {
+    ensureClassForLabelMock.mockResolvedValue('generated-class')
+    loadAnnotationsMock.mockResolvedValue({
+      formatVersion: '2.0.0',
+      scene: {
+        id: 'image',
+        sourceImage: { relativePath: 'image.png', width: 100, height: 80 },
+      },
+      objects: [
+        {
+          id: 'point',
+          class: { label: 'Дефект' },
+          shape: { type: 'point', point: { x: 4, y: 5 } },
+        },
+      ],
+    })
+    const replaceImageAnnotations = vi.fn()
+
+    await restoreSceneAnnotations('image.png', {
+      replaceCuboids: vi.fn(),
+      replaceImageAnnotations,
+    })
+
+    expect(ensureClassForLabelMock).toHaveBeenCalledWith('Дефект')
+    expect(replaceImageAnnotations).toHaveBeenCalledWith({
+      objects: [
+        {
+          id: 'point',
+          classId: 'generated-class',
+          shape: { type: 'point', point: { x: 4, y: 5 } },
+        },
+      ],
+      tags: [],
+    })
+  })
 })
 
 describe('restoreSceneAnnotations with apply-scene-import', () => {
