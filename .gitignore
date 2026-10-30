@@ -44,6 +44,10 @@ target/
 .tools/
 .worktrees/
 
+# Superpowers agent artifacts (session reports, preview/review/sdd scratch)
+.superpowers/
+.superpowers-task-*-report.md
+
 # WASM build output
 packages/wasm/pkg/
 
