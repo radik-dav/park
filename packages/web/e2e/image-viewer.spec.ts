@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { expect, test, type Page } from '@playwright/test'
 
 // 2×1 PNG создаётся прямо в тесте.
@@ -322,4 +324,65 @@ test('polygon завершается Enter, undo/redo сохраняют три 
   expect(
     new Set(shape.polygon?.points.map((point) => `${String(point.x)}:${String(point.y)}`)).size
   ).toBe(3)
+})
+
+test('image rect экспортируется в COCO JSON', async ({ page }) => {
+  await login(page)
+  await importNewImage(page, 'coco-export.png')
+  await createAndSelectClass(page, 'coco-class')
+  await page.getByRole('button', { name: 'Прямоугольник (R)' }).click()
+
+  const canvas = page.getByRole('img', { name: 'Сцена coco-export.png' })
+  const bounds = await canvas.boundingBox()
+  if (bounds === null) {
+    throw new Error('Canvas недоступен')
+  }
+  const centerX = bounds.x + bounds.width / 2
+  const centerY = bounds.y + bounds.height / 2
+  await page.mouse.move(centerX - 60, centerY - 50)
+  await page.mouse.down()
+  await page.mouse.move(centerX + 60, centerY + 50, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.getByText('Объекты (1)')).toBeVisible()
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Экспорт COCO' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('coco-export_coco.json')
+  const path = await download.path()
+  const document = JSON.parse(await readFile(path, 'utf8')) as {
+    readonly images: readonly [
+      {
+        readonly id: number
+        readonly file_name: string
+        readonly width: number
+        readonly height: number
+      },
+    ]
+    readonly categories: readonly { readonly id: number; readonly name: string }[]
+    readonly annotations: readonly [
+      {
+        readonly id: number
+        readonly image_id: number
+        readonly category_id: number
+        readonly bbox: readonly [number, number, number, number]
+        readonly area: number
+        readonly iscrowd: number
+      },
+    ]
+  }
+  expect(document.images).toEqual([{ id: 1, file_name: 'coco-export.png', width: 2, height: 1 }])
+  const category = document.categories.find((definition) => definition.name === 'coco-class')
+  expect(category).toBeDefined()
+  expect(document.annotations).toHaveLength(1)
+  const [annotation] = document.annotations
+  expect(annotation).toMatchObject({ id: 1, image_id: 1, category_id: category?.id, iscrowd: 0 })
+  const [x, y, width, height] = annotation.bbox
+  expect(x).toBeGreaterThanOrEqual(0)
+  expect(y).toBeGreaterThanOrEqual(0)
+  expect(width).toBeGreaterThan(0)
+  expect(height).toBeGreaterThan(0)
+  expect(x + width).toBeLessThanOrEqual(2)
+  expect(y + height).toBeLessThanOrEqual(1)
+  expect(annotation.area).toBe(width * height)
 })

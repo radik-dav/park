@@ -62,6 +62,8 @@ src/
 - `features/camera-presets/` — пресеты камеры (стор-команд top/front/side, кнопки шапки, ADR-018)
 - `features/measure-distance/` — измерение расстояний (режим-переключатель, два клика по облаку, ADR-019)
 - `features/export-annotation/` — выгрузка JSON по схеме v2
+- `features/export-coco/` — выгрузка image-сцен в COCO JSON (rect/polygon)
+- `features/export-yolo/` — выгрузка image-сцен в YOLO zip (rect, `labels/` + `classes.txt`)
 - `features/export-kitti/` — выгрузка KITTI label `.txt` (velodyne-конвенция, ADR-016)
 - `features/export-nuscenes/` — выгрузка nuScenes zip (13 devkit-таблиц, fflate, ADR-017)
 - `features/auth/` — аутентификация (ADR-020): стор {status, user}, LoginView, login/logout/checkSession; регистрирует 401-обработчик в api-client
