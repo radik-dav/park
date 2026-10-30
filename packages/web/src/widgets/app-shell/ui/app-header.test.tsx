@@ -37,6 +37,10 @@ describe('AppHeader annotation history', () => {
     })
 
     render(<AppHeader {...props} />)
+    expect(screen.getByRole('button', { name: 'Экспорт COCO' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Экспорт YOLO' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Экспорт KITTI' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Экспорт nuScenes' })).not.toBeInTheDocument()
     const undo = screen.getByRole('button', { name: 'Отменить (Ctrl+Z)' })
     const redo = screen.getByRole('button', { name: 'Повторить (Ctrl+Shift+Z)' })
 
@@ -66,6 +70,10 @@ describe('AppHeader annotation history', () => {
 
     render(<AppHeader {...props} />)
 
+    expect(screen.getByRole('button', { name: 'Экспорт KITTI' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Экспорт nuScenes' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Экспорт COCO' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Экспорт YOLO' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Отменить (Ctrl+Z)' })).toBeDisabled()
     expect(useImageAnnotationStore.getState().objects).toHaveLength(1)
   })
