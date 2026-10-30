@@ -112,6 +112,6 @@ cd packages/api && cargo run   # API: http://localhost:8080
 | [M8](https://github.com/radik-dav/park/milestone/8)   | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52                                                                                                |
 | [M9](https://github.com/radik-dav/park/milestone/9)   | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано                                                                                      |
 | [M10](https://github.com/radik-dav/park/milestone/10) | Multi-user (#58), review workflow (#59) — сделано                                                                                                           |
-| [M11](https://github.com/radik-dav/park/milestone/11) | Universal 2D Core: схема v2 + backend (#119) — сделано; image viewer, 2D-формы и COCO/YOLO — в работе                                                     |
+| [M11](https://github.com/radik-dav/park/milestone/11) | Universal 2D Core: схема v2 + backend (#119), image viewer (#120) — сделано; 2D-формы (#121) и COCO/YOLO (#122) — в работе                                 |
 
 Не реализовано сейчас: UI для типов аннотаций кроме cuboid и image-сцен, progressive refinement LOD (#116), OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.

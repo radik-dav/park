@@ -1,4 +1,4 @@
-# Point Cloud Annotation Platform
+# ПАРК / PARK — Платформа аннотирования и разметки контента
 
 Канонический контекст для AI-агентов живёт в **AGENTS.md** (корень) и **packages/\*/AGENTS.md** —
 его читают Codex, Kimi, Zed, Gemini CLI и другие; Claude Code подтягивает его импортом ниже.
