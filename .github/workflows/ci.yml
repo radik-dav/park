@@ -91,6 +91,56 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  security:
+    name: Security (secrets + dependency audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks сканирует всю историю коммитов
+
+      # Репозиторий приватный — gitleaks-action требует лицензию, поэтому бинарник из релизов.
+      - name: Install gitleaks
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+
+      - name: Gitleaks (секреты в истории git)
+        run: gitleaks git --exit-code .
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # Информационно, пока открыт #139 (12 advisories: rustls/rustls-webpki/h2/webpki-roots/rsa).
+      - name: cargo audit
+        run: cargo audit
+        continue-on-error: true
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.32.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Жёсткий гейт: в prod-зависимости попадает только то, что уезжает в docker-образ.
+      - name: npm audit (prod)
+        run: pnpm audit --prod --audit-level=high
+
+      # Информационно, пока открыт #139 (10 high в dev-зависимостях: zod <4.6.6).
+      - name: npm audit (full)
+        run: pnpm audit --audit-level=high
+        continue-on-error: true
+
   build:
     name: Build (WASM + web)
     runs-on: ubuntu-latest
