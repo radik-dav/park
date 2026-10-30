@@ -213,6 +213,24 @@ describe('ImageEditor interactions', () => {
     expect(useImageAnnotationStore.getState().undoStack).toHaveLength(0)
   })
 
+  it('Escape отменяет transient-перемещение без истории и сохраняет selection', () => {
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.pointerDown(canvas, { pointerId: 5, button: 0, clientX: 20, clientY: 20 })
+    fireEvent.pointerMove(canvas, { pointerId: 5, clientX: 60, clientY: 60 })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.pointerUp(canvas, { pointerId: 5, button: 0, clientX: 60, clientY: 60 })
+
+    expect(useImageAnnotationStore.getState().objects[0]?.shape).toEqual(rectShape)
+    expect(useImageAnnotationStore.getState().selectedId).toBe('rect')
+    expect(useImageAnnotationStore.getState().undoStack).toHaveLength(0)
+  })
+
   it('создаёт point одним кликом и снимает selection кликом по пустому месту', () => {
     useImageAnnotationStore.getState().setTool('point')
     const canvas = renderEditor()
