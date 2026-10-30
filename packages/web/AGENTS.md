@@ -20,10 +20,11 @@ src/
   main.tsx      # корневой App: переключение экранов library/editor + compose app-shell
   shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser), model/ (app-view-store),
                 # api/ (base-url: базовый URL backend — единственная точка)
-  entities/     # annotation (документ v1/v2 + миграция), cuboid-annotation, point-cloud, scene
+  entities/     # annotation (документ v1/v2 + миграция), annotation-class (справочник классов),
+                # cuboid-annotation, point-cloud, scene
   features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts,
                 # scene-library, open-scene, delete-scene, theme, import-from-huggingface
-  widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, scene-library
+  widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, image-viewer, scene-library
 ```
 
 Импорты только вниз: `widgets → features → entities → shared`. Слоёв `app/`/`pages/` нет
@@ -48,6 +49,7 @@ src/
 - `widgets/app-shell/` — каркас: AppHeader (переключение library/editor, экспорт, undo/redo, тема, сворачивание сайдбара), AppStatusBar
 - `widgets/scene-library/` — экран библиотеки сцен (список реестра, открытие/удаление)
 - `widgets/point-cloud-viewer/` — Three.js viewer на весь экран (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`) + плавающий ViewerToolbar. Обзорный LOD (ADR-024): рендер `overviewPositions` при наличии, выбор буфера/масштаба точки — `lib/build-lod-view.ts`; пикинг/измерение — по полным данным через скрытый `THREE.Points` (visible=false, на GPU не загружается)
+- `widgets/image-viewer/` — 2D-просмотр image-сцен (issue #120): Canvas-viewer (`ui/image-viewer.tsx`, трансформы пан/зум — `lib/image-transform.ts`) + `image-annotation-sidebar`; аннотации image-сцен хранятся в документе v2 (`scene.sourceImage`)
 - `widgets/cuboid-annotation/` — сайдбар: список, свойства, `TransformControls` (translate/rotate/scale)
 - `features/scene-library/` — API `/api/scenes` + стор списка сцен
 - `features/open-scene/` — открытие сцены из библиотеки: local-file — строгое сопоставление имени файла; huggingface — облако с `GET /api/scenes/{id}/cloud` (ADR-014)
