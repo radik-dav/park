@@ -212,20 +212,51 @@ describe('ExportAnnotationButton', () => {
     expect(payload).not.toMatchObject({ objects: [{ id: 'deleted' }] })
   })
 
-  it('отключает cuboid-экспорт для image-сцены', () => {
+  it('экспортирует image snapshot с формами и тегами', () => {
     usePointCloudViewerStore.getState().setScene(
       {
         kind: 'image',
-        image: { width: 1, height: 1, close: vi.fn() },
-        width: 1,
-        height: 1,
+        image: { width: 100, height: 80, close: vi.fn() },
+        width: 100,
+        height: 80,
       },
       'scene.png'
     )
 
-    render(<ExportAnnotationButton />)
+    render(
+      <ExportAnnotationButton
+        imageSnapshot={{
+          objects: [
+            {
+              id: 'rect',
+              classId: 'car',
+              shape: { type: 'rect', rect: { x: 1, y: 2, width: 10, height: 20 } },
+            },
+          ],
+          tags: ['road'],
+        }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Экспорт JSON' }))
 
-    expect(screen.getByRole('button', { name: 'Экспорт JSON' })).toBeDisabled()
+    expect(downloadJsonFileMock).toHaveBeenCalledTimes(1)
+    const [payload, fileName] = downloadJsonFileMock.mock.calls[0] ?? []
+    expect(fileName).toBe('scene.png_annotations.json')
+    expect(payload).toMatchObject({
+      formatVersion: '2.0.0',
+      scene: {
+        id: 'scene.png',
+        sourceImage: { relativePath: 'scene.png', width: 100, height: 80 },
+      },
+      objects: [
+        {
+          id: 'rect',
+          class: { label: 'car' },
+          shape: { type: 'rect', rect: { x: 1, y: 2, width: 10, height: 20 } },
+        },
+      ],
+      tags: ['road'],
+    })
   })
 })
 

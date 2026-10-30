@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 
 import type { AnnotationPoint2D, RectAnnotationShape } from '@/entities/annotation'
 import type { ImageAnnotationShape } from '@/entities/annotation/model/image-annotation'
@@ -212,6 +212,21 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
     interactionRef.current = null
     setPreview(null)
   }, [])
+
+  useEffect(() => {
+    const handleEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || interactionRef.current === null) {
+        return
+      }
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      handlePointerCancel()
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => {
+      window.removeEventListener('keydown', handleEscape)
+    }
+  }, [handlePointerCancel])
 
   const handleDoubleClick = useCallback((): void => {
     const state = useImageAnnotationStore.getState()

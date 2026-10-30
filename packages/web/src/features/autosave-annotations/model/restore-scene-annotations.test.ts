@@ -315,6 +315,7 @@ describe('restoreSceneAnnotations with apply-scene-import', () => {
       resetCuboidMarkup: () => {
         useCuboidAnnotationStore.getState().clearAll()
       },
+      resetImageMarkup: vi.fn(),
       setScene,
       clearScene: vi.fn(),
       restoreAnnotationsForScene: (fileName) =>

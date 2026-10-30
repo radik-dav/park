@@ -13,11 +13,12 @@ import {
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 import { LoginView, useAuthStore } from '@/features/auth'
 import { useCameraPresetsStore } from '@/features/camera-presets'
-import { mapToAnnotationV2 } from '@/features/export-annotation'
+import { mapImageToAnnotationV2, mapToAnnotationV2 } from '@/features/export-annotation'
 import { useMeasureDistanceStore } from '@/features/measure-distance'
 import {
   useAnnotationKeyboardShortcuts,
   type ShortcutCameraPreset,
+  type ShortcutImageTool,
   type ShortcutTransformMode,
 } from '@/features/keyboard-shortcuts'
 import {
@@ -37,6 +38,7 @@ import {
 import { useReviewStore } from '@/features/review-workflow'
 import { useSceneLibraryStore } from '@/features/scene-library'
 import { getRestoredAnnotationDocument } from '@/entities/annotation'
+import type { ImageAnnotationSnapshot } from '@/entities/annotation/model/image-annotation'
 import { createDefaultCuboid } from '@/entities/cuboid-annotation'
 import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { decodeImageFile, getImagePixelWarning, type SceneData } from '@/entities/scene'
@@ -49,13 +51,29 @@ import {
 } from '@/shared/wasm/point-cloud-parser'
 import { AppHeader, AppStatusBar } from '@/widgets/app-shell'
 import { CuboidAnnotationSidebar, useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
-import { ImageAnnotationSidebar, ImageViewer } from '@/widgets/image-viewer'
+import {
+  ImageAnnotationSidebar,
+  ImageEditor,
+  useImageAnnotationStore,
+} from '@/widgets/image-viewer'
 import {
   PointCloudViewer,
   ViewerToolbar,
   usePointCloudViewerStore,
 } from '@/widgets/point-cloud-viewer'
 import { SceneLibraryPage } from '@/widgets/scene-library'
+
+type AnnotationEditorSnapshot =
+  | { readonly kind: 'point_cloud'; readonly cuboids: readonly CuboidAnnotation[] }
+  | ({ readonly kind: 'image' } & ImageAnnotationSnapshot)
+
+function getAnnotationEditorSnapshot(): AnnotationEditorSnapshot {
+  if (usePointCloudViewerStore.getState().scene?.kind === 'image') {
+    const { objects, tags } = useImageAnnotationStore.getState()
+    return { kind: 'image', objects, tags }
+  }
+  return { kind: 'point_cloud', cuboids: useCuboidAnnotationStore.getState().cuboids }
+}
 
 function showErrorMessage(message: string): void {
   useToastStore.getState().showToast('error', message)
@@ -116,50 +134,68 @@ function App(): ReactElement {
   const autosaveOptions = useMemo(
     () => ({
       getFileName: () => usePointCloudViewerStore.getState().fileName,
-      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
-      subscribeCuboids: (listener: () => void) =>
-        useCuboidAnnotationStore.subscribe((state, previousState) => {
+      getSnapshot: getAnnotationEditorSnapshot,
+      subscribeSnapshot: (listener: () => void) => {
+        const unsubscribeCuboids = useCuboidAnnotationStore.subscribe((state, previousState) => {
           if (state.cuboids !== previousState.cuboids) {
             listener()
           }
-        }),
-      persistAnnotations: async (fileName: string, cuboids: readonly CuboidAnnotation[]) => {
+        })
+        const unsubscribeImage = useImageAnnotationStore.subscribe((state, previousState) => {
+          if (state.objects !== previousState.objects || state.tags !== previousState.tags) {
+            listener()
+          }
+        })
+        const unsubscribeScene = usePointCloudViewerStore.subscribe((state, previousState) => {
+          if (
+            state.scene?.kind !== previousState.scene?.kind ||
+            state.fileName !== previousState.fileName
+          ) {
+            listener()
+          }
+        })
+        return () => {
+          unsubscribeCuboids()
+          unsubscribeImage()
+          unsubscribeScene()
+        }
+      },
+      persistAnnotations: async (fileName: string, snapshot: AnnotationEditorSnapshot) => {
         const scene = usePointCloudViewerStore.getState().scene
         if (scene === null) {
           return
         }
 
         const annotator = useAuthStore.getState().user?.username
+        const classes = useAnnotationClassesStore.getState().classes
+        const sourceDocument = getRestoredAnnotationDocument(fileName)
         const document =
-          scene.kind === 'point_cloud'
-            ? mapToAnnotationV2({
-                cuboids,
-                classes: useAnnotationClassesStore.getState().classes,
+          snapshot.kind === 'image' && scene.kind === 'image'
+            ? mapImageToAnnotationV2({
+                objects: snapshot.objects,
+                tags: snapshot.tags,
+                classes,
                 sceneId: fileName,
                 fileName,
-                format: scene.format,
-                sourceDocument: getRestoredAnnotationDocument(fileName),
+                width: scene.width,
+                height: scene.height,
+                sourceDocument,
                 annotator,
               })
-            : {
-                formatVersion: '2.0.0' as const,
-                export: {
-                  exportedAt: new Date().toISOString(),
-                  tool: { name: 'point-cloud-app', version: '0.1.0' },
-                  ...(annotator !== undefined ? { annotator } : {}),
-                },
-                scene: {
-                  id: fileName,
-                  name: fileName,
-                  sourceImage: {
-                    relativePath: fileName,
-                    width: scene.width,
-                    height: scene.height,
-                  },
-                },
-                classDefinitions: [],
-                objects: [],
-              }
+            : snapshot.kind === 'point_cloud' && scene.kind === 'point_cloud'
+              ? mapToAnnotationV2({
+                  cuboids: snapshot.cuboids,
+                  classes,
+                  sceneId: fileName,
+                  fileName,
+                  format: scene.format,
+                  sourceDocument,
+                  annotator,
+                })
+              : null
+        if (document === null) {
+          return
+        }
 
         const saved = await saveAnnotations(document)
         // Автосброс не-draft → draft (issue #59): статус после сохранения.
@@ -190,6 +226,7 @@ function App(): ReactElement {
   const shortcutHandlers = useMemo(
     () => ({
       isSceneLoaded: () => usePointCloudViewerStore.getState().scene?.kind === 'point_cloud',
+      getSceneKind: () => usePointCloudViewerStore.getState().scene?.kind ?? null,
       addCuboid: () => {
         const scene = usePointCloudViewerStore.getState().scene
         if (scene === null || scene.kind === 'point_cloud') {
@@ -229,14 +266,56 @@ function App(): ReactElement {
       setTransformMode: (mode: ShortcutTransformMode) => {
         useCuboidAnnotationStore.getState().setTransformMode(mode)
       },
+      setImageTool: (tool: ShortcutImageTool) => {
+        useImageAnnotationStore.getState().setTool(tool)
+      },
+      completeImageDraft: () => {
+        const scene = usePointCloudViewerStore.getState().scene
+        if (scene?.kind === 'image') {
+          useImageAnnotationStore.getState().completeDraft(scene)
+        }
+      },
+      removeLastImageDraftPoint: () => {
+        const state = useImageAnnotationStore.getState()
+        const draft = state.draft
+        if (draft === null || draft.type === 'rect') {
+          return
+        }
+        if (draft.points.length <= 1) {
+          state.cancelDraft()
+        } else {
+          state.setDraft({ ...draft, points: draft.points.slice(0, -1) })
+        }
+      },
+      cancelImageDraft: () => {
+        useImageAnnotationStore.getState().cancelDraft()
+      },
+      removeSelectedImage: () => {
+        const { selectedId, removeObject } = useImageAnnotationStore.getState()
+        if (selectedId !== null) {
+          removeObject(selectedId)
+        }
+      },
       clearSelection: () => {
-        useCuboidAnnotationStore.getState().selectCuboid(null)
+        if (usePointCloudViewerStore.getState().scene?.kind === 'image') {
+          useImageAnnotationStore.getState().selectObject(null)
+        } else {
+          useCuboidAnnotationStore.getState().selectCuboid(null)
+        }
       },
       undo: () => {
-        useCuboidAnnotationStore.getState().undo()
+        if (usePointCloudViewerStore.getState().scene?.kind === 'image') {
+          useImageAnnotationStore.getState().undo()
+        } else {
+          useCuboidAnnotationStore.getState().undo()
+        }
       },
       redo: () => {
-        useCuboidAnnotationStore.getState().redo()
+        if (usePointCloudViewerStore.getState().scene?.kind === 'image') {
+          useImageAnnotationStore.getState().redo()
+        } else {
+          useCuboidAnnotationStore.getState().redo()
+        }
       },
     }),
     []
@@ -246,12 +325,18 @@ function App(): ReactElement {
 
   const sessionActions = {
     resetCuboidMarkup,
+    resetImageMarkup: () => {
+      useImageAnnotationStore.getState().clearAll()
+    },
     setScene,
     clearScene,
     restoreAnnotationsForScene: (fileName: string) =>
       restoreSceneAnnotations(fileName, {
         replaceCuboids: (cuboids) => {
           useCuboidAnnotationStore.getState().replaceCuboids(cuboids)
+        },
+        replaceImageAnnotations: (snapshot) => {
+          useImageAnnotationStore.getState().replaceAll(snapshot)
         },
       }),
   }
@@ -269,7 +354,7 @@ function App(): ReactElement {
       // Только 404 (document === null) разрешает первичное сохранение новой сцены.
       // Существующий документ, устаревший restore и ошибка загрузки сохранение запрещают.
       if ((await restoreResult) === false) {
-        await autosaveOptions.persistAnnotations(fileName, [])
+        await autosaveOptions.persistAnnotations(fileName, { kind: 'image', objects: [], tags: [] })
       }
       const pixelWarning = getImagePixelWarning(scene.width, scene.height)
       if (pixelWarning !== null) {
@@ -403,7 +488,7 @@ function App(): ReactElement {
             onDragLeave={handleImportDragLeave}
           >
             {pointCloudSceneData?.kind === 'image' ? (
-              <ImageViewer
+              <ImageEditor
                 scene={pointCloudSceneData}
                 fileName={usePointCloudViewerStore.getState().fileName ?? 'изображение'}
               />
