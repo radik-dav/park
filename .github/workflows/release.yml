@@ -40,6 +40,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push API image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -53,11 +54,13 @@ jobs:
       # Скан свежего образа до публикации GitHub Release: гейт на CRITICAL,
       # ignore-unfixed — базовый слой debian:bookworm-slim не должен блокировать
       # релиз из-за CVE без фикса. HIGH видны в логе шага.
+      # Скан по digest шага build (semver-теги в GHCR без префикса v — по ref_name
+      # образ не находился, release v0.3.1 упал с MANIFEST_UNKNOWN).
       - name: "Trivy scan (gate: CRITICAL)"
         # >= v0.31.0 пинит setup-trivy по SHA; v0.30.0 ссылался на удалённый тег (#146).
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+          image-ref: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: '1'
