@@ -19,7 +19,8 @@ cargo run -p pca-api --bin import-storage -- --storage-path ./storage  # одн�
 src/
   main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит),
                         # STORAGE_PATH (./storage; clouds/ — кеш облаков), HF_TOKEN (опционально),
-                        # PCA_OWNER_USERNAME / PCA_OWNER_PASSWORD (bootstrap owner), PCA_CORS_ORIGINS (CORS-allowlist)
+                        # PCA_OWNER_USERNAME / PCA_OWNER_PASSWORD (bootstrap owner), PCA_CORS_ORIGINS (CORS-allowlist),
+                        # PCA_SQLITE_BUSY_TIMEOUT_MS (ожидание занятой SQLite, дефолт 5000)
   lib.rs                # AppState { repo, auth, huggingface, cloud_store }, async build_app(database_url, revision_limit, storage_path, hf_token, owner_bootstrap)
   domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry, ImportEvent;
                         # user.rs: User, Role (owner/annotator)
