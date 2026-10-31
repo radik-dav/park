@@ -1,0 +1,12 @@
+# Формат коммитов по AGENTS.md (раздел Workflow): «#<issue> <что>» или «docs: <что>».
+# Merge-коммиты (gh pr merge и т.п.) не валидируем.
+msg=$(head -n 1 "$1")
+case "$msg" in
+  Merge\ *|Revert\ *) exit 0 ;;
+esac
+case "$msg" in
+  \#[0-9]*\ *) exit 0 ;;
+  docs:\ *) exit 0 ;;
+esac
+echo "commit-msg: формат «#<issue> <что>» или «docs: <что>» (см. AGENTS.md, раздел Workflow репозитория)" >&2
+exit 1

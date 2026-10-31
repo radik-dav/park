@@ -1,0 +1,15 @@
+---
+description: Канонические источники контекста ПАРК — что и где читать перед работой
+alwaysApply: true
+---
+
+# ПАРК: карта контекста
+
+Каноник — корневой `AGENTS.md` и `packages/*/AGENTS.md` (не дублировать их содержимое). Перед задачей:
+
+- Процедуры (релиз, perf, PR, схема v2) — `.agents/skills/<name>/SKILL.md`.
+- Сабагенты (reviewer, release-manager, perf-runner) — `.agents/agents/<name>.md`.
+- ADR — `docs/adr.md`; спеки/планы — `docs/superpowers/`.
+- Definition of done перед PR — `corepack pnpm agent:check` (зелёный обязателен).
+
+Критичные правила (форсируются машинно, но проверь себя): WASM-парсинг только в `packages/wasm`; FSD-импорты только вниз; запись аннотаций — строго схема v2; UI и ошибки пользователю — на русском; no `any` в TS; no `unwrap()`/`expect()` в прод-коде Rust; merge в `main` — только по явной команде пользователя.

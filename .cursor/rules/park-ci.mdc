@@ -1,0 +1,14 @@
+---
+description: Правила workflow-файлов — SHA-пины, security-гейты, Trivy по digest
+globs: .github/workflows/**
+alwaysApply: false
+---
+
+# CI/CD ПАРК
+
+- Все `uses:` — строго по полному SHA с комментарием версии (`owner/repo@<40-hex> # vN`). Подвижные теги (`@v4`, `@stable`) запрещены — исключение нет; dtolnay/rust-toolchain пинится по SHA ветки `stable` (тег `v1` древний, падает на runner'ах).
+- `dtolnay/rust-toolchain` — только SHA ветки stable; при обновлении проверять, что дефолтный toolchain остаётся stable.
+- Security-джоба: gitleaks (gate), `cargo audit` (gate, конфиг `.cargo/audit.toml`), `pnpm audit --prod --high` и `pnpm audit --high` (gates). `continue-on-error` у гейтов не добавлять обратно.
+- Release: Trivy сканирует `ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}` — по `github.ref_name` образ не находится (semver-теги в GHCR без префикса `v`). Шагу build нужен `id: build`.
+- gitleaks ставится бинарником из релизов (репозиторий приватный, официальный action требует лицензии).
+- Обновления SHA-пинов — через dependabot (github-actions в `.github/dependabot.yml`).

@@ -1,0 +1,14 @@
+---
+description: Правила Rust (packages/api, packages/wasm) — ошибки вместо unwrap, clippy/fmt гейты
+globs: **/*.rs
+alwaysApply: false
+---
+
+# Rust-пакеты ПАРК (детали — packages/api/AGENTS.md, packages/wasm/AGENTS.md)
+
+- В прод-коде запрещены `unwrap()`/`expect()` (workspace-lints); ошибки — через `?` с маппингом в `ApiError` (thiserror). В тестах — явный `#![allow(clippy::unwrap_used)]` в тестовом модуле.
+- Пользовательские сообщения ошибок — на русском.
+- Перед PR: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` — всё в `agent:check`.
+- pca-wasm: публичный entry point только `parse_point_cloud`; буферы — JS-owned `Float32Array` (zero-copy view + `mem::forget` запрещены); `serde-wasm-bindgen` не добавлять.
+- Новые зависимости в pca-wasm проверять на сборку под `wasm32-unknown-unknown`.
+- `las::Reader` требует `'static` источник — буфер копируется в `Vec`.
