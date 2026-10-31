@@ -6,7 +6,7 @@ import type { ImageAnnotationSnapshot } from '@/entities/annotation/model/image-
 import { Button } from '@/shared/ui/button'
 import { useToastStore } from '@/shared/ui/toast'
 
-import { mapImageToYolo } from '../lib/map-to-yolo'
+import { mapImageToYolo, type YoloMapping } from '../lib/map-to-yolo'
 import { buildYoloExportFileName, buildYoloZip } from '../model/build-yolo-zip'
 import { downloadYoloZip } from '../model/download-yolo-zip'
 
@@ -26,12 +26,23 @@ export function ExportYoloButton({
   snapshot,
 }: ExportYoloButtonProps): ReactElement {
   const handleExport = (): void => {
-    const mapping = mapImageToYolo({
-      width,
-      height,
-      classes,
-      objects: snapshot.objects,
-    })
+    let mapping: YoloMapping
+    try {
+      mapping = mapImageToYolo({
+        width,
+        height,
+        classes,
+        objects: snapshot.objects,
+      })
+    } catch (error) {
+      useToastStore
+        .getState()
+        .showToast(
+          'error',
+          error instanceof Error ? error.message : 'Не удалось выполнить экспорт YOLO.'
+        )
+      return
+    }
     downloadYoloZip(
       buildYoloZip({
         sceneFileName: fileName,

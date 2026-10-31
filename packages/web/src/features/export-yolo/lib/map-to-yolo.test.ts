@@ -70,4 +70,21 @@ describe('mapImageToYolo', () => {
 
     expect(result.labels).toBe('')
   })
+
+  it('бросает ошибку при неизвестном classId у rect', () => {
+    expect(() =>
+      mapImageToYolo({
+        width: 200,
+        height: 100,
+        classes,
+        objects: [
+          {
+            id: 'rect',
+            classId: 'unknown-class',
+            shape: { type: 'rect', rect: { x: 0, y: 0, width: 10, height: 10 } },
+          },
+        ],
+      })
+    ).toThrow('Не найден класс unknown-class для экспорта YOLO')
+  })
 })

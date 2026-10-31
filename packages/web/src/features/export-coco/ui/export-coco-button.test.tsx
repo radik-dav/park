@@ -81,4 +81,28 @@ describe('ExportCocoButton', () => {
 
     expect(useToastStore.getState().toasts).toEqual([])
   })
+
+  it('при неизвестном классе показывает ошибку и не скачивает файл', () => {
+    render(
+      <ExportCocoButton
+        {...props}
+        snapshot={{
+          objects: [
+            {
+              id: 'rect',
+              classId: 'unknown-class',
+              shape: { type: 'rect' as const, rect: { x: 10, y: 20, width: 100, height: 50 } },
+            },
+          ],
+          tags: [],
+        }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Экспорт COCO' }))
+
+    expect(downloadCocoFileMock).not.toHaveBeenCalled()
+    expect(useToastStore.getState().toasts.map((toast) => toast.message)).toContain(
+      'Не найден класс unknown-class для экспорта COCO'
+    )
+  })
 })

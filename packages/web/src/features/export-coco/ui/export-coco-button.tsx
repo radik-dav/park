@@ -6,7 +6,7 @@ import type { ImageAnnotationSnapshot } from '@/entities/annotation/model/image-
 import { Button } from '@/shared/ui/button'
 import { useToastStore } from '@/shared/ui/toast'
 
-import { mapImageToCoco } from '../lib/map-to-coco'
+import { mapImageToCoco, type CocoDocument } from '../lib/map-to-coco'
 import { buildCocoExportFileName } from '../model/build-coco-export-file-name'
 import { downloadCocoFile } from '../model/download-coco-file'
 
@@ -26,13 +26,24 @@ export function ExportCocoButton({
   snapshot,
 }: ExportCocoButtonProps): ReactElement {
   const handleExport = (): void => {
-    const document = mapImageToCoco({
-      fileName,
-      width,
-      height,
-      classes,
-      objects: snapshot.objects,
-    })
+    let document: CocoDocument
+    try {
+      document = mapImageToCoco({
+        fileName,
+        width,
+        height,
+        classes,
+        objects: snapshot.objects,
+      })
+    } catch (error) {
+      useToastStore
+        .getState()
+        .showToast(
+          'error',
+          error instanceof Error ? error.message : 'Не удалось выполнить экспорт COCO.'
+        )
+      return
+    }
     downloadCocoFile(document, buildCocoExportFileName(fileName))
     if (
       snapshot.tags.length > 0 ||
