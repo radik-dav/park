@@ -27,9 +27,33 @@ pub enum RepositoryError {
     #[error("Ошибка файловой системы: {0}")]
     Io(#[from] std::io::Error),
     #[error("Ошибка базы данных: {0}")]
-    Database(#[from] sqlx::Error),
+    Database(sqlx::Error),
     #[error("Не удалось применить миграции: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+}
+
+/// Коды SQLite SQLITE_BUSY (5) / SQLITE_LOCKED (6), включая extended-варианты
+/// (маска младшего байта). Повторяющиеся busy — триггер №1 перехода на
+/// PostgreSQL (ADR-028), поэтому логируем на уровне warn.
+fn is_busy_or_locked(code: &str) -> bool {
+    code.parse::<u32>()
+        .map(|value| matches!(value & 0xFF, 5 | 6))
+        .unwrap_or(false)
+}
+
+impl From<sqlx::Error> for RepositoryError {
+    fn from(error: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(db_error) = &error
+            && let Some(code) = db_error.code().filter(|code| is_busy_or_locked(code))
+        {
+            tracing::warn!(
+                code = %code,
+                "SQLite занят (busy/locked) — конкуренция записей; \
+                 регулярные повторы — триггер №1 миграции на PostgreSQL (ADR-028)"
+            );
+        }
+        RepositoryError::Database(error)
+    }
 }
 
 /// Порт хранилища аннотаций (спека: задел под PostgreSQL в M10).
@@ -99,4 +123,41 @@ pub trait AnnotationRepository: Send + Sync {
     ) -> Result<ReviewEvent, RepositoryError>;
     /// История смен статусов сцены (новые сверху); NotFound — сцены нет.
     async fn list_review_events(&self, scene_id: i64) -> Result<Vec<ReviewEvent>, RepositoryError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_busy_or_locked;
+    use crate::infrastructure::sqlite::parse_busy_timeout_ms;
+
+    #[test]
+    fn busy_locked_primary_codes_detected() {
+        assert!(is_busy_or_locked("5"));
+        assert!(is_busy_or_locked("6"));
+    }
+
+    #[test]
+    fn busy_locked_extended_codes_detected() {
+        // SQLITE_BUSY_RECOVERY (261), SQLITE_BUSY_SNAPSHOT (517),
+        // SQLITE_LOCKED_SHAREDCACHE (262) — extended = primary + (n << 8).
+        assert!(is_busy_or_locked("261"));
+        assert!(is_busy_or_locked("517"));
+        assert!(is_busy_or_locked("262"));
+    }
+
+    #[test]
+    fn other_sqlite_codes_not_flagged() {
+        assert!(!is_busy_or_locked("1")); // SQLITE_ERROR
+        assert!(!is_busy_or_locked("19")); // SQLITE_CONSTRAINT
+        assert!(!is_busy_or_locked("not-a-code"));
+    }
+
+    #[test]
+    fn busy_timeout_parsing() {
+        assert_eq!(parse_busy_timeout_ms("5000"), Some(5000));
+        assert_eq!(parse_busy_timeout_ms(" 250 "), Some(250));
+        assert_eq!(parse_busy_timeout_ms("0"), None);
+        assert_eq!(parse_busy_timeout_ms("-1"), None);
+        assert_eq!(parse_busy_timeout_ms("abc"), None);
+    }
 }
