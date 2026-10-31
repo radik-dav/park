@@ -54,7 +54,8 @@ jobs:
       # ignore-unfixed — базовый слой debian:bookworm-slim не должен блокировать
       # релиз из-за CVE без фикса. HIGH видны в логе шага.
       - name: "Trivy scan (gate: CRITICAL)"
-        uses: aquasecurity/trivy-action@6c175e9c4083a92bbca2f9724c8a5e33bc2d97a5 # v0.30.0
+        # >= v0.31.0 пинит setup-trivy по SHA; v0.30.0 ссылался на удалённый тег (#146).
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
           severity: CRITICAL
