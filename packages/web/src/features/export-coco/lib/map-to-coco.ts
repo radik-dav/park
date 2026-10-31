@@ -32,6 +32,8 @@ export interface MapImageToCocoInput {
   readonly objects: readonly ImageAnnotation[]
 }
 
+type ExportableImageShape = Extract<ImageAnnotationShape, { readonly type: 'rect' | 'polygon' }>
+
 function polygonArea(points: ImageAnnotationShape & { readonly type: 'polygon' }): number {
   const vertices = points.polygon.points
   const doubledArea = vertices.reduce((sum, point, index) => {
@@ -42,17 +44,14 @@ function polygonArea(points: ImageAnnotationShape & { readonly type: 'polygon' }
 }
 
 function mapShapeToCoco(
-  shape: ImageAnnotationShape,
+  shape: ExportableImageShape,
   categoryId: number,
   annotationId: number
-): CocoAnnotation | null {
+): CocoAnnotation {
   const base = { id: annotationId, image_id: 1, category_id: categoryId, iscrowd: 0 } as const
   if (shape.type === 'rect') {
     const { x, y, width, height } = shape.rect
     return { ...base, bbox: [x, y, width, height], area: width * height }
-  }
-  if (shape.type !== 'polygon') {
-    return null
   }
 
   const points = shape.polygon.points
@@ -73,14 +72,14 @@ function mapShapeToCoco(
 export function mapImageToCoco(input: MapImageToCocoInput): CocoDocument {
   const annotations: CocoAnnotation[] = []
   for (const object of input.objects) {
+    if (object.shape.type !== 'rect' && object.shape.type !== 'polygon') {
+      continue
+    }
     const categoryIndex = input.classes.findIndex((definition) => definition.id === object.classId)
     if (categoryIndex < 0) {
       throw new Error(`Не найден класс ${object.classId} для экспорта COCO`)
     }
-    const annotation = mapShapeToCoco(object.shape, categoryIndex + 1, annotations.length + 1)
-    if (annotation !== null) {
-      annotations.push(annotation)
-    }
+    annotations.push(mapShapeToCoco(object.shape, categoryIndex + 1, annotations.length + 1))
   }
 
   return {

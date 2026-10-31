@@ -90,4 +90,48 @@ describe('mapImageToCoco', () => {
     expect(result.info).toEqual({ description: 'ПАРК COCO export' })
     expect(result.licenses).toEqual([])
   })
+
+  it('бросает ошибку при неизвестном classId у экспортируемой формы', () => {
+    expect(() =>
+      mapImageToCoco({
+        fileName: 'scene.png',
+        width: 200,
+        height: 100,
+        classes,
+        objects: [
+          {
+            id: 'rect',
+            classId: 'unknown-class',
+            shape: { type: 'rect', rect: { x: 0, y: 0, width: 10, height: 10 } },
+          },
+        ],
+      })
+    ).toThrow('Не найден класс unknown-class для экспорта COCO')
+  })
+
+  it('пропускает неэкспортируемые формы до поиска класса', () => {
+    const result = mapImageToCoco({
+      fileName: 'scene.png',
+      width: 200,
+      height: 100,
+      classes,
+      objects: [
+        {
+          id: 'line',
+          classId: 'unknown-class',
+          shape: {
+            type: 'polyline',
+            polyline: {
+              points: [
+                { x: 0, y: 0 },
+                { x: 1, y: 1 },
+              ],
+            },
+          },
+        },
+      ],
+    })
+
+    expect(result.annotations).toEqual([])
+  })
 })

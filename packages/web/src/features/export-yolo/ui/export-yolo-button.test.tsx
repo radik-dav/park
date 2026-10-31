@@ -85,4 +85,28 @@ describe('ExportYoloButton', () => {
       'YOLO: полигоны, ломаные, точки и теги сцены не включены в экспорт.'
     )
   })
+
+  it('при неизвестном классе показывает ошибку и не скачивает архив', () => {
+    render(
+      <ExportYoloButton
+        {...props}
+        snapshot={{
+          objects: [
+            {
+              id: 'rect',
+              classId: 'unknown-class',
+              shape: { type: 'rect' as const, rect: { x: 10, y: 20, width: 100, height: 50 } },
+            },
+          ],
+          tags: [],
+        }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Экспорт YOLO' }))
+
+    expect(downloadYoloZipMock).not.toHaveBeenCalled()
+    expect(useToastStore.getState().toasts.map((toast) => toast.message)).toContain(
+      'Не найден класс unknown-class для экспорта YOLO'
+    )
+  })
 })
