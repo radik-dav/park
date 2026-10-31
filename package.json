@@ -17,5 +17,12 @@
   },
   "devDependencies": {
     "husky": "^9.1.7"
+  },
+  "pnpm": {
+    "overrides": {
+      "zod": "4.6.7",
+      "fast-uri": "4.2.3",
+      "browserslist": "4.29.5"
+    }
   }
 }
