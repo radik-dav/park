@@ -1,5 +1,7 @@
 export { ExportAnnotationButton } from './ui/export-annotation-button'
 export { mapToAnnotationV2 } from './model/map-to-annotation-v2'
 export type { MapToAnnotationV2Input } from './model/map-to-annotation-v2'
+export { mapImageToAnnotationV2 } from './model/map-image-to-annotation-v2'
+export type { MapImageToAnnotationV2Input } from './model/map-image-to-annotation-v2'
 export { buildSceneExportFileName } from './model/build-scene-export-file-name'
 export { downloadJsonFile } from './model/download-json-file'

@@ -1,40 +1,38 @@
 import { useEffect } from 'react'
 
-import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
-
 import { isAnnotationAutosaveSuppressed } from './annotation-autosave-guard'
 import { bindAnnotationAutosave } from './bind-annotation-autosave'
 import { useAnnotationSaveStatusStore } from './use-annotation-save-status-store'
 
 export { runWithAnnotationAutosaveSuppressed } from './annotation-autosave-guard'
 
-export interface UseAnnotationAutosaveOptions {
-  getFileName: () => string | null
-  getCuboids: () => readonly CuboidAnnotation[]
-  subscribeCuboids: (listener: () => void) => () => void
-  persistAnnotations: (fileName: string, cuboids: readonly CuboidAnnotation[]) => Promise<void>
+export interface UseAnnotationAutosaveOptions<T> {
+  readonly getFileName: () => string | null
+  readonly getSnapshot: () => T
+  readonly subscribeSnapshot: (listener: () => void) => () => void
+  readonly persistAnnotations: (fileName: string, snapshot: T) => Promise<void>
   /** Вызывается при неудачной попытке сохранения (например, backend недоступен). */
-  onPersistError?: () => void
-  shouldSkipPersist?: () => boolean
+  readonly onPersistError?: (() => void) | undefined
+  readonly shouldSkipPersist?: (() => boolean) | undefined
 }
 
-export function useAnnotationAutosave(options: UseAnnotationAutosaveOptions): void {
+export function useAnnotationAutosave<T>(options: UseAnnotationAutosaveOptions<T>): void {
   const markUnsaved = useAnnotationSaveStatusStore((state) => state.markUnsaved)
   const markSaved = useAnnotationSaveStatusStore((state) => state.markSaved)
   const {
-    getCuboids,
+    getSnapshot,
     getFileName,
     onPersistError,
     persistAnnotations,
     shouldSkipPersist,
-    subscribeCuboids,
+    subscribeSnapshot,
   } = options
 
   useEffect(() => {
     const unbind = bindAnnotationAutosave({
       getFileName,
-      getCuboids,
-      subscribeCuboids,
+      getSnapshot,
+      subscribeSnapshot,
       persistAnnotations,
       onUnsaved: markUnsaved,
       onSaved: markSaved,
@@ -44,13 +42,13 @@ export function useAnnotationAutosave(options: UseAnnotationAutosaveOptions): vo
 
     return unbind
   }, [
-    getCuboids,
+    getSnapshot,
     getFileName,
     markSaved,
     markUnsaved,
     onPersistError,
     persistAnnotations,
     shouldSkipPersist,
-    subscribeCuboids,
+    subscribeSnapshot,
   ])
 }

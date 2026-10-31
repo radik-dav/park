@@ -26,8 +26,8 @@ describe('bindAnnotationAutosave', () => {
 
     const unbind = bindAnnotationAutosave({
       getFileName: () => 'scene.pcd',
-      getCuboids: () => cuboids,
-      subscribeCuboids: (listener) => {
+      getSnapshot: () => cuboids,
+      subscribeSnapshot: (listener) => {
         listeners.add(listener)
         return () => {
           listeners.delete(listener)
@@ -61,8 +61,8 @@ describe('bindAnnotationAutosave', () => {
 
     const unbind = bindAnnotationAutosave({
       getFileName: () => 'scene.pcd',
-      getCuboids: () => cuboids,
-      subscribeCuboids: (listener) => {
+      getSnapshot: () => cuboids,
+      subscribeSnapshot: (listener) => {
         listeners.add(listener)
         return () => {
           listeners.delete(listener)
@@ -93,8 +93,8 @@ describe('bindAnnotationAutosave', () => {
 
     bindAnnotationAutosave({
       getFileName: () => null,
-      getCuboids: () => [sampleCuboid],
-      subscribeCuboids: (listener) => {
+      getSnapshot: () => [sampleCuboid],
+      subscribeSnapshot: (listener) => {
         listeners.add(listener)
         return () => {
           listeners.delete(listener)
@@ -110,5 +110,43 @@ describe('bindAnnotationAutosave', () => {
     })
 
     expect(persistAnnotations).not.toHaveBeenCalled()
+  })
+
+  it('сохраняет generic image snapshot и игнорирует новый reference с тем же JSON', async () => {
+    let snapshot = { objects: [] as readonly string[], tags: [] as readonly string[] }
+    const listeners = new Set<() => void>()
+    const persistAnnotations = vi.fn().mockResolvedValue(undefined)
+
+    bindAnnotationAutosave({
+      getFileName: () => 'scene.png',
+      getSnapshot: () => snapshot,
+      subscribeSnapshot: (listener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      persistAnnotations,
+      onUnsaved: vi.fn(),
+      onSaved: vi.fn(),
+    })
+
+    listeners.forEach((listener) => {
+      listener()
+    })
+    expect(persistAnnotations).not.toHaveBeenCalled()
+
+    snapshot = { ...snapshot }
+    listeners.forEach((listener) => {
+      listener()
+    })
+    expect(persistAnnotations).not.toHaveBeenCalled()
+
+    snapshot = { objects: ['rect'], tags: ['road'] }
+    listeners.forEach((listener) => {
+      listener()
+    })
+    expect(persistAnnotations).toHaveBeenCalledWith('scene.png', snapshot)
+    await flushMicrotasks()
   })
 })

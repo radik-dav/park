@@ -13,18 +13,21 @@ describe('applySceneImport session lifecycle', () => {
     overviewPositions: new Float32Array(0),
   }
 
-  it('при успешном импорте сбрасывает cuboid и устанавливает сцену', () => {
+  it('при успешном импорте сбрасывает 2D/3D-разметку и устанавливает сцену', () => {
     const resetCuboidMarkup = vi.fn()
+    const resetImageMarkup = vi.fn()
     const setScene = vi.fn()
     const clearScene = vi.fn()
 
     void applySuccessfulSceneImport(scene, 'scan.pcd', {
       resetCuboidMarkup,
+      resetImageMarkup,
       setScene,
       clearScene,
     })
 
     expect(resetCuboidMarkup).toHaveBeenCalledTimes(1)
+    expect(resetImageMarkup).toHaveBeenCalledTimes(1)
     expect(setScene).toHaveBeenCalledWith(scene, 'scan.pcd')
     expect(clearScene).not.toHaveBeenCalled()
   })
@@ -34,6 +37,7 @@ describe('applySceneImport session lifecycle', () => {
 
     void applySuccessfulSceneImport(scene, 'scan.pcd', {
       resetCuboidMarkup: vi.fn(),
+      resetImageMarkup: vi.fn(),
       setScene: vi.fn(),
       clearScene: vi.fn(),
       restoreAnnotationsForScene,
@@ -42,18 +46,21 @@ describe('applySceneImport session lifecycle', () => {
     expect(restoreAnnotationsForScene).toHaveBeenCalledWith('scan.pcd')
   })
 
-  it('при ошибке импорта сбрасывает cuboid и очищает сцену', () => {
+  it('при ошибке импорта сбрасывает 2D/3D-разметку и очищает сцену', () => {
     const resetCuboidMarkup = vi.fn()
+    const resetImageMarkup = vi.fn()
     const setScene = vi.fn()
     const clearScene = vi.fn()
 
     applyFailedSceneImport({
       resetCuboidMarkup,
+      resetImageMarkup,
       setScene,
       clearScene,
     })
 
     expect(resetCuboidMarkup).toHaveBeenCalledTimes(1)
+    expect(resetImageMarkup).toHaveBeenCalledTimes(1)
     expect(clearScene).toHaveBeenCalledTimes(1)
     expect(setScene).not.toHaveBeenCalled()
   })
@@ -93,6 +100,7 @@ describe('applySceneImport (stores)', () => {
       resetCuboidMarkup: () => {
         useCuboidAnnotationStore.getState().clearAll()
       },
+      resetImageMarkup: vi.fn(),
       setScene: (scene, fileName) => {
         usePointCloudViewerStore.getState().setScene(scene, fileName)
       },

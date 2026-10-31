@@ -5,20 +5,80 @@ import type { ImageSceneData } from '@/entities/scene'
 import {
   createFitTransform,
   panTransform,
+  screenToWorld,
   zoomTransformAt,
   type ImageTransform,
+  type Point2D,
 } from '../lib/image-transform'
+
+export interface ImageWorldPointerEvent {
+  readonly point: Point2D
+  readonly screenPoint: Point2D
+  readonly button: number
+  readonly pointerId: number
+}
 
 export interface ImageViewerProps {
   scene: ImageSceneData
   fileName: string
-  /** Шов для слоя форм #121: callback рисуется поверх изображения в world-координатах. */
   renderOverlay?:
     ((context: CanvasRenderingContext2D, transform: ImageTransform) => void) | undefined
+  overlayRevision?: number | undefined
+  onWorldPointerDown?: ((event: ImageWorldPointerEvent) => void) | undefined
+  onWorldPointerMove?: ((event: ImageWorldPointerEvent) => void) | undefined
+  onWorldPointerUp?: ((event: ImageWorldPointerEvent) => void) | undefined
+  onWorldPointerCancel?: (() => void) | undefined
 }
 
-export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps): ReactElement {
+interface WorldPointerCallbacks {
+  readonly onWorldPointerDown: ImageViewerProps['onWorldPointerDown']
+  readonly onWorldPointerMove: ImageViewerProps['onWorldPointerMove']
+  readonly onWorldPointerUp: ImageViewerProps['onWorldPointerUp']
+  readonly onWorldPointerCancel: ImageViewerProps['onWorldPointerCancel']
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  )
+}
+
+export function ImageViewer({
+  scene,
+  fileName,
+  renderOverlay,
+  overlayRevision = 0,
+  onWorldPointerDown,
+  onWorldPointerMove,
+  onWorldPointerUp,
+  onWorldPointerCancel,
+}: ImageViewerProps): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const renderOverlayRef = useRef(renderOverlay)
+  const callbacksRef = useRef<WorldPointerCallbacks>({
+    onWorldPointerDown,
+    onWorldPointerMove,
+    onWorldPointerUp,
+    onWorldPointerCancel,
+  })
+  const scheduleDrawRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    renderOverlayRef.current = renderOverlay
+    callbacksRef.current = {
+      onWorldPointerDown,
+      onWorldPointerMove,
+      onWorldPointerUp,
+      onWorldPointerCancel,
+    }
+  }, [
+    renderOverlay,
+    onWorldPointerDown,
+    onWorldPointerMove,
+    onWorldPointerUp,
+    onWorldPointerCancel,
+  ])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -34,8 +94,10 @@ export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps
     let viewportHeight = 0
     let transform: ImageTransform = { scale: 1, offsetX: 0, offsetY: 0 }
     let frameId: number | null = null
-    let dragPointerId: number | null = null
+    let activePointerId: number | null = null
+    let interaction: 'pan' | 'editor' | null = null
     let previousPointer = { x: 0, y: 0 }
+    let spacePressed = false
 
     const draw = (): void => {
       frameId = null
@@ -54,12 +116,13 @@ export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps
       context.scale(transform.scale, transform.scale)
       context.imageSmoothingEnabled = true
       context.drawImage(scene.image, 0, 0, scene.width, scene.height)
-      renderOverlay?.(context, transform)
+      renderOverlayRef.current?.(context, transform)
     }
 
     const scheduleDraw = (): void => {
       frameId ??= requestAnimationFrame(draw)
     }
+    scheduleDrawRef.current = scheduleDraw
 
     const resize = (): void => {
       const rect = canvas.getBoundingClientRect()
@@ -77,6 +140,23 @@ export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps
       scheduleDraw()
     }
 
+    const pointerEvent = (event: PointerEvent): ImageWorldPointerEvent => {
+      const rect = canvas.getBoundingClientRect()
+      const screenPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+      return {
+        point: screenToWorld(transform, screenPoint),
+        screenPoint,
+        button: event.button,
+        pointerId: event.pointerId,
+      }
+    }
+
+    const releasePointer = (pointerId: number): void => {
+      if (canvas.hasPointerCapture(pointerId)) {
+        canvas.releasePointerCapture(pointerId)
+      }
+    }
+
     const handleWheel = (event: WheelEvent): void => {
       event.preventDefault()
       const rect = canvas.getBoundingClientRect()
@@ -89,37 +169,73 @@ export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps
     }
 
     const handlePointerDown = (event: PointerEvent): void => {
-      if (event.button !== 0) {
+      if (activePointerId !== null || (event.button !== 0 && event.button !== 1)) {
         return
       }
-      dragPointerId = event.pointerId
+      event.preventDefault()
+      activePointerId = event.pointerId
+      interaction = event.button === 1 || spacePressed ? 'pan' : 'editor'
       previousPointer = { x: event.clientX, y: event.clientY }
       canvas.setPointerCapture(event.pointerId)
-      canvas.style.cursor = 'grabbing'
+      if (interaction === 'pan') {
+        canvas.style.cursor = 'grabbing'
+      } else {
+        callbacksRef.current.onWorldPointerDown?.(pointerEvent(event))
+      }
     }
 
     const handlePointerMove = (event: PointerEvent): void => {
-      if (dragPointerId !== event.pointerId) {
+      if (activePointerId !== event.pointerId) {
         return
       }
-      transform = panTransform(
-        transform,
-        event.clientX - previousPointer.x,
-        event.clientY - previousPointer.y
-      )
-      previousPointer = { x: event.clientX, y: event.clientY }
-      scheduleDraw()
+      if (interaction === 'pan') {
+        transform = panTransform(
+          transform,
+          event.clientX - previousPointer.x,
+          event.clientY - previousPointer.y
+        )
+        previousPointer = { x: event.clientX, y: event.clientY }
+        scheduleDraw()
+      } else {
+        callbacksRef.current.onWorldPointerMove?.(pointerEvent(event))
+      }
     }
 
     const handlePointerUp = (event: PointerEvent): void => {
-      if (dragPointerId !== event.pointerId) {
+      if (activePointerId !== event.pointerId) {
         return
       }
-      dragPointerId = null
-      if (canvas.hasPointerCapture(event.pointerId)) {
-        canvas.releasePointerCapture(event.pointerId)
+      if (interaction === 'editor') {
+        callbacksRef.current.onWorldPointerUp?.(pointerEvent(event))
       }
+      activePointerId = null
+      interaction = null
+      releasePointer(event.pointerId)
       canvas.style.cursor = 'grab'
+    }
+
+    const handlePointerCancel = (event: PointerEvent): void => {
+      if (activePointerId !== event.pointerId) {
+        return
+      }
+      if (interaction === 'editor') {
+        callbacksRef.current.onWorldPointerCancel?.()
+      }
+      activePointerId = null
+      interaction = null
+      releasePointer(event.pointerId)
+      canvas.style.cursor = 'grab'
+    }
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.code === 'Space' && !isTypingTarget(event.target)) {
+        spacePressed = true
+      }
+    }
+    const handleKeyUp = (event: KeyboardEvent): void => {
+      if (event.code === 'Space') {
+        spacePressed = false
+      }
     }
 
     const resizeObserver = new ResizeObserver(resize)
@@ -128,7 +244,9 @@ export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps
     canvas.addEventListener('pointerdown', handlePointerDown)
     canvas.addEventListener('pointermove', handlePointerMove)
     canvas.addEventListener('pointerup', handlePointerUp)
-    canvas.addEventListener('pointercancel', handlePointerUp)
+    canvas.addEventListener('pointercancel', handlePointerCancel)
+    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
     canvas.style.cursor = 'grab'
     resize()
 
@@ -138,12 +256,22 @@ export function ImageViewer({ scene, fileName, renderOverlay }: ImageViewerProps
       canvas.removeEventListener('pointerdown', handlePointerDown)
       canvas.removeEventListener('pointermove', handlePointerMove)
       canvas.removeEventListener('pointerup', handlePointerUp)
-      canvas.removeEventListener('pointercancel', handlePointerUp)
+      canvas.removeEventListener('pointercancel', handlePointerCancel)
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+      if (activePointerId !== null) {
+        releasePointer(activePointerId)
+      }
       if (frameId !== null) {
         cancelAnimationFrame(frameId)
       }
+      scheduleDrawRef.current = null
     }
-  }, [scene, renderOverlay])
+  }, [scene])
+
+  useEffect(() => {
+    scheduleDrawRef.current?.()
+  }, [overlayRevision, renderOverlay])
 
   return (
     <div className="relative h-full min-h-[320px] w-full overflow-hidden bg-base">
