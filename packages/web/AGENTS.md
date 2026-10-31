@@ -20,11 +20,11 @@ src/
   main.tsx      # корневой App: переключение экранов library/editor + compose app-shell
   shared/       # ui/ (примитивы дизайн-системы), wasm/ (point-cloud-parser), model/ (app-view-store),
                 # api/ (base-url: базовый URL backend — единственная точка)
-  entities/     # annotation (документ v1/v2 + миграция), annotation-class (справочник классов),
+  entities/     # annotation (документ v1/v2 + миграция, image-типы), annotation-class (справочник классов),
                 # cuboid-annotation, point-cloud, scene
-  features/     # import-point-cloud, autosave-annotations, export-annotation, keyboard-shortcuts,
+  features/     # import-point-cloud (сцены 2D/3D), autosave-annotations, export-annotation, keyboard-shortcuts,
                 # scene-library, open-scene, delete-scene, theme, import-from-huggingface
-  widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, image-viewer, scene-library
+  widgets/      # app-shell, point-cloud-viewer, cuboid-annotation, image-viewer (Canvas-редактор), scene-library
 ```
 
 Импорты только вниз: `widgets → features → entities → shared`. Слоёв `app/`/`pages/` нет
@@ -51,11 +51,12 @@ src/
 - `widgets/point-cloud-viewer/` — Three.js viewer на весь экран (`OrbitControls`, `Points`+`BufferGeometry`, градиент по Z, `ResizeObserver`) + плавающий ViewerToolbar. Обзорный LOD (ADR-024): рендер `overviewPositions` при наличии, выбор буфера/масштаба точки — `lib/build-lod-view.ts`; пикинг/измерение — по полным данным через скрытый `THREE.Points` (visible=false, на GPU не загружается)
 - `widgets/image-viewer/` — 2D-просмотр image-сцен (issue #120): Canvas-viewer (`ui/image-viewer.tsx`, трансформы пан/зум — `lib/image-transform.ts`) + `image-annotation-sidebar`; аннотации image-сцен хранятся в документе v2 (`scene.sourceImage`)
 - `widgets/cuboid-annotation/` — сайдбар: список, свойства, `TransformControls` (translate/rotate/scale)
+- `widgets/image-viewer/` — Canvas image viewer и 2D-редактор (ADR-027): rect/polygon/polyline/point, чистые geometry/hit-testing, отдельная история и runtime-store, toolbar, sidebar с классами и тегами; pan/zoom и draft не входят в snapshot
 - `features/scene-library/` — API `/api/scenes` + стор списка сцен
 - `features/open-scene/` — открытие сцены из библиотеки: local-file — строгое сопоставление имени файла; huggingface — облако с `GET /api/scenes/{id}/cloud` (ADR-014)
 - `features/delete-scene/` — удаление сцены с подтверждением
 - `features/import-from-huggingface/` — диалог импорта с HF (поиск → дерево → SSE-прогресс, ADR-013/014); отмена = AbortController
-- `features/import-point-cloud/` — hook `use-point-cloud-file-import` + overlay поверх viewer (и поверх открытой сцены при повторном импорте), валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`); этапный прогресс («Чтение файла… N%» → «Обработка облака точек…») и кнопка «Отмена» (worker-парсинг, ADR-023)
+- `features/import-point-cloud/` — импорт point-cloud и image-сцен + overlay поверх viewer (и поверх открытой сцены при повторном импорте), валидация расширений (`.pcd`, `.ply`, `.las`, `.laz`, `.jpg`, `.jpeg`, `.png`, `.webp`); этапный прогресс и отмена для worker-парсинга облаков (ADR-023)
 - `features/autosave-annotations/` — debounce-автосейв v2 через HTTP API, статусы, restore v1/v2 с миграцией в памяти при импорте сцены (с авто-регистрацией классов из документа, ADR-015)
 - `features/annotation-classes/` — справочник классов (CRUD `/api/classes`, ClassSelect, менеджер классов, палитра/slugify, ADR-015)
 - `features/camera-presets/` — пресеты камеры (стор-команд top/front/side, кнопки шапки, ADR-018)
@@ -76,7 +77,8 @@ src/
 ## Stores (Zustand, один на домен)
 
 - `usePointCloudViewerStore` — widgets/point-cloud-viewer/model/
-- `useCuboidAnnotationStore` — widgets/cuboid-annotation/model/
+- `useCuboidAnnotationStore` — widgets/cuboid-annotation/model/ (3D-история через общие snapshot-примитивы)
+- `useImageAnnotationStore` — widgets/image-viewer/model/ (2D objects/tags, draft/selection, отдельная история)
 - `useAnnotationSaveStatusStore` — features/autosave-annotations/model/
 - `useAnnotationClassesStore` — features/annotation-classes/model/ (справочник классов, оптимистичный CRUD)
 - `useSceneLibraryStore` — features/scene-library/model/ (список реестра)
