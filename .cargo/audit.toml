@@ -1,0 +1,10 @@
+# Конфигурация cargo-audit (читается из корня репозитория при запуске `cargo audit`).
+[advisories]
+ignore = [
+    # RUSTSEC-2023-0071 (rsa, Marvin Attack): фикса нет вообще (RustCrypto/RSA#626).
+    # rsa достижим только через sqlx-mysql, а sqlx-mysql недостижим из графа сборки
+    # workspace (cargo tree -i rsa пуст) — запись-сирота в Cargo.lock, в артефакты
+    # не попадает. Убрать игнор при естественной регенерации lockfile или появлении
+    # фикса в rsa.
+    "RUSTSEC-2023-0071",
+]
