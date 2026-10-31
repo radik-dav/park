@@ -231,6 +231,36 @@ describe('ImageEditor interactions', () => {
     expect(useImageAnnotationStore.getState().undoStack).toHaveLength(0)
   })
 
+  it('Escape во время drag поглощается редактором раньше глобальных хоткеев', () => {
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    // Эмуляция use-annotation-keyboard-shortcuts (image): bubble-фаза, снимает selection.
+    // Регистрируется до монтирования редактора — как хук в шелле приложения.
+    const globalShortcuts = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        useImageAnnotationStore.getState().selectObject(null)
+      }
+    }
+    window.addEventListener('keydown', globalShortcuts)
+
+    try {
+      const canvas = renderEditor()
+      fireEvent.pointerDown(canvas, { pointerId: 8, button: 0, clientX: 20, clientY: 20 })
+      fireEvent.pointerMove(canvas, { pointerId: 8, clientX: 60, clientY: 60 })
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      fireEvent.pointerUp(canvas, { pointerId: 8, button: 0, clientX: 60, clientY: 60 })
+
+      expect(useImageAnnotationStore.getState().objects[0]?.shape).toEqual(rectShape)
+      expect(useImageAnnotationStore.getState().selectedId).toBe('rect')
+      expect(useImageAnnotationStore.getState().undoStack).toHaveLength(0)
+    } finally {
+      window.removeEventListener('keydown', globalShortcuts)
+    }
+  })
+
   it('создаёт point одним кликом и снимает selection кликом по пустому месту', () => {
     useImageAnnotationStore.getState().setTool('point')
     const canvas = renderEditor()

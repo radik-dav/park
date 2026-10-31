@@ -222,9 +222,12 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
       event.stopImmediatePropagation()
       handlePointerCancel()
     }
-    window.addEventListener('keydown', handleEscape)
+    // Capture-фаза: Escape во время drag обязан дойти до редактора раньше
+    // глобальных хоткеев (снятие выделения в use-annotation-keyboard-shortcuts),
+    // иначе drag отменится, а selection сбросится.
+    window.addEventListener('keydown', handleEscape, { capture: true })
     return () => {
-      window.removeEventListener('keydown', handleEscape)
+      window.removeEventListener('keydown', handleEscape, { capture: true })
     }
   }, [handlePointerCancel])
 
