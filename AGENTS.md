@@ -8,7 +8,7 @@
 Нейминг `@pca/*`, `pca-api`/`pca-wasm`, `PCA_*`-env, `pca.db`, `pca.auth.token` — осознанно сохранённые legacy-идентификаторы (ребрендинг #135 не переименовывал контракты); новые идентификаторы именуем под ПАРК, старые не трогаем без отдельного решения.
 Обмен аннотациями — JSON по схеме v2 (запись): `docs/annotation-schema-v2.md` + `docs/schemas/pca-annotation.v2.schema.json`; схема v1 поддерживается для чтения.
 
-## Скиллы (процедуры)
+## Скиллы, агенты, правила, хуки
 
 Многошаговые повторяющиеся процедуры закодированы как скиллы в `.agents/skills/<name>/SKILL.md` — читать перед соответствующей работой:
 
@@ -16,6 +16,14 @@
 - `park-perf-benchmark` — perf-замеры по протоколу #108.
 - `park-pr-workflow` — issue → ветка → agent:check → PR.
 - `park-schema-change` — правка схемы аннотаций v2 (сквозной чек-лист).
+
+Сабагенты (роли для делегирования) — `.agents/agents/<name>.md`:
+
+- `reviewer` — обязательное ревью свежим взглядом перед merge (находки Critical/Important/Minor, без правок кода).
+- `release-manager` — исполняет скилл park-release.
+- `perf-runner` — исполняет скилл park-perf-benchmark.
+
+Правила для IDE (Cursor) — `.cursor/rules/*.mdc` (ядро, web, rust, CI); хуки Codex — `.cursor/hooks.json` + `.cursor/hooks/` (гард деструктивных команд и push в main: запрос подтверждения). Git-хук `.husky/commit-msg` валидирует формат сообщений (`#<issue> …` / `docs: …`).
 
 ## Quick Start
 
