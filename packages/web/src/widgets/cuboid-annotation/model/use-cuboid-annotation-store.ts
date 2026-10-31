@@ -1,4 +1,5 @@
 import type { CuboidAnnotation, EulerRadiansTuple, Vec3Tuple } from '@/entities/cuboid-annotation'
+import { recordHistory, redoHistory, undoHistory, type HistoryEntry } from '@/shared/lib/history'
 import { create } from 'zustand'
 
 import { computeDuplicateOffset } from '../lib/compute-duplicate-offset'
@@ -15,20 +16,19 @@ const COALESCE_WINDOW_MS = 800
 
 type HistoryChangeKind = 'structural' | 'transform' | 'class'
 
-interface CuboidHistoryEntry {
-  /** Снимок cuboids ДО изменения. */
-  cuboids: CuboidAnnotation[]
+interface CuboidHistoryMeta {
   kind: HistoryChangeKind
   cuboidId: string | null
-  savedAt: number
 }
 
+type CuboidHistoryEntry = HistoryEntry<readonly CuboidAnnotation[], CuboidHistoryMeta>
+
 interface CuboidAnnotationWidgetState {
-  cuboids: CuboidAnnotation[]
+  cuboids: readonly CuboidAnnotation[]
   selectedId: string | null
   transformMode: TransformControlMode
-  undoStack: CuboidHistoryEntry[]
-  redoStack: CuboidHistoryEntry[]
+  undoStack: readonly CuboidHistoryEntry[]
+  redoStack: readonly CuboidHistoryEntry[]
   addCuboid: (
     cuboid: Omit<CuboidAnnotation, 'id'> & Partial<Pick<CuboidAnnotation, 'id'>>
   ) => string
@@ -66,26 +66,27 @@ function cloneCuboids(cuboids: readonly CuboidAnnotation[]): CuboidAnnotation[] 
 }
 
 function pushHistoryEntry(
-  stack: CuboidHistoryEntry[],
+  stack: readonly CuboidHistoryEntry[],
   previousCuboids: readonly CuboidAnnotation[],
   kind: HistoryChangeKind,
   cuboidId: string | null,
   lastEntry: CuboidHistoryEntry | undefined
-): CuboidHistoryEntry[] {
+): readonly CuboidHistoryEntry[] {
   const now = Date.now()
-  const coalesceWithPrevious =
-    lastEntry?.kind === kind &&
-    lastEntry.cuboidId === cuboidId &&
-    kind !== 'structural' &&
-    now - lastEntry.savedAt <= COALESCE_WINDOW_MS
-
-  // Склейка: pre-state уже лежит в предыдущей записи, новую не добавляем.
-  if (coalesceWithPrevious) {
-    return stack
-  }
-
-  const next = [...stack, { cuboids: cloneCuboids(previousCuboids), kind, cuboidId, savedAt: now }]
-  return next.length > HISTORY_LIMIT ? next.slice(next.length - HISTORY_LIMIT) : next
+  return recordHistory({
+    stacks: { undo: stack, redo: [] },
+    snapshot: previousCuboids,
+    meta: { kind, cuboidId },
+    clone: cloneCuboids,
+    now,
+    limit: HISTORY_LIMIT,
+    coalesce: (previous, next) =>
+      lastEntry !== undefined &&
+      previous.kind === next.kind &&
+      previous.cuboidId === next.cuboidId &&
+      next.kind !== 'structural' &&
+      now - lastEntry.savedAt <= COALESCE_WINDOW_MS,
+  }).undo
 }
 
 export const useCuboidAnnotationStore = create<CuboidAnnotationWidgetState>((set, get) => ({
@@ -216,55 +217,37 @@ export const useCuboidAnnotationStore = create<CuboidAnnotationWidgetState>((set
 
   undo: () => {
     const { undoStack, redoStack, cuboids, selectedId } = get()
-    const entry = undoStack[undoStack.length - 1]
-    if (entry === undefined) {
+    const result = undoHistory({ undo: undoStack, redo: redoStack }, cuboids, cloneCuboids)
+    if (result === null) {
       return
     }
 
-    const restoredCuboids = cloneCuboids(entry.cuboids)
     const restoredSelection =
-      selectedId !== null && restoredCuboids.some((c) => c.id === selectedId) ? selectedId : null
+      selectedId !== null && result.snapshot.some((c) => c.id === selectedId) ? selectedId : null
 
     set({
-      cuboids: restoredCuboids,
+      cuboids: result.snapshot,
       selectedId: restoredSelection,
-      undoStack: undoStack.slice(0, -1),
-      redoStack: [
-        ...redoStack,
-        {
-          cuboids: cloneCuboids(cuboids),
-          kind: entry.kind,
-          cuboidId: entry.cuboidId,
-          savedAt: Date.now(),
-        },
-      ],
+      undoStack: result.stacks.undo,
+      redoStack: result.stacks.redo,
     })
   },
 
   redo: () => {
-    const { redoStack, cuboids, selectedId } = get()
-    const entry = redoStack[redoStack.length - 1]
-    if (entry === undefined) {
+    const { undoStack, redoStack, cuboids, selectedId } = get()
+    const result = redoHistory({ undo: undoStack, redo: redoStack }, cuboids, cloneCuboids)
+    if (result === null) {
       return
     }
 
-    const restoredCuboids = cloneCuboids(entry.cuboids)
     const restoredSelection =
-      selectedId !== null && restoredCuboids.some((c) => c.id === selectedId) ? selectedId : null
+      selectedId !== null && result.snapshot.some((c) => c.id === selectedId) ? selectedId : null
 
     set({
-      cuboids: restoredCuboids,
+      cuboids: result.snapshot,
       selectedId: restoredSelection,
-      redoStack: redoStack.slice(0, -1),
-      undoStack: [
-        ...get().undoStack,
-        {
-          cuboids: cloneCuboids(cuboids),
-          kind: entry.kind,
-          cuboidId: entry.cuboidId,
-          savedAt: Date.now(),
-        },
-      ],
+      undoStack: result.stacks.undo,
+      redoStack: result.stacks.redo,
     })
   },
 

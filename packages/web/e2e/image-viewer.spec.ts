@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { expect, test, type Page } from '@playwright/test'
 
 // 2×1 PNG создаётся прямо в тесте.
@@ -5,6 +7,39 @@ const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADElEQVR4nGP8zwACAAYIAQFazwZIAAAAAElFTkSuQmCC',
   'base64'
 )
+
+async function login(page: Page): Promise<void> {
+  await page.goto('/')
+  await page.getByLabel('Имя пользователя').fill('owner')
+  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByRole('button', { name: 'Войти' }).click()
+  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
+}
+
+async function importNewImage(page: Page, fileName: string): Promise<void> {
+  const initialSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/annotations') && response.request().method() === 'POST'
+  )
+  await page.locator('#point-cloud-file-input').setInputFiles({
+    name: fileName,
+    mimeType: 'image/png',
+    buffer: png,
+  })
+  expect((await initialSave).status()).toBe(200)
+  await expect(page.getByRole('img', { name: `Сцена ${fileName}` })).toBeVisible()
+}
+
+async function createAndSelectClass(page: Page, label: string): Promise<void> {
+  await page.getByRole('button', { name: 'Классы…' }).click()
+  await page.getByRole('button', { name: '+ Добавить класс' }).click()
+  await page.getByLabel('Название нового класса').fill(label)
+  await page.getByRole('button', { name: 'Создать', exact: true }).click()
+  await expect(page.getByLabel(`Название класса ${label.toLowerCase()}`)).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await page.getByLabel('Класс новых объектов').click()
+  await page.getByRole('option', { name: label, exact: true }).click()
+}
 
 test('импорт изображения открывает Canvas viewer', async ({ page }) => {
   await page.goto('/')
@@ -47,11 +82,13 @@ test('импорт изображения открывает Canvas viewer', asy
     throw new Error('Canvas viewer недоступен для панорамирования')
   }
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await page.keyboard.down('Space')
   await page.mouse.down()
   await page.mouse.move(bounds.x + bounds.width / 2 + 40, bounds.y + bounds.height / 2 + 20, {
     steps: 5,
   })
   await page.mouse.up()
+  await page.keyboard.up('Space')
   await expect
     .poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL()))
     .not.toBe(beforePan)
@@ -191,4 +228,161 @@ test('ошибка загрузки image-документа запрещает 
 
   await expect(page.getByText('Не удалось загрузить аннотации сцены').first()).toBeVisible()
   expect(saveRequests).toBe(0)
+})
+
+test('rect сохраняется и восстанавливается после reload', async ({ page }) => {
+  await login(page)
+  await importNewImage(page, 'rect.png')
+  await createAndSelectClass(page, 'rect-class')
+  await page.getByRole('button', { name: 'Прямоугольник (R)' }).click()
+
+  const canvas = page.getByRole('img', { name: 'Сцена rect.png' })
+  const bounds = await canvas.boundingBox()
+  if (bounds === null) {
+    throw new Error('Canvas недоступен')
+  }
+  const centerX = bounds.x + bounds.width / 2
+  const centerY = bounds.y + bounds.height / 2
+  const save = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/annotations') && response.request().method() === 'POST'
+  )
+  await page.mouse.move(centerX - 60, centerY - 50)
+  await page.mouse.down()
+  await page.mouse.move(centerX + 60, centerY + 50, { steps: 6 })
+  await page.mouse.up()
+  expect((await save).status()).toBe(200)
+  await expect(page.getByText('Объекты (1)')).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Открыть сцену rect.png' }).click()
+  await page.locator('#point-cloud-file-input').setInputFiles({
+    name: 'rect.png',
+    mimeType: 'image/png',
+    buffer: png,
+  })
+  await expect(page.getByText('Объекты (1)')).toBeVisible()
+})
+
+test('polygon завершается Enter, undo/redo сохраняют три вершины без duplicate tail', async ({
+  page,
+}) => {
+  await login(page)
+  await importNewImage(page, 'polygon.png')
+  await createAndSelectClass(page, 'polygon-class')
+  await page.getByRole('button', { name: 'Полигон (P)' }).click()
+
+  const canvas = page.getByRole('img', { name: 'Сцена polygon.png' })
+  const bounds = await canvas.boundingBox()
+  if (bounds === null) {
+    throw new Error('Canvas недоступен')
+  }
+  const centerX = bounds.x + bounds.width / 2
+  const centerY = bounds.y + bounds.height / 2
+  await page.mouse.click(centerX - 30, centerY - 20)
+  await page.mouse.click(centerX + 30, centerY - 20)
+  await page.mouse.click(centerX, centerY + 20)
+  const createSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/annotations') && response.request().method() === 'POST'
+  )
+  await page.keyboard.press('Enter')
+  expect((await createSave).status()).toBe(200)
+  await expect(page.getByText('Объекты (1)')).toBeVisible()
+
+  const undoSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/annotations') && response.request().method() === 'POST'
+  )
+  await page.getByRole('button', { name: 'Отменить (Ctrl+Z)' }).click()
+  expect((await undoSave).status()).toBe(200)
+  await expect(page.getByText('Объекты (0)')).toBeVisible()
+
+  const redoSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/annotations') && response.request().method() === 'POST'
+  )
+  await page.getByRole('button', { name: 'Повторить (Ctrl+Shift+Z)' }).click()
+  expect((await redoSave).status()).toBe(200)
+  await expect(page.getByText('Объекты (1)')).toBeVisible()
+
+  const document = (await redoSave).request().postDataJSON() as {
+    readonly objects: readonly [
+      {
+        readonly shape: {
+          readonly type: string
+          readonly polygon?: {
+            readonly points: readonly { readonly x: number; readonly y: number }[]
+          }
+        }
+      },
+    ]
+  }
+  const shape = document.objects[0].shape
+  expect(shape.type).toBe('polygon')
+  expect(shape.polygon?.points).toHaveLength(3)
+  expect(
+    new Set(shape.polygon?.points.map((point) => `${String(point.x)}:${String(point.y)}`)).size
+  ).toBe(3)
+})
+
+test('image rect экспортируется в COCO JSON', async ({ page }) => {
+  await login(page)
+  await importNewImage(page, 'coco-export.png')
+  await createAndSelectClass(page, 'coco-class')
+  await page.getByRole('button', { name: 'Прямоугольник (R)' }).click()
+
+  const canvas = page.getByRole('img', { name: 'Сцена coco-export.png' })
+  const bounds = await canvas.boundingBox()
+  if (bounds === null) {
+    throw new Error('Canvas недоступен')
+  }
+  const centerX = bounds.x + bounds.width / 2
+  const centerY = bounds.y + bounds.height / 2
+  await page.mouse.move(centerX - 60, centerY - 50)
+  await page.mouse.down()
+  await page.mouse.move(centerX + 60, centerY + 50, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.getByText('Объекты (1)')).toBeVisible()
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Экспорт COCO' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('coco-export_coco.json')
+  const path = await download.path()
+  const document = JSON.parse(await readFile(path, 'utf8')) as {
+    readonly images: readonly [
+      {
+        readonly id: number
+        readonly file_name: string
+        readonly width: number
+        readonly height: number
+      },
+    ]
+    readonly categories: readonly { readonly id: number; readonly name: string }[]
+    readonly annotations: readonly [
+      {
+        readonly id: number
+        readonly image_id: number
+        readonly category_id: number
+        readonly bbox: readonly [number, number, number, number]
+        readonly area: number
+        readonly iscrowd: number
+      },
+    ]
+  }
+  expect(document.images).toEqual([{ id: 1, file_name: 'coco-export.png', width: 2, height: 1 }])
+  const category = document.categories.find((definition) => definition.name === 'coco-class')
+  expect(category).toBeDefined()
+  expect(document.annotations).toHaveLength(1)
+  const [annotation] = document.annotations
+  expect(annotation).toMatchObject({ id: 1, image_id: 1, category_id: category?.id, iscrowd: 0 })
+  const [x, y, width, height] = annotation.bbox
+  expect(x).toBeGreaterThanOrEqual(0)
+  expect(y).toBeGreaterThanOrEqual(0)
+  expect(width).toBeGreaterThan(0)
+  expect(height).toBeGreaterThan(0)
+  expect(x + width).toBeLessThanOrEqual(2)
+  expect(y + height).toBeLessThanOrEqual(1)
+  expect(annotation.area).toBe(width * height)
 })

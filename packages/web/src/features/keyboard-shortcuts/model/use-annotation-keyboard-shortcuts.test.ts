@@ -24,6 +24,7 @@ function setupHandlers(
 ) {
   return {
     isSceneLoaded: vi.fn(() => true),
+    getSceneKind: vi.fn(() => 'point_cloud' as const),
     addCuboid: vi.fn(),
     removeSelectedCuboid: vi.fn(),
     duplicateSelectedCuboid: vi.fn(),
@@ -32,6 +33,11 @@ function setupHandlers(
     toggleMeasureMode: vi.fn(),
     escapeMeasureMode: vi.fn(() => false),
     clearSelection: vi.fn(),
+    setImageTool: vi.fn(),
+    completeImageDraft: vi.fn(),
+    removeLastImageDraftPoint: vi.fn(),
+    cancelImageDraft: vi.fn(),
+    removeSelectedImage: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
     ...overrides,
@@ -217,5 +223,46 @@ describe('useAnnotationKeyboardShortcuts', () => {
 
     expect(handlers.addCuboid).not.toHaveBeenCalled()
     expect(handlers.setTransformMode).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['v', 'select'],
+    ['r', 'rect'],
+    ['p', 'polygon'],
+    ['l', 'polyline'],
+    ['k', 'point'],
+  ] as const)('image %s выбирает инструмент %s', (key, tool) => {
+    handlers.getSceneKind = vi.fn(() => 'image' as const)
+    act(() => {
+      pressKey(key)
+    })
+
+    expect(handlers.setImageTool).toHaveBeenCalledWith(tool)
+    expect(handlers.setTransformMode).not.toHaveBeenCalled()
+  })
+
+  it('image Enter и Backspace редактируют draft, Delete удаляет объект', () => {
+    handlers.getSceneKind = vi.fn(() => 'image' as const)
+    act(() => {
+      pressKey('Enter')
+      pressKey('Backspace')
+      pressKey('Delete')
+    })
+
+    expect(handlers.completeImageDraft).toHaveBeenCalledTimes(1)
+    expect(handlers.removeLastImageDraftPoint).toHaveBeenCalledTimes(1)
+    expect(handlers.removeSelectedImage).toHaveBeenCalledTimes(1)
+    expect(handlers.removeSelectedCuboid).not.toHaveBeenCalled()
+  })
+
+  it('image Escape отменяет draft, а Ctrl+D не дублирует cuboid', () => {
+    handlers.getSceneKind = vi.fn(() => 'image' as const)
+    act(() => {
+      pressKey('Escape')
+      pressKey('d', undefined, { ctrl: true })
+    })
+
+    expect(handlers.cancelImageDraft).toHaveBeenCalledTimes(1)
+    expect(handlers.duplicateSelectedCuboid).not.toHaveBeenCalled()
   })
 })

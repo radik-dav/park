@@ -1,25 +1,25 @@
-import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
-
-export interface BindAnnotationAutosaveOptions {
-  getFileName: () => string | null
-  getCuboids: () => readonly CuboidAnnotation[]
-  subscribeCuboids: (listener: () => void) => () => void
-  persistAnnotations: (fileName: string, cuboids: readonly CuboidAnnotation[]) => Promise<void>
-  onUnsaved: () => void
-  onSaved: () => void
+export interface BindAnnotationAutosaveOptions<T> {
+  readonly getFileName: () => string | null
+  readonly getSnapshot: () => T
+  readonly subscribeSnapshot: (listener: () => void) => () => void
+  readonly persistAnnotations: (fileName: string, snapshot: T) => Promise<void>
+  readonly onUnsaved: () => void
+  readonly onSaved: () => void
   /** Вызывается при неудачной попытке сохранения (например, backend недоступен). */
-  onError?: (() => void) | undefined
-  shouldSkipPersist?: () => boolean
+  readonly onError?: (() => void) | undefined
+  readonly shouldSkipPersist?: (() => boolean) | undefined
+  readonly serialize?: ((snapshot: T) => string) | undefined
 }
 
-export function bindAnnotationAutosave(options: BindAnnotationAutosaveOptions): () => void {
-  let previousSerialized = serializeCuboids(options.getCuboids())
+export function bindAnnotationAutosave<T>(options: BindAnnotationAutosaveOptions<T>): () => void {
+  const serialize = options.serialize ?? serializeSnapshot
+  let previousSerialized = serialize(options.getSnapshot())
   let isPersisting = false
   let latestRevision = 0
   let queuedPersist: {
-    fileName: string
-    cuboids: readonly CuboidAnnotation[]
-    revision: number
+    readonly fileName: string
+    readonly snapshot: T
+    readonly revision: number
   } | null = null
 
   const flushPersistQueue = (): void => {
@@ -32,7 +32,7 @@ export function bindAnnotationAutosave(options: BindAnnotationAutosaveOptions): 
     isPersisting = true
 
     void options
-      .persistAnnotations(nextPersist.fileName, nextPersist.cuboids)
+      .persistAnnotations(nextPersist.fileName, nextPersist.snapshot)
       .then(() => {
         if (nextPersist.revision === latestRevision) {
           options.onSaved()
@@ -48,10 +48,10 @@ export function bindAnnotationAutosave(options: BindAnnotationAutosaveOptions): 
       })
   }
 
-  return options.subscribeCuboids(() => {
+  return options.subscribeSnapshot(() => {
     const fileName = options.getFileName()
-    const cuboids = options.getCuboids()
-    const nextSerialized = serializeCuboids(cuboids)
+    const snapshot = options.getSnapshot()
+    const nextSerialized = serialize(snapshot)
 
     if (options.shouldSkipPersist?.() === true || nextSerialized === previousSerialized) {
       previousSerialized = nextSerialized
@@ -67,13 +67,13 @@ export function bindAnnotationAutosave(options: BindAnnotationAutosaveOptions): 
     options.onUnsaved()
     queuedPersist = {
       fileName,
-      cuboids,
+      snapshot,
       revision: latestRevision,
     }
     flushPersistQueue()
   })
 }
 
-function serializeCuboids(cuboids: readonly CuboidAnnotation[]): string {
-  return JSON.stringify(cuboids)
+function serializeSnapshot(snapshot: unknown): string {
+  return JSON.stringify(snapshot)
 }

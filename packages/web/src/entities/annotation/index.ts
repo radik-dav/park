@@ -4,6 +4,12 @@ export {
   setRestoredAnnotationDocument,
 } from './model/restored-annotation-document'
 export type {
+  ImageAnnotation,
+  ImageAnnotationShape,
+  ImageAnnotationSnapshot,
+  ImageAnnotationTool,
+} from './model/image-annotation'
+export type {
   AnnotationAttributeValue,
   AnnotationClassDefinition,
   AnnotationClassRef,

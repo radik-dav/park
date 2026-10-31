@@ -4,7 +4,7 @@
 Канонические файлы: этот файл (корень) и `packages/*/AGENTS.md`. Не дублировать содержимое
 в других файлах-инструкциях — они ссылаются сюда.
 
-**ПАРК** — «Платформа аннотирования и разметки контента». Self-hosted: 3D-кубоиды для облаков точек, image-сцены с Canvas-просмотром, две роли (owner/annotator), одна сцена за раз.
+**ПАРК** — «Платформа аннотирования и разметки контента». Self-hosted: 3D-кубоиды для облаков точек, 2D-редактор изображений на Canvas (rect/polygon/polyline/point и теги), две роли (owner/annotator), одна сцена за раз.
 Нейминг `@pca/*`, `pca-api`/`pca-wasm`, `PCA_*`-env, `pca.db`, `pca.auth.token` — осознанно сохранённые legacy-идентификаторы (ребрендинг #135 не переименовывал контракты); новые идентификаторы именуем под ПАРК, старые не трогаем без отдельного решения.
 Обмен аннотациями — JSON по схеме v2 (запись): `docs/annotation-schema-v2.md` + `docs/schemas/pca-annotation.v2.schema.json`; схема v1 поддерживается для чтения.
 
@@ -123,14 +123,14 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 План развития ведётся вехами M5–M11 в GitHub Issues (M1–M4 закрыты):
 
-| Веха                                                             | Тема                                                                                                                                                        |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Веха                                                  | Тема                                                                                                                                                        |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [M5](https://github.com/radik-dav/park/milestone/5)   | Надёжность и качество базы (undo/redo, e2e, релизы) — сделано                                                                                               |
 | [M6](https://github.com/radik-dav/park/milestone/6)   | Сцены и хранение: SQLite (#42), реестр сцен (#43), валидация документов (#44), ревизии (#45) — сделано                                                      |
 | [M7](https://github.com/radik-dav/park/milestone/7)   | Производительность: benchmark (#108), бинарный контракт (#109), worker-парсинг (#110), обзорный LOD (#111) — сделано; остался #116 (progressive refinement) |
 | [M8](https://github.com/radik-dav/park/milestone/8)   | Импорт с HuggingFace — сделано: backend #50, SSE #51, UI #52                                                                                                |
 | [M9](https://github.com/radik-dav/park/milestone/9)   | Классы с цветами (#53), экспорт KITTI (#56) и nuScenes (#57) — сделано                                                                                      |
 | [M10](https://github.com/radik-dav/park/milestone/10) | Multi-user (#58), review workflow (#59) — сделано                                                                                                           |
-| [M11](https://github.com/radik-dav/park/milestone/11) | Universal 2D Core: схема v2 + backend (#119), image viewer (#120) — сделано; 2D-формы (#121) и COCO/YOLO (#122) — в работе                                 |
+| [M11](https://github.com/radik-dav/park/milestone/11) | Universal 2D Core: схема v2 + backend (#119), image viewer (#120), 2D-редактор (#121), экспорт COCO/YOLO (#122) — сделано                                   |
 
-Не реализовано сейчас: UI для типов аннотаций кроме cuboid и image-сцен, progressive refinement LOD (#116), OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.
+Не реализовано сейчас: другие модальности и типы аннотаций кроме cuboid и image rect/polygon/polyline/point/tags, progressive refinement LOD (#116), OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.

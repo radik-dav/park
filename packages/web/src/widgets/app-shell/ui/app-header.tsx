@@ -9,17 +9,21 @@ import {
 } from 'lucide-react'
 import type { ReactElement } from 'react'
 
+import { useAnnotationClassesStore } from '@/features/annotation-classes'
 import { useAuthStore } from '@/features/auth'
 import { ReviewControls } from '@/features/review-workflow'
 import { ExportAnnotationButton } from '@/features/export-annotation'
+import { ExportCocoButton } from '@/features/export-coco'
 import { ExportKittiButton } from '@/features/export-kitti'
 import { ExportNuscenesButton } from '@/features/export-nuscenes'
+import { ExportYoloButton } from '@/features/export-yolo'
 import { CameraPresetButtons } from '@/features/camera-presets'
 import { MeasureDistanceButton } from '@/features/measure-distance'
 import { ThemeToggleButton } from '@/features/theme'
 import { IconButton } from '@/shared/ui/icon-button'
 import { ToolbarDivider } from '@/shared/ui/toolbar'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
+import { useImageAnnotationStore } from '@/widgets/image-viewer'
 import { usePointCloudViewerStore } from '@/widgets/point-cloud-viewer'
 
 export interface AppHeaderProps {
@@ -36,11 +40,23 @@ export function AppHeader({
   onToggleView,
 }: AppHeaderProps): ReactElement {
   const fileName = usePointCloudViewerStore((state) => state.fileName)
-  const sceneKind = usePointCloudViewerStore((state) => state.scene?.kind)
-  const undo = useCuboidAnnotationStore((state) => state.undo)
-  const redo = useCuboidAnnotationStore((state) => state.redo)
-  const canUndo = useCuboidAnnotationStore((state) => state.undoStack.length > 0)
-  const canRedo = useCuboidAnnotationStore((state) => state.redoStack.length > 0)
+  const scene = usePointCloudViewerStore((state) => state.scene)
+  const sceneKind = scene?.kind
+  const classes = useAnnotationClassesStore((state) => state.classes)
+  const undoCuboid = useCuboidAnnotationStore((state) => state.undo)
+  const redoCuboid = useCuboidAnnotationStore((state) => state.redo)
+  const canUndoCuboid = useCuboidAnnotationStore((state) => state.undoStack.length > 0)
+  const canRedoCuboid = useCuboidAnnotationStore((state) => state.redoStack.length > 0)
+  const undoImage = useImageAnnotationStore((state) => state.undo)
+  const redoImage = useImageAnnotationStore((state) => state.redo)
+  const canUndoImage = useImageAnnotationStore((state) => state.undoStack.length > 0)
+  const canRedoImage = useImageAnnotationStore((state) => state.redoStack.length > 0)
+  const imageObjects = useImageAnnotationStore((state) => state.objects)
+  const imageTags = useImageAnnotationStore((state) => state.tags)
+  const undo = sceneKind === 'image' ? undoImage : undoCuboid
+  const redo = sceneKind === 'image' ? redoImage : redoCuboid
+  const canUndo = sceneKind === 'image' ? canUndoImage : canUndoCuboid
+  const canRedo = sceneKind === 'image' ? canRedoImage : canRedoCuboid
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
 
@@ -65,9 +81,35 @@ export function AppHeader({
           )}
         </IconButton>
         <ToolbarDivider />
-        <ExportAnnotationButton />
-        <ExportKittiButton />
-        <ExportNuscenesButton />
+        <ExportAnnotationButton
+          imageSnapshot={
+            sceneKind === 'image' ? { objects: imageObjects, tags: imageTags } : undefined
+          }
+        />
+        {scene?.kind === 'image' && fileName !== null ? (
+          <>
+            <ExportCocoButton
+              fileName={fileName}
+              width={scene.width}
+              height={scene.height}
+              classes={classes}
+              snapshot={{ objects: imageObjects, tags: imageTags }}
+            />
+            <ExportYoloButton
+              fileName={fileName}
+              width={scene.width}
+              height={scene.height}
+              classes={classes}
+              snapshot={{ objects: imageObjects, tags: imageTags }}
+            />
+          </>
+        ) : null}
+        {scene?.kind === 'point_cloud' ? (
+          <>
+            <ExportKittiButton />
+            <ExportNuscenesButton />
+          </>
+        ) : null}
         <ToolbarDivider />
         <IconButton label="Отменить (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
           <Undo2 size={16} aria-hidden="true" />

@@ -37,8 +37,8 @@ describe('autosave integration', () => {
     const persistAnnotations = vi.fn().mockResolvedValue(undefined)
     const unbind = bindAnnotationAutosave({
       getFileName: () => 'edit.pcd',
-      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
-      subscribeCuboids: (listener) =>
+      getSnapshot: () => useCuboidAnnotationStore.getState().cuboids,
+      subscribeSnapshot: (listener) =>
         useCuboidAnnotationStore.subscribe((state, previousState) => {
           if (state.cuboids !== previousState.cuboids) {
             listener()
@@ -74,8 +74,8 @@ describe('autosave integration', () => {
     const persistAnnotations = vi.fn().mockResolvedValue(undefined)
     const unbind = bindAnnotationAutosave({
       getFileName: () => 'reload.pcd',
-      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
-      subscribeCuboids: (listener) =>
+      getSnapshot: () => useCuboidAnnotationStore.getState().cuboids,
+      subscribeSnapshot: (listener) =>
         useCuboidAnnotationStore.subscribe((state, previousState) => {
           if (state.cuboids !== previousState.cuboids) {
             listener()
@@ -114,8 +114,8 @@ describe('autosave integration', () => {
     const persistAnnotations = vi.fn().mockResolvedValue(undefined)
     const unbind = bindAnnotationAutosave({
       getFileName: () => null,
-      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
-      subscribeCuboids: (listener) =>
+      getSnapshot: () => useCuboidAnnotationStore.getState().cuboids,
+      subscribeSnapshot: (listener) =>
         useCuboidAnnotationStore.subscribe((state, previousState) => {
           if (state.cuboids !== previousState.cuboids) {
             listener()
@@ -154,8 +154,8 @@ describe('autosave integration', () => {
 
     const unbind = bindAnnotationAutosave({
       getFileName: () => 'race.pcd',
-      getCuboids: () => useCuboidAnnotationStore.getState().cuboids,
-      subscribeCuboids: (listener) =>
+      getSnapshot: () => useCuboidAnnotationStore.getState().cuboids,
+      subscribeSnapshot: (listener) =>
         useCuboidAnnotationStore.subscribe((state, previousState) => {
           if (state.cuboids !== previousState.cuboids) {
             listener()

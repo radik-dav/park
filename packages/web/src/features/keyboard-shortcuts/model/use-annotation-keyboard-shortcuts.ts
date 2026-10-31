@@ -5,9 +5,12 @@ export type ShortcutTransformMode = 'translate' | 'rotate' | 'scale'
 
 /** Совпадает с CameraPreset из features/camera-presets (без кросс-импорта features). */
 export type ShortcutCameraPreset = 'top' | 'front' | 'side'
+export type ShortcutSceneKind = 'point_cloud' | 'image' | null
+export type ShortcutImageTool = 'select' | 'rect' | 'polygon' | 'polyline' | 'point'
 
 export interface AnnotationShortcutHandlers {
   isSceneLoaded: () => boolean
+  getSceneKind: () => ShortcutSceneKind
   addCuboid: () => void
   removeSelectedCuboid: () => void
   duplicateSelectedCuboid: () => void
@@ -17,6 +20,11 @@ export interface AnnotationShortcutHandlers {
   /** Escape в режиме измерения; true — событие поглощено, clearSelection не нужен. */
   escapeMeasureMode: () => boolean
   clearSelection: () => void
+  setImageTool: (tool: ShortcutImageTool) => void
+  completeImageDraft: () => void
+  removeLastImageDraftPoint: () => void
+  cancelImageDraft: () => void
+  removeSelectedImage: () => void
   undo: () => void
   redo: () => void
 }
@@ -51,7 +59,7 @@ export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandl
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (isTypingTarget(event.target)) {
+      if (event.defaultPrevented || isTypingTarget(event.target)) {
         return
       }
 
@@ -70,13 +78,53 @@ export function useAnnotationKeyboardShortcuts(handlers: AnnotationShortcutHandl
         } else if (key === 'y') {
           event.preventDefault()
           current.redo()
-        } else if (key === 'd') {
+        } else if (key === 'd' && current.getSceneKind() === 'point_cloud') {
           event.preventDefault()
           current.duplicateSelectedCuboid()
         }
         return
       }
       if (event.altKey) {
+        return
+      }
+
+      if (current.getSceneKind() === 'image') {
+        switch (key) {
+          case 'v':
+            current.setImageTool('select')
+            break
+          case 'r':
+            current.setImageTool('rect')
+            break
+          case 'p':
+            current.setImageTool('polygon')
+            break
+          case 'l':
+            current.setImageTool('polyline')
+            break
+          case 'k':
+            current.setImageTool('point')
+            break
+          case 'enter':
+            event.preventDefault()
+            current.completeImageDraft()
+            break
+          case 'backspace':
+            event.preventDefault()
+            current.removeLastImageDraftPoint()
+            break
+          case 'delete':
+            event.preventDefault()
+            current.removeSelectedImage()
+            break
+          case 'escape':
+            event.preventDefault()
+            current.cancelImageDraft()
+            current.clearSelection()
+            break
+          default:
+            break
+        }
         return
       }
 
