@@ -1,4 +1,5 @@
 use std::str::FromStr;
+use std::time::Duration;
 
 use chrono::Utc;
 use serde_json::Value;
@@ -16,12 +17,41 @@ use crate::domain::scene::{
 };
 use crate::domain::user::{Role, User};
 
+/// Переменная окружения: таймаут ожидания освобождения занятой БД, мс.
+const BUSY_TIMEOUT_ENV: &str = "PCA_SQLITE_BUSY_TIMEOUT_MS";
+/// Дефолт busy_timeout — запись ждёт освобождения писателя вместо мгновенного SQLITE_BUSY.
+const BUSY_TIMEOUT_DEFAULT_MS: u64 = 5000;
+
+pub(crate) fn parse_busy_timeout_ms(raw: &str) -> Option<u64> {
+    let value = raw.trim().parse::<u64>().ok()?;
+    (value > 0).then_some(value)
+}
+
+/// Таймаут ожидания занятой SQLite из env (`PCA_SQLITE_BUSY_TIMEOUT_MS`),
+/// дефолт 5000 мс. Невалидное значение — warn и дефолт.
+fn busy_timeout_from_env() -> Duration {
+    let raw = std::env::var(BUSY_TIMEOUT_ENV).ok();
+    match raw.as_deref().map(parse_busy_timeout_ms) {
+        Some(Some(ms)) => Duration::from_millis(ms),
+        Some(None) => {
+            tracing::warn!(
+                env = BUSY_TIMEOUT_ENV,
+                value = raw.as_deref().unwrap_or_default(),
+                "Невалидный busy_timeout, используется дефолт {BUSY_TIMEOUT_DEFAULT_MS} мс"
+            );
+            Duration::from_millis(BUSY_TIMEOUT_DEFAULT_MS)
+        }
+        None => Duration::from_millis(BUSY_TIMEOUT_DEFAULT_MS),
+    }
+}
+
 /// Открывает (при необходимости создаёт) SQLite-пул и применяет миграции.
 /// WAL + foreign_keys — см. спеку 2026-10-09-sqlite-storage-design.md.
 pub async fn connect(database_url: &str) -> Result<SqlitePool, RepositoryError> {
     let options = SqliteConnectOptions::from_str(database_url)?
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
+        .busy_timeout(busy_timeout_from_env())
         .foreign_keys(true);
 
     let pool = SqlitePoolOptions::new()
