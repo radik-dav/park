@@ -20,6 +20,7 @@
 Сабагенты (роли для делегирования) — `.agents/agents/<name>.md`:
 
 - `reviewer` — обязательное ревью свежим взглядом перед merge (находки Critical/Important/Minor, без правок кода).
+- `qa-engineer` — тестовое покрытие изменений, дизайн тест-кейсов, классификация багов P0–P4, предрелизный QA-чек-лист.
 - `release-manager` — исполняет скилл park-release.
 - `perf-runner` — исполняет скилл park-perf-benchmark.
 
