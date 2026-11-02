@@ -118,6 +118,39 @@ describe('ImageEditor interactions', () => {
     expect(useImageAnnotationStore.getState().undoStack).toHaveLength(1)
   })
 
+  it('зажатый пробел переводит drag в панораму без создания аннотации', () => {
+    useImageAnnotationStore.getState().setTool('rect')
+    const canvas = renderEditor()
+
+    fireEvent.keyDown(window, { code: 'Space' })
+    fireEvent.pointerDown(canvas, { pointerId: 9, button: 0, clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(canvas, { pointerId: 9, clientX: 60, clientY: 60 })
+    fireEvent.pointerUp(canvas, { pointerId: 9, button: 0, clientX: 60, clientY: 60 })
+    fireEvent.keyUp(window, { code: 'Space' })
+
+    expect(useImageAnnotationStore.getState().objects).toHaveLength(0)
+    expect(useImageAnnotationStore.getState().undoStack).toHaveLength(0)
+  })
+
+  it('потеря фокуса окна сбрасывает зажатый пробел (панорама не залипает)', () => {
+    useImageAnnotationStore.getState().setTool('rect')
+    const canvas = renderEditor()
+
+    // Пробел зажат, окно теряет фокус до keyup (переключение вкладки):
+    // keyup по пробелу не придёт, но режим панорамы обязан сброситься.
+    fireEvent.keyDown(window, { code: 'Space' })
+    fireEvent(window, new Event('blur'))
+    fireEvent.pointerDown(canvas, { pointerId: 10, button: 0, clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(canvas, { pointerId: 10, clientX: 50, clientY: 50 })
+    fireEvent.pointerUp(canvas, { pointerId: 10, button: 0, clientX: 50, clientY: 50 })
+
+    expect(useImageAnnotationStore.getState().objects[0]?.shape).toEqual({
+      type: 'rect',
+      rect: { x: 1, y: 1, width: 4, height: 4 },
+    })
+    expect(useImageAnnotationStore.getState().undoStack).toHaveLength(1)
+  })
+
   it('перемещает выбранную форму и коммитит только pointerup', () => {
     useImageAnnotationStore.getState().replaceAll({
       objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
