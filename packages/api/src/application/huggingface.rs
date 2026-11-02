@@ -10,7 +10,8 @@ use crate::domain::scene::SceneSummary;
 use crate::infrastructure::cloud_store::{CloudStore, StreamWriteError};
 use crate::infrastructure::huggingface::{HuggingFaceClient, HuggingFaceError};
 
-/// Лимит размера облака — как MAX_POINT_CLOUD_FILE_SIZE_BYTES в @pca/shared.
+/// Лимит размера облака по умолчанию — как MAX_POINT_CLOUD_FILE_SIZE_BYTES в @pca/shared.
+/// Переопределяется env PCA_MAX_CLOUD_FILE_SIZE_BYTES (`.with_max_file_size`).
 pub const MAX_CLOUD_FILE_SIZE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Ошибки импорта с HuggingFace; маппятся в ApiError (api/errors.rs).
@@ -23,7 +24,7 @@ pub enum ImportError {
     InvalidExtension,
     #[error("Датасет или файл HuggingFace не найден")]
     NotFound,
-    #[error("Файл превышает лимит 512 МБ")]
+    #[error("Файл превышает допустимый лимит размера")]
     TooLarge,
     #[error("HuggingFace недоступен или вернул ошибку")]
     Upstream,
@@ -47,6 +48,7 @@ pub struct HuggingFaceService {
     client: Arc<dyn HuggingFaceClient>,
     repo: Arc<dyn AnnotationRepository>,
     cloud_store: CloudStore,
+    max_file_size_bytes: u64,
 }
 
 impl HuggingFaceService {
@@ -59,7 +61,15 @@ impl HuggingFaceService {
             client,
             repo,
             cloud_store,
+            max_file_size_bytes: MAX_CLOUD_FILE_SIZE_BYTES,
         }
+    }
+
+    /// Переопределение лимита размера импортируемого файла
+    /// (env PCA_MAX_CLOUD_FILE_SIZE_BYTES, в тестах — малые лимиты).
+    pub fn with_max_file_size(mut self, max_file_size_bytes: u64) -> Self {
+        self.max_file_size_bytes = max_file_size_bytes;
+        self
     }
 
     pub async fn search(
@@ -189,7 +199,7 @@ impl HuggingFaceService {
             .ok_or(ImportError::NotFound)?;
         if entry
             .size
-            .is_some_and(|size| size > MAX_CLOUD_FILE_SIZE_BYTES)
+            .is_some_and(|size| size > self.max_file_size_bytes)
         {
             return Err(ImportError::TooLarge);
         }
@@ -214,10 +224,11 @@ impl HuggingFaceService {
             .await?;
 
         // Прогресс + контроль лимита по факту + отмена по закрытому каналу.
+        let max_file_size_bytes = self.max_file_size_bytes;
         let mut aborted_too_large = false;
         let mut on_chunk = |total: u64| {
             // Накопленное значение включает текущий чанк: сверяем с лимитом.
-            if total > MAX_CLOUD_FILE_SIZE_BYTES {
+            if total > max_file_size_bytes {
                 aborted_too_large = true;
                 return false;
             }
@@ -252,7 +263,7 @@ impl HuggingFaceService {
                     }
                 }
             })?;
-        debug_assert!(total <= MAX_CLOUD_FILE_SIZE_BYTES);
+        debug_assert!(total <= max_file_size_bytes);
 
         let file_name = path.rsplit('/').next().unwrap_or(path);
         let format = path
@@ -476,12 +487,17 @@ mod tests {
     #[tokio::test]
     async fn rejects_oversized_file_by_actual_bytes() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut client = MockClient::new(Some(100));
-        client.chunks = vec![Ok(Bytes::from(vec![
-            0u8;
-            MAX_CLOUD_FILE_SIZE_BYTES as usize + 1
-        ]))];
-        let service = test_service(&dir, Arc::new(client)).await;
+        let mut client = MockClient::new(Some(3));
+        // Лимит сервиса намеренно малый: дерево объявляет 3 байта (проходит
+        // предпроверку), стрим отдаёт 3 + 3 байта — счётчик реальных байтов
+        // обязан оборвать импорт на втором чанке (3 ≤ 5 < 6).
+        client.chunks = vec![
+            Ok(Bytes::from_static(b"123")),
+            Ok(Bytes::from_static(b"456")),
+        ];
+        let service = test_service(&dir, Arc::new(client))
+            .await
+            .with_max_file_size(5);
 
         let error = service
             .download("acme", "scans", "data/scene.pcd")

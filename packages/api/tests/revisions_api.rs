@@ -22,6 +22,7 @@ async fn test_app_with_limit(dir: &tempfile::TempDir, limit: u32) -> axum::Route
             username: common::TEST_OWNER_USERNAME.to_string(),
             password: Some(common::TEST_OWNER_PASSWORD.to_string()),
         }),
+        None,
     )
     .await
     .expect("build app")
