@@ -237,6 +237,11 @@ export function ImageViewer({
         spacePressed = false
       }
     }
+    // Потеря фокуса окна (клик вне окна, переключение вкладки): keyup по пробелу
+    // не придёт — иначе панорама «залипла» бы до следующего keydown/keyup.
+    const handleWindowBlur = (): void => {
+      spacePressed = false
+    }
 
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(canvas)
@@ -247,6 +252,7 @@ export function ImageViewer({
     canvas.addEventListener('pointercancel', handlePointerCancel)
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('blur', handleWindowBlur)
     canvas.style.cursor = 'grab'
     resize()
 
@@ -259,6 +265,7 @@ export function ImageViewer({
       canvas.removeEventListener('pointercancel', handlePointerCancel)
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
+      window.removeEventListener('blur', handleWindowBlur)
       if (activePointerId !== null) {
         releasePointer(activePointerId)
       }
