@@ -306,6 +306,8 @@ export function ImageViewer({
       if (frameId !== null) {
         cancelAnimationFrame(frameId)
       }
+      // Сцена сменилась: drag прерван, новый запуск эффекта начнёт с чистого листа.
+      interactionRef.current = null
       scheduleDrawRef.current = null
     }
   }, [scene])
