@@ -17,12 +17,17 @@
 - `park-pr-workflow` — issue → ветка → agent:check → PR.
 - `park-schema-change` — правка схемы аннотаций v2 (сквозной чек-лист).
 
-Сабагенты (роли для делегирования) — `.agents/agents/<name>.md`:
+Сабагенты (роли для делегирования) — `.agents/agents/<name>.md`. Не гонять всех на каждый PR: звать по таблице.
 
-- `reviewer` — обязательное ревью свежим взглядом перед merge (находки Critical/Important/Minor, без правок кода).
-- `qa-engineer` — тестовое покрытие изменений, дизайн тест-кейсов, классификация багов P0–P4, предрелизный QA-чек-лист.
-- `release-manager` — исполняет скилл park-release.
-- `perf-runner` — исполняет скилл park-perf-benchmark.
+| Агент | Когда звать |
+| --- | --- |
+| `reviewer` | Обязательное ревью свежим взглядом перед merge (находки Critical/Important/Minor, без правок кода). |
+| `qa-engineer` | Анализ тестового покрытия изменений, дизайн тест-кейсов, классификация багов P0–P4, предрелизный QA-чек-лист. |
+| `test-writer` | TDD-контур: написать unit/e2e-тесты по требованиям/спеке (граничные случаи, ветки ошибок). |
+| `contract-checker` | Любые изменения на границах контрактов: схема v2, API web↔api, WASM ADR-022/024, SSE ADR-013, env, auth ADR-020. |
+| `tech-lead` | Крупные фичи, спорные PR, сомнения в направлении: соответствие ADR/roadmap, scope-дисциплина, техдолг; вердикт GO/условия/NO-GO. |
+| `release-manager` | Исполняет скилл park-release. |
+| `perf-runner` | Исполняет скилл park-perf-benchmark. |
 
 Хуки Codex — `.cursor/hooks.json` + `.cursor/hooks/` (гард деструктивных команд и push в main: запрос подтверждения). Git-хук `.husky/commit-msg` валидирует формат сообщений (`#<issue> …` / `docs: …`). Отдельные IDE-правила не дублируем — каноник этот файл и `packages/*/AGENTS.md`.
 
