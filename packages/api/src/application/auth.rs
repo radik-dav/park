@@ -1,7 +1,4 @@
-use argon2::{
-    Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
-    password_hash::{SaltString, rand_core::OsRng},
-};
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 pub use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
@@ -22,11 +19,11 @@ pub enum AuthError {
     Database(#[from] sqlx::Error),
 }
 
-/// Хеш argon2id (PHC-строка с солью; параметры по умолчанию OWASP).
+/// Хеш argon2id (PHC-строка с солью; соль генерируется внутри,
+/// параметры по умолчанию OWASP).
 pub fn hash_password(password: &str) -> Result<String, AuthError> {
-    let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map(|hash| hash.to_string())
         .map_err(|error| AuthError::PasswordHash(error.to_string()))
 }
@@ -46,8 +43,8 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
 /// Новый сессионный токен: 32 случайных байта, base64url.
 pub fn issue_token() -> String {
     let mut bytes = [0u8; 32];
-    use rand::RngCore;
-    OsRng.fill_bytes(&mut bytes);
+    use rand::Rng;
+    rand::rng().fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
