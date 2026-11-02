@@ -239,7 +239,7 @@ async fn invalid_extension_oversized_and_missing_map_to_422_413_404() {
 
     let (status, body) = post_download(&app, &token, "data/big.pcd").await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-    assert!(body["error"].as_str().expect("error").contains("512"));
+    assert!(body["error"].as_str().expect("error").contains("лимит"));
 
     let (status, _body) = post_download(&app, &token, "data/missing.pcd").await;
     assert_eq!(status, StatusCode::NOT_FOUND);

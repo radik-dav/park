@@ -38,6 +38,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let storage_path = env::var("STORAGE_PATH").unwrap_or_else(|_| "./storage".to_string());
     let hf_token = env::var("HF_TOKEN").ok().filter(|value| !value.is_empty());
 
+    // Лимит размера импортируемого с HuggingFace файла (дефолт 512 МБ).
+    let max_cloud_file_size_bytes = env::var("PCA_MAX_CLOUD_FILE_SIZE_BYTES").ok().map(|value| {
+        value.parse::<u64>().unwrap_or_else(|_| {
+            eprintln!(
+                "PCA_MAX_CLOUD_FILE_SIZE_BYTES должен быть положительным целым (байт): {value}"
+            );
+            std::process::exit(1);
+        })
+    });
+
     // Bootstrap owner (issue #58): при пустой таблице users. Пароль не задан —
     // будет сгенерирован и напечатан в лог один раз.
     let owner_bootstrap = OwnerBootstrap {
@@ -53,6 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Path::new(&storage_path),
         hf_token,
         Some(owner_bootstrap),
+        max_cloud_file_size_bytes,
     )
     .await?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
