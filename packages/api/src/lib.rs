@@ -37,12 +37,14 @@ pub struct OwnerBootstrap {
 
 /// Собирает приложение: SQLite (миграции), кеш облаков в {storage_path}/clouds,
 /// HuggingFace-клиент (токен опционален), bootstrap owner при пустой таблице users.
+/// `max_cloud_file_size_bytes` — переопределение лимита импорта (None → 512 МБ).
 pub async fn build_app(
     database_url: &str,
     revision_limit: u32,
     storage_path: &Path,
     hf_token: Option<String>,
     owner_bootstrap: Option<OwnerBootstrap>,
+    max_cloud_file_size_bytes: Option<u64>,
 ) -> Result<Router, RepositoryError> {
     let sqlite = Arc::new(SqliteAnnotationRepository::connect(database_url, revision_limit).await?);
     let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
@@ -54,11 +56,12 @@ pub async fn build_app(
 
     let cloud_store = Arc::new(CloudStore::new(storage_path.join("clouds")));
     let hf_client: Arc<dyn HuggingFaceClient> = Arc::new(HuggingFaceApiClient::new(hf_token));
-    let huggingface = Arc::new(HuggingFaceService::new(
-        hf_client,
-        Arc::clone(&repo),
-        (*cloud_store).clone(),
-    ));
+    let mut huggingface =
+        HuggingFaceService::new(hf_client, Arc::clone(&repo), (*cloud_store).clone());
+    if let Some(max_bytes) = max_cloud_file_size_bytes {
+        huggingface = huggingface.with_max_file_size(max_bytes);
+    }
+    let huggingface = Arc::new(huggingface);
     let state = AppState {
         repo,
         auth,

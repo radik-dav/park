@@ -27,6 +27,7 @@ pub async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
             username: TEST_OWNER_USERNAME.to_string(),
             password: Some(TEST_OWNER_PASSWORD.to_string()),
         }),
+        None,
     )
     .await
     .expect("build app")
