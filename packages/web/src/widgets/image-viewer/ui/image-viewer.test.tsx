@@ -144,4 +144,77 @@ describe('ImageViewer', () => {
       pointerId: 7,
     })
   })
+
+  it('без editorCursor держит курсор просмотрщика grab', () => {
+    render(<ImageViewer scene={createScene()} fileName="photo.png" />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    expect(canvas.style.cursor).toBe('grab')
+  })
+
+  it('применяет editorCursor и обновляет его без remount', () => {
+    const scene = createScene()
+    const { rerender } = render(
+      <ImageViewer scene={scene} fileName="photo.png" editorCursor="crosshair" />
+    )
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    rerender(<ImageViewer scene={scene} fileName="photo.png" editorCursor="default" />)
+
+    expect(canvas.style.cursor).toBe('default')
+  })
+
+  function mockPointerCapture(canvas: HTMLCanvasElement): void {
+    canvas.setPointerCapture = vi.fn()
+    canvas.hasPointerCapture = vi.fn().mockReturnValue(false)
+    canvas.releasePointerCapture = vi.fn()
+  }
+
+  it('не дёргает курсор при смене editorCursor во время drag (гард interactionRef)', () => {
+    const scene = createScene()
+    const { rerender } = render(
+      <ImageViewer scene={scene} fileName="photo.png" editorCursor="crosshair" />
+    )
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    mockPointerCapture(canvas)
+
+    fireEvent.pointerDown(canvas, { pointerId: 11, button: 0, clientX: 50, clientY: 50 })
+    rerender(<ImageViewer scene={scene} fileName="photo.png" editorCursor="cell" />)
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    fireEvent.pointerUp(canvas, { pointerId: 11, button: 0, clientX: 60, clientY: 60 })
+    expect(canvas.style.cursor).toBe('cell')
+  })
+
+  it('pan средней кнопкой: grabbing; пробел во время pan не меняет курсор', () => {
+    const scene = createScene()
+    render(<ImageViewer scene={scene} fileName="photo.png" editorCursor="crosshair" />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    mockPointerCapture(canvas)
+
+    fireEvent.pointerDown(canvas, { pointerId: 12, button: 1, clientX: 50, clientY: 50 })
+    expect(canvas.style.cursor).toBe('grabbing')
+
+    // Пробел во время active pan: гард activePointerId !== null, курсор не трогаем.
+    fireEvent.keyDown(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('grabbing')
+    fireEvent.keyUp(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('grabbing')
+
+    fireEvent.pointerUp(canvas, { pointerId: 12, button: 1, clientX: 70, clientY: 60 })
+    expect(canvas.style.cursor).toBe('crosshair')
+  })
+
+  it('pointercancel во время pan возвращает курсор инструмента', () => {
+    const scene = createScene()
+    render(<ImageViewer scene={scene} fileName="photo.png" editorCursor="crosshair" />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    mockPointerCapture(canvas)
+
+    fireEvent.pointerDown(canvas, { pointerId: 13, button: 1, clientX: 50, clientY: 50 })
+    expect(canvas.style.cursor).toBe('grabbing')
+
+    fireEvent.pointerCancel(canvas, { pointerId: 13 })
+    expect(canvas.style.cursor).toBe('crosshair')
+  })
 })
