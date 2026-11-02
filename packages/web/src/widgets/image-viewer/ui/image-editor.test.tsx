@@ -157,6 +157,16 @@ describe('ImageEditor interactions', () => {
     expect(canvas.style.cursor).toBe('crosshair')
 
     act(() => {
+      useImageAnnotationStore.getState().setTool('polygon')
+    })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('polyline')
+    })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    act(() => {
       useImageAnnotationStore.getState().setTool('point')
     })
     expect(canvas.style.cursor).toBe('cell')
