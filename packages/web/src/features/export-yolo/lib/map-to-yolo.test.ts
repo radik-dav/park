@@ -87,4 +87,35 @@ describe('mapImageToYolo', () => {
       })
     ).toThrow('Не найден класс unknown-class для экспорта YOLO')
   })
+
+  it('бросает понятную ошибку при нулевых размерах изображения', () => {
+    expect(() => mapImageToYolo({ width: 0, height: 100, classes, objects: [] })).toThrow(
+      'Некорректные размеры изображения'
+    )
+    expect(() => mapImageToYolo({ width: 200, height: 0, classes, objects: [] })).toThrow(
+      'Некорректные размеры изображения'
+    )
+  })
+
+  it('клампит нормализованные координаты rect в диапазон [0, 1]', () => {
+    const result = mapImageToYolo({
+      width: 200,
+      height: 100,
+      classes,
+      objects: [
+        {
+          id: 'rect-left-outside',
+          classId: 'car',
+          shape: { type: 'rect', rect: { x: -50, y: 20, width: 100, height: 50 } },
+        },
+        {
+          id: 'rect-right-outside',
+          classId: 'car',
+          shape: { type: 'rect', rect: { x: 150, y: 0, width: 100, height: 50 } },
+        },
+      ],
+    })
+
+    expect(result.labels).toBe('0 0 0.45 0.5 0.5\n0 1 0.25 0.5 0.5\n')
+  })
 })

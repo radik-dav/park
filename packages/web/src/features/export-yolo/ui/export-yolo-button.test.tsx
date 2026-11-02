@@ -109,4 +109,40 @@ describe('ExportYoloButton', () => {
       'Не найден класс unknown-class для экспорта YOLO'
     )
   })
+
+  it('при экспорте только не-bbox объектов скачивает zip с пустым labels и показывает info', () => {
+    render(
+      <ExportYoloButton
+        {...props}
+        snapshot={{
+          objects: [
+            {
+              id: 'polygon',
+              classId: 'car',
+              shape: {
+                type: 'polygon' as const,
+                polygon: {
+                  points: [
+                    { x: 0, y: 0 },
+                    { x: 10, y: 0 },
+                    { x: 0, y: 10 },
+                  ],
+                },
+              },
+            },
+          ],
+          tags: [],
+        }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Экспорт YOLO' }))
+
+    expect(downloadYoloZipMock).toHaveBeenCalledTimes(1)
+    const [content] = downloadYoloZipMock.mock.calls[0] ?? []
+    const files = unzipSync(content ?? new Uint8Array())
+    expect(new TextDecoder().decode(files['labels/scene.txt'] ?? new Uint8Array())).toBe('')
+    expect(useToastStore.getState().toasts.map((toast) => toast.message)).toContain(
+      'YOLO: полигоны, ломаные, точки и теги сцены не включены в экспорт.'
+    )
+  })
 })

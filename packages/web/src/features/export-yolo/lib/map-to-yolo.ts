@@ -17,7 +17,17 @@ function formatNumber(value: number): string {
   return String(Number(value.toFixed(6)))
 }
 
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+
 export function mapImageToYolo(input: MapImageToYoloInput): YoloMapping {
+  if (input.width <= 0 || input.height <= 0) {
+    throw new Error(
+      `Некорректные размеры изображения (${String(input.width)}×${String(input.height)}): ` +
+        'ширина и высота должны быть больше нуля для экспорта YOLO'
+    )
+  }
   const rows: string[] = []
   for (const object of input.objects) {
     if (object.shape.type !== 'rect') {
@@ -28,11 +38,12 @@ export function mapImageToYolo(input: MapImageToYoloInput): YoloMapping {
       throw new Error(`Не найден класс ${object.classId} для экспорта YOLO`)
     }
     const { x, y, width, height } = object.shape.rect
+    // YOLO требует нормализованные координаты в [0, 1]: rect за пределами холста клампится.
     const values = [
-      (x + width / 2) / input.width,
-      (y + height / 2) / input.height,
-      width / input.width,
-      height / input.height,
+      clamp01((x + width / 2) / input.width),
+      clamp01((y + height / 2) / input.height),
+      clamp01(width / input.width),
+      clamp01(height / input.height),
     ]
     rows.push(`${String(classIndex)} ${values.map(formatNumber).join(' ')}`)
   }
