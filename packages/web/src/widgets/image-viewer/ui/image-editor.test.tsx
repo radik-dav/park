@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ImageAnnotationShape } from '@/entities/annotation/model/image-annotation'
@@ -149,6 +149,43 @@ describe('ImageEditor interactions', () => {
       rect: { x: 1, y: 1, width: 4, height: 4 },
     })
     expect(useImageAnnotationStore.getState().undoStack).toHaveLength(1)
+  })
+
+  it('показывает курсор активного инструмента и переключает его без remount', () => {
+    useImageAnnotationStore.getState().setTool('rect')
+    const canvas = renderEditor()
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('polygon')
+    })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('polyline')
+    })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('point')
+    })
+    expect(canvas.style.cursor).toBe('cell')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('select')
+    })
+    expect(canvas.style.cursor).toBe('default')
+  })
+
+  it('зажатый пробел меняет курсор на grab, keyup возвращает курсор инструмента', () => {
+    useImageAnnotationStore.getState().setTool('rect')
+    const canvas = renderEditor()
+
+    fireEvent.keyDown(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('grab')
+
+    fireEvent.keyUp(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('crosshair')
   })
 
   it('перемещает выбранную форму и коммитит только pointerup', () => {

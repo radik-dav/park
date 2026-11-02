@@ -24,6 +24,12 @@ export interface ImageViewerProps {
   renderOverlay?:
     ((context: CanvasRenderingContext2D, transform: ImageTransform) => void) | undefined
   overlayRevision?: number | undefined
+  /**
+   * CSS-курсор canvas в idle-режиме редактора (по активному инструменту).
+   * Без пропа — прежнее поведение просмотрщика: `grab`. Панорама (средняя
+   * кнопка или Space+drag) по-прежнему показывает `grab`/`grabbing`.
+   */
+  editorCursor?: string | undefined
   onWorldPointerDown?: ((event: ImageWorldPointerEvent) => void) | undefined
   onWorldPointerMove?: ((event: ImageWorldPointerEvent) => void) | undefined
   onWorldPointerUp?: ((event: ImageWorldPointerEvent) => void) | undefined
@@ -49,6 +55,7 @@ export function ImageViewer({
   fileName,
   renderOverlay,
   overlayRevision = 0,
+  editorCursor,
   onWorldPointerDown,
   onWorldPointerMove,
   onWorldPointerUp,
@@ -56,6 +63,8 @@ export function ImageViewer({
 }: ImageViewerProps): ReactElement {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const renderOverlayRef = useRef(renderOverlay)
+  const editorCursorRef = useRef(editorCursor)
+  const interactionRef = useRef<'pan' | 'editor' | null>(null)
   const callbacksRef = useRef<WorldPointerCallbacks>({
     onWorldPointerDown,
     onWorldPointerMove,
@@ -80,6 +89,15 @@ export function ImageViewer({
     onWorldPointerCancel,
   ])
 
+  // Курсор инструмента обновляется без пересоздания эффекта canvas:
+  // применяем сразу, только если сейчас нет активного pan/drag.
+  useEffect(() => {
+    editorCursorRef.current = editorCursor
+    if (interactionRef.current === null && canvasRef.current !== null) {
+      canvasRef.current.style.cursor = editorCursor ?? 'grab'
+    }
+  }, [editorCursor])
+
   useEffect(() => {
     const canvas = canvasRef.current
     if (canvas === null) {
@@ -98,6 +116,10 @@ export function ImageViewer({
     let interaction: 'pan' | 'editor' | null = null
     let previousPointer = { x: 0, y: 0 }
     let spacePressed = false
+
+    const applyIdleCursor = (): void => {
+      canvas.style.cursor = editorCursorRef.current ?? 'grab'
+    }
 
     const draw = (): void => {
       frameId = null
@@ -175,6 +197,7 @@ export function ImageViewer({
       event.preventDefault()
       activePointerId = event.pointerId
       interaction = event.button === 1 || spacePressed ? 'pan' : 'editor'
+      interactionRef.current = interaction
       previousPointer = { x: event.clientX, y: event.clientY }
       canvas.setPointerCapture(event.pointerId)
       if (interaction === 'pan') {
@@ -210,8 +233,9 @@ export function ImageViewer({
       }
       activePointerId = null
       interaction = null
+      interactionRef.current = null
       releasePointer(event.pointerId)
-      canvas.style.cursor = 'grab'
+      applyIdleCursor()
     }
 
     const handlePointerCancel = (event: PointerEvent): void => {
@@ -223,24 +247,34 @@ export function ImageViewer({
       }
       activePointerId = null
       interaction = null
+      interactionRef.current = null
       releasePointer(event.pointerId)
-      canvas.style.cursor = 'grab'
+      applyIdleCursor()
     }
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.code === 'Space' && !isTypingTarget(event.target)) {
         spacePressed = true
+        if (activePointerId === null) {
+          canvas.style.cursor = 'grab'
+        }
       }
     }
     const handleKeyUp = (event: KeyboardEvent): void => {
       if (event.code === 'Space') {
         spacePressed = false
+        if (activePointerId === null) {
+          applyIdleCursor()
+        }
       }
     }
     // Потеря фокуса окна (клик вне окна, переключение вкладки): keyup по пробелу
     // не придёт — иначе панорама «залипла» бы до следующего keydown/keyup.
     const handleWindowBlur = (): void => {
       spacePressed = false
+      if (activePointerId === null) {
+        applyIdleCursor()
+      }
     }
 
     const resizeObserver = new ResizeObserver(resize)
@@ -253,7 +287,7 @@ export function ImageViewer({
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleWindowBlur)
-    canvas.style.cursor = 'grab'
+    applyIdleCursor()
     resize()
 
     return (): void => {
@@ -272,6 +306,8 @@ export function ImageViewer({
       if (frameId !== null) {
         cancelAnimationFrame(frameId)
       }
+      // Сцена сменилась: drag прерван, новый запуск эффекта начнёт с чистого листа.
+      interactionRef.current = null
       scheduleDrawRef.current = null
     }
   }, [scene])

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 
 import type { AnnotationPoint2D, RectAnnotationShape } from '@/entities/annotation'
-import type { ImageAnnotationShape } from '@/entities/annotation/model/image-annotation'
+import type {
+  ImageAnnotationShape,
+  ImageAnnotationTool,
+} from '@/entities/annotation/model/image-annotation'
 import type { ImageSceneData } from '@/entities/scene'
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 
@@ -52,6 +55,15 @@ type Interaction =
 interface ShapePreview {
   readonly id: string
   readonly shape: ImageAnnotationShape
+}
+
+/** Курсор canvas по активному инструменту (ADR-027: создание/выбор/pan различимы). */
+const TOOL_CURSORS: Readonly<Record<ImageAnnotationTool, string>> = {
+  select: 'default',
+  rect: 'crosshair',
+  polygon: 'crosshair',
+  polyline: 'crosshair',
+  point: 'cell',
 }
 
 function interactionShape(
@@ -262,6 +274,7 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
         fileName={fileName}
         renderOverlay={renderOverlay}
         overlayRevision={revision}
+        editorCursor={TOOL_CURSORS[tool]}
         onWorldPointerDown={handlePointerDown}
         onWorldPointerMove={handlePointerMove}
         onWorldPointerUp={handlePointerUp}
