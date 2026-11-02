@@ -144,4 +144,23 @@ describe('ImageViewer', () => {
       pointerId: 7,
     })
   })
+
+  it('без editorCursor держит курсор просмотрщика grab', () => {
+    render(<ImageViewer scene={createScene()} fileName="photo.png" />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    expect(canvas.style.cursor).toBe('grab')
+  })
+
+  it('применяет editorCursor и обновляет его без remount', () => {
+    const scene = createScene()
+    const { rerender } = render(
+      <ImageViewer scene={scene} fileName="photo.png" editorCursor="crosshair" />
+    )
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    rerender(<ImageViewer scene={scene} fileName="photo.png" editorCursor="default" />)
+
+    expect(canvas.style.cursor).toBe('default')
+  })
 })
