@@ -8,6 +8,7 @@ import type {
 import type { ImageSceneData } from '@/entities/scene'
 import { useAnnotationClassesStore } from '@/features/annotation-classes'
 
+import { cursorForHoverTarget, hitTestEditorTarget } from '../lib/editor-hover'
 import { drawImageAnnotations } from '../lib/draw-image-annotations'
 import {
   clampPoint,
@@ -17,7 +18,6 @@ import {
   type ImageBounds,
   type RectHandle,
 } from '../lib/image-geometry'
-import { hitTestRectHandle, hitTestShape, hitTestVertex } from '../lib/image-hit-test'
 import type { ImageTransform } from '../lib/image-transform'
 import { useImageAnnotationStore } from '../model/use-image-annotation-store'
 import { ImageEditorToolbar } from './image-editor-toolbar'
@@ -64,6 +64,25 @@ const TOOL_CURSORS: Readonly<Record<ImageAnnotationTool, string>> = {
   polygon: 'crosshair',
   polyline: 'crosshair',
   point: 'cell',
+}
+
+/**
+ * Hover-курсор select-режима (issue #169): move над фигурой, resize над
+ * handle выбранного rect, move над вершиной; промах — 'default' инструмента.
+ * Опирается на тот же хит-тест, что и pointerdown (hitTestEditorTarget).
+ */
+function hoverCursorAtPoint(point: AnnotationPoint2D, bounds: ImageBounds, scale: number): string {
+  const state = useImageAnnotationStore.getState()
+  if (state.tool !== 'select') {
+    return TOOL_CURSORS[state.tool]
+  }
+  const target = hitTestEditorTarget(
+    state.objects,
+    state.selectedId,
+    clampPoint(point, bounds),
+    8 / scale
+  )
+  return cursorForHoverTarget(target) ?? 'default'
 }
 
 function interactionShape(
@@ -127,38 +146,33 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
       }
 
       const tolerance = 8 / transformRef.current.scale
-      const selected = state.objects.find((object) => object.id === state.selectedId)
-      if (selected?.shape.type === 'rect') {
-        const handle = hitTestRectHandle(selected.shape.rect, point, tolerance)
-        if (handle !== null) {
-          interactionRef.current = {
-            type: 'resize',
-            pointerId: event.pointerId,
-            id: selected.id,
-            origin: selected.shape.rect,
-            handle,
-          }
-          return
-        }
-      }
-      if (selected !== undefined) {
-        const vertex = hitTestVertex(selected.shape, point, tolerance)
-        if (vertex !== null) {
-          interactionRef.current = {
-            type: 'vertex',
-            pointerId: event.pointerId,
-            id: selected.id,
-            origin: selected.shape,
-            index: vertex,
-          }
-          return
-        }
-      }
-
-      for (let index = state.objects.length - 1; index >= 0; index -= 1) {
-        const object = state.objects[index]
-        if (object !== undefined && hitTestShape(object.shape, point, tolerance) === 'body') {
+      // Общий с hover хит-тест (issue #169): handle/vertex у выбранного, затем
+      // тело сверху вниз — порядок приоритетов один, расхождений не будет.
+      const target = hitTestEditorTarget(state.objects, state.selectedId, point, tolerance)
+      if (target !== null) {
+        const object = state.objects.find((item) => item.id === target.id)
+        if (object !== undefined) {
           state.selectObject(object.id)
+          if (target.kind === 'handle' && object.shape.type === 'rect') {
+            interactionRef.current = {
+              type: 'resize',
+              pointerId: event.pointerId,
+              id: object.id,
+              origin: object.shape.rect,
+              handle: target.handle,
+            }
+            return
+          }
+          if (target.kind === 'vertex') {
+            interactionRef.current = {
+              type: 'vertex',
+              pointerId: event.pointerId,
+              id: object.id,
+              origin: object.shape,
+              index: target.index,
+            }
+            return
+          }
           interactionRef.current = {
             type: 'move',
             pointerId: event.pointerId,
@@ -166,8 +180,8 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
             origin: object.shape,
             start: point,
           }
-          return
         }
+        return
       }
       state.selectObject(null)
     },
@@ -192,7 +206,6 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
     },
     [bounds]
   )
-
   const handlePointerUp = useCallback(
     (event: ImageWorldPointerEvent): void => {
       const interaction = interactionRef.current
@@ -250,6 +263,12 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
     }
   }, [bounds])
 
+  const hoverCursor = useCallback(
+    (point: AnnotationPoint2D): string =>
+      hoverCursorAtPoint(point, bounds, transformRef.current.scale),
+    [bounds]
+  )
+
   const renderOverlay = useCallback(
     (context: CanvasRenderingContext2D, transform: ImageTransform): void => {
       transformRef.current = transform
@@ -274,7 +293,7 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
         fileName={fileName}
         renderOverlay={renderOverlay}
         overlayRevision={revision}
-        editorCursor={TOOL_CURSORS[tool]}
+        editorCursor={tool === 'select' ? hoverCursor : TOOL_CURSORS[tool]}
         onWorldPointerDown={handlePointerDown}
         onWorldPointerMove={handlePointerMove}
         onWorldPointerUp={handlePointerUp}

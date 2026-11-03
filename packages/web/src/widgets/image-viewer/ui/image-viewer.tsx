@@ -25,11 +25,13 @@ export interface ImageViewerProps {
     ((context: CanvasRenderingContext2D, transform: ImageTransform) => void) | undefined
   overlayRevision?: number | undefined
   /**
-   * CSS-курсор canvas в idle-режиме редактора (по активному инструменту).
+   * CSS-курсор canvas в idle-режиме редактора. Строка — фиксированный курсор
+   * (по активному инструменту); функция — hover-курсор по world-точке под
+   * указателем (select-режим: move/resize/vertex по результату хит-теста).
    * Без пропа — прежнее поведение просмотрщика: `grab`. Панорама (средняя
    * кнопка или Space+drag) по-прежнему показывает `grab`/`grabbing`.
    */
-  editorCursor?: string | undefined
+  editorCursor?: string | ((point: Point2D) => string) | undefined
   onWorldPointerDown?: ((event: ImageWorldPointerEvent) => void) | undefined
   onWorldPointerMove?: ((event: ImageWorldPointerEvent) => void) | undefined
   onWorldPointerUp?: ((event: ImageWorldPointerEvent) => void) | undefined
@@ -64,6 +66,9 @@ export function ImageViewer({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const renderOverlayRef = useRef(renderOverlay)
   const editorCursorRef = useRef(editorCursor)
+  // Последняя world-точка под указателем: hover-курсор применяется и при
+  // смене пропа/возврате из drag, не дожидаясь следующего pointermove.
+  const lastWorldPointRef = useRef<Point2D | null>(null)
   const interactionRef = useRef<'pan' | 'editor' | null>(null)
   const callbacksRef = useRef<WorldPointerCallbacks>({
     onWorldPointerDown,
@@ -72,6 +77,17 @@ export function ImageViewer({
     onWorldPointerCancel,
   })
   const scheduleDrawRef = useRef<(() => void) | null>(null)
+
+  // Резолв курсора по пропу: строка — как есть, функция — по world-точке
+  // (null = указатель вне canvas: функциональный курсор даёт 'default',
+  // строковый/отсутствующий — 'grab' для прежнего поведения просмотрщика).
+  const resolveEditorCursor = (point: Point2D | null): string => {
+    const cursor = editorCursorRef.current
+    if (typeof cursor === 'function') {
+      return point === null ? 'default' : cursor(point)
+    }
+    return cursor ?? 'grab'
+  }
 
   useEffect(() => {
     renderOverlayRef.current = renderOverlay
@@ -94,7 +110,7 @@ export function ImageViewer({
   useEffect(() => {
     editorCursorRef.current = editorCursor
     if (interactionRef.current === null && canvasRef.current !== null) {
-      canvasRef.current.style.cursor = editorCursor ?? 'grab'
+      canvasRef.current.style.cursor = resolveEditorCursor(lastWorldPointRef.current)
     }
   }, [editorCursor])
 
@@ -118,7 +134,7 @@ export function ImageViewer({
     let spacePressed = false
 
     const applyIdleCursor = (): void => {
-      canvas.style.cursor = editorCursorRef.current ?? 'grab'
+      canvas.style.cursor = resolveEditorCursor(lastWorldPointRef.current)
     }
 
     const draw = (): void => {
@@ -199,6 +215,7 @@ export function ImageViewer({
       interaction = event.button === 1 || spacePressed ? 'pan' : 'editor'
       interactionRef.current = interaction
       previousPointer = { x: event.clientX, y: event.clientY }
+      lastWorldPointRef.current = pointerEvent(event).point
       canvas.setPointerCapture(event.pointerId)
       if (interaction === 'pan') {
         canvas.style.cursor = 'grabbing'
@@ -209,6 +226,12 @@ export function ImageViewer({
 
     const handlePointerMove = (event: PointerEvent): void => {
       if (activePointerId !== event.pointerId) {
+        // Hover без нажатой кнопки: hover-курсор по точке под указателем.
+        // Зажатый пробел (панорама) и чужой активный drag не переопределяем.
+        if (activePointerId === null && !spacePressed) {
+          lastWorldPointRef.current = pointerEvent(event).point
+          canvas.style.cursor = resolveEditorCursor(lastWorldPointRef.current)
+        }
         return
       }
       if (interaction === 'pan') {
@@ -220,7 +243,16 @@ export function ImageViewer({
         previousPointer = { x: event.clientX, y: event.clientY }
         scheduleDraw()
       } else {
+        lastWorldPointRef.current = pointerEvent(event).point
         callbacksRef.current.onWorldPointerMove?.(pointerEvent(event))
+      }
+    }
+
+    const handlePointerLeave = (): void => {
+      // Указатель покинул canvas: hover-цель неактуальна, сбрасываем к базовому.
+      lastWorldPointRef.current = null
+      if (activePointerId === null) {
+        applyIdleCursor()
       }
     }
 
@@ -284,6 +316,7 @@ export function ImageViewer({
     canvas.addEventListener('pointermove', handlePointerMove)
     canvas.addEventListener('pointerup', handlePointerUp)
     canvas.addEventListener('pointercancel', handlePointerCancel)
+    canvas.addEventListener('pointerleave', handlePointerLeave)
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleWindowBlur)
@@ -297,6 +330,7 @@ export function ImageViewer({
       canvas.removeEventListener('pointermove', handlePointerMove)
       canvas.removeEventListener('pointerup', handlePointerUp)
       canvas.removeEventListener('pointercancel', handlePointerCancel)
+      canvas.removeEventListener('pointerleave', handlePointerLeave)
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
       window.removeEventListener('blur', handleWindowBlur)
