@@ -177,6 +177,125 @@ describe('ImageEditor interactions', () => {
     expect(canvas.style.cursor).toBe('default')
   })
 
+  it('hover в select: курсор различает тело, handle и вершину (issue #169)', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [
+        { id: 'rect', classId: 'car', shape: rectShape },
+        {
+          id: 'polygon',
+          classId: 'road',
+          shape: {
+            type: 'polygon',
+            polygon: {
+              points: [
+                { x: 12, y: 6 },
+                { x: 16, y: 6 },
+                { x: 16, y: 9 },
+              ],
+            },
+          },
+        },
+      ],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+    // fit-transform: scale 10, смещения 0 (canvas 200×100, сцена 20×10)
+
+    // Пустое место → default
+    fireEvent.pointerMove(canvas, { pointerId: 42, clientX: 150, clientY: 20 })
+    expect(canvas.style.cursor).toBe('default')
+
+    // Тело выбранного rect (вне handle) → move
+    fireEvent.pointerMove(canvas, { pointerId: 42, clientX: 30, clientY: 30 })
+    expect(canvas.style.cursor).toBe('move')
+
+    // Handle nw (1,1) → nwse-resize, handle ne (5,1) → nesw-resize
+    fireEvent.pointerMove(canvas, { pointerId: 42, clientX: 10, clientY: 10 })
+    expect(canvas.style.cursor).toBe('nwse-resize')
+    fireEvent.pointerMove(canvas, { pointerId: 42, clientX: 50, clientY: 10 })
+    expect(canvas.style.cursor).toBe('nesw-resize')
+
+    // Вершина выбранного polygon (12,6) → move
+    act(() => {
+      useImageAnnotationStore.getState().selectObject('polygon')
+    })
+    fireEvent.pointerMove(canvas, { pointerId: 42, clientX: 120, clientY: 60 })
+    expect(canvas.style.cursor).toBe('move')
+  })
+
+  it('hover не переопределяет grab при зажатом пробеле (панорама)', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.keyDown(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('grab')
+
+    fireEvent.pointerMove(canvas, { pointerId: 42, clientX: 30, clientY: 30 })
+    expect(canvas.style.cursor).toBe('grab')
+
+    fireEvent.keyUp(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('default')
+  })
+
+  it('после pointerup над пустым местом курсор возвращается в default без нового hover', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.pointerDown(canvas, { pointerId: 43, button: 0, clientX: 30, clientY: 30 })
+    fireEvent.pointerMove(canvas, { pointerId: 43, clientX: 45, clientY: 45 })
+    fireEvent.pointerUp(canvas, { pointerId: 43, button: 0, clientX: 140, clientY: 80 })
+    expect(canvas.style.cursor).toBe('default')
+  })
+
+  it('после pointerup над телом курсор остаётся move без нового hover', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.pointerDown(canvas, { pointerId: 43, button: 0, clientX: 30, clientY: 30 })
+    fireEvent.pointerUp(canvas, { pointerId: 43, button: 0, clientX: 32, clientY: 32 })
+    expect(canvas.style.cursor).toBe('move')
+  })
+
+  it('смена инструмента применяет hover-курсор по сохранённой точке без pointermove', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.pointerMove(canvas, { pointerId: 44, clientX: 30, clientY: 30 })
+    expect(canvas.style.cursor).toBe('move')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('rect')
+    })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('select')
+    })
+    expect(canvas.style.cursor).toBe('move')
+  })
+
   it('зажатый пробел меняет курсор на grab, keyup возвращает курсор инструмента', () => {
     useImageAnnotationStore.getState().setTool('rect')
     const canvas = renderEditor()
