@@ -217,4 +217,63 @@ describe('ImageViewer', () => {
     fireEvent.pointerCancel(canvas, { pointerId: 13 })
     expect(canvas.style.cursor).toBe('crosshair')
   })
+
+  it('hover с функциональным editorCursor; pointerleave сбрасывает к базовому', () => {
+    const editorCursor = vi.fn((point: { x: number; y: number }): string =>
+      point.x > 10 ? 'move' : 'default'
+    )
+    render(<ImageViewer scene={createScene()} fileName="photo.png" editorCursor={editorCursor} />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+
+    // Начальный курсор: указатель ещё не входил — функция не вызывалась.
+    expect(canvas.style.cursor).toBe('default')
+    expect(editorCursor).not.toHaveBeenCalled()
+
+    fireEvent.pointerMove(canvas, { pointerId: 21, clientX: 150, clientY: 50 })
+    expect(canvas.style.cursor).toBe('move')
+
+    // Уход указателя: hover-цель неактуальна — сброс к базовому курсору.
+    fireEvent.pointerLeave(canvas)
+    expect(canvas.style.cursor).toBe('default')
+
+    fireEvent.pointerMove(canvas, { pointerId: 21, clientX: 50, clientY: 50 })
+    expect(canvas.style.cursor).toBe('default')
+  })
+
+  it('зажатый пробел: hover и pointerleave держат grab, pointerup pan — тоже grab', () => {
+    render(<ImageViewer scene={createScene()} fileName="photo.png" editorCursor="crosshair" />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    mockPointerCapture(canvas)
+
+    fireEvent.keyDown(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('grab')
+
+    // Hover пропускается (spacePressed), pointerleave не должен сбрасывать в editorCursor.
+    fireEvent.pointerMove(canvas, { pointerId: 22, clientX: 150, clientY: 50 })
+    expect(canvas.style.cursor).toBe('grab')
+    fireEvent.pointerLeave(canvas)
+    expect(canvas.style.cursor).toBe('grab')
+
+    // Pan со зажатым пробелом: после pointerup курсор остаётся 'grab'.
+    fireEvent.pointerDown(canvas, { pointerId: 22, button: 0, clientX: 50, clientY: 50 })
+    expect(canvas.style.cursor).toBe('grabbing')
+    fireEvent.pointerUp(canvas, { pointerId: 22, button: 0, clientX: 70, clientY: 60 })
+    expect(canvas.style.cursor).toBe('grab')
+
+    fireEvent.keyUp(window, { code: 'Space' })
+    expect(canvas.style.cursor).toBe('crosshair')
+  })
+
+  it('hover второго указателя во время активного drag не переопределяет курсор', () => {
+    render(<ImageViewer scene={createScene()} fileName="photo.png" editorCursor="crosshair" />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    mockPointerCapture(canvas)
+
+    fireEvent.pointerDown(canvas, { pointerId: 23, button: 0, clientX: 50, clientY: 50 })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    // Второй указатель без нажатия: гард activePointerId !== null — курсор не трогаем.
+    fireEvent.pointerMove(canvas, { pointerId: 24, clientX: 150, clientY: 50 })
+    expect(canvas.style.cursor).toBe('crosshair')
+  })
 })
