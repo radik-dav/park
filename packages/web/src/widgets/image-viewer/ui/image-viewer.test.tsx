@@ -276,4 +276,48 @@ describe('ImageViewer', () => {
     fireEvent.pointerMove(canvas, { pointerId: 24, clientX: 150, clientY: 50 })
     expect(canvas.style.cursor).toBe('crosshair')
   })
+
+  it('pointerleave во время drag сбрасывает hover-точку: после pointerup — базовый курсор', () => {
+    const editorCursor = vi.fn((point: { x: number; y: number }): string =>
+      point.x > 10 ? 'move' : 'default'
+    )
+    render(<ImageViewer scene={createScene()} fileName="photo.png" editorCursor={editorCursor} />)
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+    mockPointerCapture(canvas)
+
+    fireEvent.pointerDown(canvas, { pointerId: 25, button: 0, clientX: 50, clientY: 50 })
+    fireEvent.pointerMove(canvas, { pointerId: 25, clientX: 150, clientY: 50 })
+    // Указатель покинул canvas посреди drag (в jsdom capture не подавляет leave).
+    fireEvent.pointerLeave(canvas)
+    fireEvent.pointerUp(canvas, { pointerId: 25, button: 0, clientX: 160, clientY: 50 })
+
+    // Hover-точка сброшена: функция не вызывается, курсор — базовый 'default'.
+    expect(canvas.style.cursor).toBe('default')
+    expect(editorCursor).not.toHaveBeenCalled()
+
+    // Контроль: без leave курсор был бы 'move' по точке отпускания.
+    fireEvent.pointerDown(canvas, { pointerId: 25, button: 0, clientX: 50, clientY: 50 })
+    fireEvent.pointerMove(canvas, { pointerId: 25, clientX: 150, clientY: 50 })
+    fireEvent.pointerUp(canvas, { pointerId: 25, button: 0, clientX: 150, clientY: 50 })
+    expect(canvas.style.cursor).toBe('move')
+  })
+
+  it('смена сцены сбрасывает hover-точку: курсор новой сцены без протухшего hover', () => {
+    const editorCursor = vi.fn((point: { x: number; y: number }): string =>
+      point.x > 10 ? 'move' : 'default'
+    )
+    const { rerender } = render(
+      <ImageViewer scene={createScene()} fileName="photo.png" editorCursor={editorCursor} />
+    )
+    const canvas = screen.getByRole<HTMLCanvasElement>('img', { name: 'Сцена photo.png' })
+
+    fireEvent.pointerMove(canvas, { pointerId: 26, clientX: 150, clientY: 50 })
+    expect(canvas.style.cursor).toBe('move')
+
+    rerender(<ImageViewer scene={createScene()} fileName="photo.png" editorCursor={editorCursor} />)
+
+    // Cleanup эффекта [scene] обнулил hover-точку: базовый курсор, функция не дёргается.
+    expect(canvas.style.cursor).toBe('default')
+    expect(editorCursor).toHaveBeenCalledTimes(1)
+  })
 })
