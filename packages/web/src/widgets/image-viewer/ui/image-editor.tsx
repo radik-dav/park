@@ -263,10 +263,14 @@ export function ImageEditor({ scene, fileName }: ImageEditorProps): ReactElement
     }
   }, [bounds])
 
+  // revision в deps: проп editorCursor пересоздаётся при любом изменении
+  // объектов/выделения, и viewer применяет его по сохранённой точке — так
+  // undo/Delete/клик в сайдбаре под неподвижным курсором обновляют курсор
+  // без ожидания pointermove (issue #179).
   const hoverCursor = useCallback(
     (point: AnnotationPoint2D): string =>
       hoverCursorAtPoint(point, bounds, transformRef.current.scale),
-    [bounds]
+    [bounds, revision]
   )
 
   const renderOverlay = useCallback(

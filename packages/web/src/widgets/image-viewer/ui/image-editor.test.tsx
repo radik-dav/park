@@ -296,6 +296,25 @@ describe('ImageEditor interactions', () => {
     expect(canvas.style.cursor).toBe('move')
   })
 
+  it('undo под неподвижным курсором обновляет курсор без pointermove (issue #179)', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    const id = useImageAnnotationStore
+      .getState()
+      .addObject({ id: 'rect', classId: 'car', shape: rectShape })
+    useImageAnnotationStore.getState().selectObject(id)
+    const canvas = renderEditor()
+
+    fireEvent.pointerMove(canvas, { pointerId: 45, clientX: 30, clientY: 30 })
+    expect(canvas.style.cursor).toBe('move')
+
+    // Объект под курсором удалён undo: курсор обязан протухнуть в default.
+    act(() => {
+      useImageAnnotationStore.getState().undo()
+    })
+    expect(useImageAnnotationStore.getState().objects).toHaveLength(0)
+    expect(canvas.style.cursor).toBe('default')
+  })
+
   it('зажатый пробел меняет курсор на grab, keyup возвращает курсор инструмента', () => {
     useImageAnnotationStore.getState().setTool('rect')
     const canvas = renderEditor()
