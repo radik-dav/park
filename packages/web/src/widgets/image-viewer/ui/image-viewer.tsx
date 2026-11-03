@@ -134,7 +134,9 @@ export function ImageViewer({
     let spacePressed = false
 
     const applyIdleCursor = (): void => {
-      canvas.style.cursor = resolveEditorCursor(lastWorldPointRef.current)
+      // Зажатый пробел = режим панорамы: любой возврат в idle (pointerup,
+      // pointerleave, blur) обязан держать 'grab', а не hover-курсор (ревью #178).
+      canvas.style.cursor = spacePressed ? 'grab' : resolveEditorCursor(lastWorldPointRef.current)
     }
 
     const draw = (): void => {
@@ -342,6 +344,7 @@ export function ImageViewer({
       }
       // Сцена сменилась: drag прерван, новый запуск эффекта начнёт с чистого листа.
       interactionRef.current = null
+      lastWorldPointRef.current = null
       scheduleDrawRef.current = null
     }
   }, [scene])

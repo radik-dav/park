@@ -66,6 +66,41 @@ describe('hitTestEditorTarget', () => {
     })
   })
 
+  it('вершина выбранной фигуры приоритетнее чужого тела под ней', () => {
+    const overlapped = [
+      polygonObject,
+      {
+        id: 'overlay',
+        classId: 'car',
+        shape: { type: 'point', point: { x: 20, y: 20 } },
+      } satisfies ImageAnnotation,
+    ]
+    expect(hitTestEditorTarget(overlapped, 'polygon-1', { x: 20, y: 20 }, 1)).toEqual({
+      kind: 'vertex',
+      id: 'polygon-1',
+      index: 0,
+    })
+  })
+
+  it('находит вершину выбранного polyline', () => {
+    const polyline: ImageAnnotation = {
+      id: 'polyline-1',
+      classId: 'road',
+      shape: {
+        type: 'polyline',
+        polyline: {
+          points: [
+            { x: 40, y: 40 },
+            { x: 50, y: 40 },
+          ],
+        },
+      },
+    }
+    const target = hitTestEditorTarget([polyline], 'polyline-1', { x: 50, y: 40 }, 1)
+    expect(target).toEqual({ kind: 'vertex', id: 'polyline-1', index: 1 })
+    expect(cursorForHoverTarget(target)).toBe('move')
+  })
+
   it('находит тело верхнего объекта при наложении', () => {
     const overlapped = [
       rectObject,
