@@ -1,0 +1,77 @@
+name: npm update (minor/patch)
+
+# Автообновление npm-зависимостей — аналог dependabot-группы npm-minor-patch (issue #176).
+# Dependabot по npm падает в hosted-окружении GitHub (ERR_PNPM_NO_MATURE_MATCHING_VERSION
+# на свежих транзитивах browserslist), поэтому группа воспроизводится здесь.
+# Majors сознательно пропускаем: они — зона отдельных major-PR dependabot.
+#
+# Запуск: понедельник 08:37 MSK (05:37 UTC) — после захода dependabot (08:00 MSK),
+# чтобы бот сохранил приоритет, если GitHub починит minimumReleaseAge.
+# Пустой diff — job зелёный, PR не создаётся (create-pull-request коммитит только при изменениях).
+
+on:
+  schedule:
+    - cron: "37 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Обновить npm-зависимости (minor/patch) и открыть PR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410b181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # ncu --target minor: только minor/patch (majors пропускает) — поведение
+      # dependabot-группы npm-minor-patch. Сначала фиксируем список для тела PR.
+      - name: Список доступных обновлений
+        working-directory: packages/web
+        run: npx --yes npm-check-updates@23 --target minor > /tmp/ncu-report.txt
+
+      - name: Обновить package.json (только minor/patch)
+        working-directory: packages/web
+        run: npx --yes npm-check-updates@23 --target minor --upgrade
+
+      - name: Перерезолвить lockfile
+        run: pnpm install
+
+      # Собираем тело PR из отчёта ncu (пустой diff — create-pull-request
+      # не коммитит и PR не создаётся).
+      - name: Подготовить тело PR
+        run: |
+          {
+            echo "## Обновления (minor/patch, аналог dependabot-группы npm-minor-patch)"
+            echo
+            echo "Сгенерировано workflow npm-update.yml (issue #176)."
+            echo
+            echo '```'
+            cat /tmp/ncu-report.txt
+            echo '```'
+            echo
+            echo "## DoD"
+            echo
+            echo "- [ ] CI зелёный"
+            echo "- [ ] Мердж — по решению (workflow только создаёт PR)"
+          } > /tmp/pr-body.md
+
+      - name: Открыть PR с обновлениями
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
+        with:
+          branch: auto/npm-minor-patch
+          commit-message: "chore: npm minor/patch-обновления (auto)"
+          title: "npm: minor/patch-обновления (auto, аналог dependabot-группы)"
+          body-path: /tmp/pr-body.md
+          labels: dependencies
