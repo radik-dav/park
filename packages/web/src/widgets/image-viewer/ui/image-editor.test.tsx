@@ -244,6 +244,58 @@ describe('ImageEditor interactions', () => {
     expect(canvas.style.cursor).toBe('default')
   })
 
+  it('после pointerup над пустым местом курсор возвращается в default без нового hover', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.pointerDown(canvas, { pointerId: 43, button: 0, clientX: 30, clientY: 30 })
+    fireEvent.pointerMove(canvas, { pointerId: 43, clientX: 45, clientY: 45 })
+    fireEvent.pointerUp(canvas, { pointerId: 43, button: 0, clientX: 140, clientY: 80 })
+    expect(canvas.style.cursor).toBe('default')
+  })
+
+  it('после pointerup над телом курсор остаётся move без нового hover', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.pointerDown(canvas, { pointerId: 43, button: 0, clientX: 30, clientY: 30 })
+    fireEvent.pointerUp(canvas, { pointerId: 43, button: 0, clientX: 32, clientY: 32 })
+    expect(canvas.style.cursor).toBe('move')
+  })
+
+  it('смена инструмента применяет hover-курсор по сохранённой точке без pointermove', () => {
+    useImageAnnotationStore.getState().setTool('select')
+    useImageAnnotationStore.getState().replaceAll({
+      objects: [{ id: 'rect', classId: 'car', shape: rectShape }],
+      tags: [],
+    })
+    useImageAnnotationStore.getState().selectObject('rect')
+    const canvas = renderEditor()
+
+    fireEvent.pointerMove(canvas, { pointerId: 44, clientX: 30, clientY: 30 })
+    expect(canvas.style.cursor).toBe('move')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('rect')
+    })
+    expect(canvas.style.cursor).toBe('crosshair')
+
+    act(() => {
+      useImageAnnotationStore.getState().setTool('select')
+    })
+    expect(canvas.style.cursor).toBe('move')
+  })
+
   it('зажатый пробел меняет курсор на grab, keyup возвращает курсор инструмента', () => {
     useImageAnnotationStore.getState().setTool('rect')
     const canvas = renderEditor()
