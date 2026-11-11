@@ -77,7 +77,8 @@ async function ensureLoggedIn(page: Page): Promise<void> {
     await passwordInput.fill('e2e-owner-password')
     await page.getByRole('button', { name: 'Войти' }).click()
   }
-  await expect(page.getByRole('heading', { level: 1, name: 'ПАРК' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
+  await expect(page.locator('#point-cloud-file-input')).toBeAttached()
 }
 
 /** rAF-счётчик длительностей кадров в течение windowMs. */
