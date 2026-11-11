@@ -129,6 +129,89 @@ describe('parsePointCloudFile (worker-путь)', () => {
     expect(worker.terminated).toBe(false)
   })
 
+  it('legacy result без diagnostics оставляет последние метрики пустыми', async () => {
+    const { getLastParseMemoryDiagnostics, parsePointCloudFile } =
+      await import('./point-cloud-parser')
+    const promise = parsePointCloudFile(createFile())
+
+    lastWorker().emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+    })
+
+    await promise
+    expect(getLastParseMemoryDiagnostics()).toBeNull()
+  })
+
+  it('сохраняет diagnostics и lodNodes из result, отдавая diagnostics копией', async () => {
+    const { getLastParseMemoryDiagnostics, parsePointCloudFile } =
+      await import('./point-cloud-parser')
+    const memoryDiagnostics = {
+      wasmBytesBeforeRead: 1,
+      wasmBytesAfterRead: 2,
+      wasmBytesAfterParse: 3,
+      workerHeapBytesAfterRead: null,
+      workerHeapBytesAfterParse: null,
+    }
+    const lodNodes = [
+      {
+        center: [1, 2, 3] as [number, number, number],
+        halfSize: 1,
+        offset: 0,
+        pointCount: 1,
+        renderPointCount: 1,
+        subtreePointCount: 1,
+        children: [],
+      },
+    ]
+    const promise = parsePointCloudFile(createFile())
+
+    lastWorker().emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+      lodNodes,
+      memoryDiagnostics,
+    })
+
+    await expect(promise).resolves.toEqual({ ...parsedScene, lodNodes })
+    const snapshot = getLastParseMemoryDiagnostics()
+    expect(snapshot).toEqual(memoryDiagnostics)
+    if (snapshot !== null) {
+      snapshot.wasmBytesBeforeRead = 999
+    }
+    expect(getLastParseMemoryDiagnostics()).toEqual(memoryDiagnostics)
+  })
+
+  it('сбрасывает diagnostics при новом импорте', async () => {
+    const { cancelPointCloudImport, getLastParseMemoryDiagnostics, parsePointCloudFile } =
+      await import('./point-cloud-parser')
+    const firstPromise = parsePointCloudFile(createFile())
+    lastWorker().emit({
+      type: 'result',
+      format: 'pcd',
+      positions: parsedScene.positions,
+      overviewPositions: parsedScene.overviewPositions,
+      memoryDiagnostics: {
+        wasmBytesBeforeRead: 1,
+        wasmBytesAfterRead: 2,
+        wasmBytesAfterParse: 3,
+        workerHeapBytesAfterRead: null,
+        workerHeapBytesAfterParse: null,
+      },
+    })
+    await firstPromise
+
+    const secondPromise = parsePointCloudFile(createFile())
+
+    expect(getLastParseMemoryDiagnostics()).toBeNull()
+    cancelPointCloudImport()
+    await expect(secondPromise).rejects.toThrow('Импорт отменён')
+  })
+
   it('пробрасывает этапный прогресс в onProgress', async () => {
     const { parsePointCloudFile } = await import('./point-cloud-parser')
     const progresses: unknown[] = []

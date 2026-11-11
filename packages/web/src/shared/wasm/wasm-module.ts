@@ -10,12 +10,13 @@ const WASM_INIT_ERROR_MESSAGE = 'Не удалось инициализиров�
 
 export interface WasmPointCloudModule {
   parse_point_cloud: (fileName: string, bytes: Uint8Array) => PointCloudScene
+  wasmMemoryBytes: () => number | null
 }
 
 interface WasmInitModule {
   default: (
     input?: RequestInfo | URL | Response | BufferSource | WebAssembly.Module
-  ) => Promise<unknown>
+  ) => Promise<{ memory?: WebAssembly.Memory } | undefined>
 }
 
 let wasmModulePromise: Promise<WasmPointCloudModule> | null = null
@@ -41,13 +42,16 @@ async function loadWasmModule(): Promise<WasmPointCloudModule> {
     throw new Error(WASM_INIT_ERROR_MESSAGE)
   }
 
+  let wasmMemory: WebAssembly.Memory | null = null
   const maybeInitModule = moduleRecord as Partial<WasmInitModule>
   if (typeof maybeInitModule.default === 'function') {
-    await maybeInitModule.default()
+    const initOutput = await maybeInitModule.default()
+    wasmMemory = initOutput?.memory ?? null
   }
 
   return {
     parse_point_cloud: parseFunction as WasmPointCloudModule['parse_point_cloud'],
+    wasmMemoryBytes: () => wasmMemory?.buffer.byteLength ?? null,
   }
 }
 
