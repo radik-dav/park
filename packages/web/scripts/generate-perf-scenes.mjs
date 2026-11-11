@@ -200,6 +200,51 @@ function writePlyBinaryLe(filePath, pointCount) {
   }
 }
 
+/**
+ * Детерминированный stress-case: 4M точек в единичном кластере и 1M точек
+ * разреженной решётки 100 × 100 × 100 с шагом 1000.
+ * @param {string} filePath
+ */
+function writePlyCluster(filePath) {
+  const pointCount = 5_000_000
+  const rng = createRng((LCG_SEED ^ 0xc1057e) >>> 0)
+  const fd = openSync(filePath, 'w')
+  try {
+    writeSync(
+      fd,
+      `ply\nformat binary_little_endian 1.0\nelement vertex ${pointCount}\nproperty float x\nproperty float y\nproperty float z\nend_header\n`
+    )
+    const CHUNK_POINTS = 1_000_000
+    const buffer = Buffer.allocUnsafe(CHUNK_POINTS * 12)
+    let offset = 0
+    const appendPoint = (x, y, z) => {
+      buffer.writeFloatLE(x, offset)
+      buffer.writeFloatLE(y, offset + 4)
+      buffer.writeFloatLE(z, offset + 8)
+      offset += 12
+      if (offset === buffer.length) {
+        writeSync(fd, buffer)
+        offset = 0
+      }
+    }
+    for (let i = 0; i < 4_000_000; i += 1) {
+      appendPoint(rng() - 0.5, rng() - 0.5, rng() - 0.5)
+    }
+    for (let ix = 0; ix < 100; ix += 1) {
+      for (let iy = 0; iy < 100; iy += 1) {
+        for (let iz = 0; iz < 100; iz += 1) {
+          appendPoint(ix * 1000, iy * 1000, iz * 1000)
+        }
+      }
+    }
+    if (offset > 0) {
+      writeSync(fd, buffer.subarray(0, offset))
+    }
+  } finally {
+    closeSync(fd)
+  }
+}
+
 const SCENES = [
   { file: 'scene-1m.pcd', format: 'pcd', points: 1_000_000 },
   { file: 'scene-5m.pcd', format: 'pcd', points: 5_000_000 },
@@ -207,6 +252,7 @@ const SCENES = [
   { file: 'scene-5m.ply', format: 'ply', points: 5_000_000 },
   { file: 'scene-10m.ply', format: 'ply', points: 10_000_000 },
   { file: 'scene-20m.ply', format: 'ply', points: 20_000_000 },
+  { file: 'scene-cluster-5m.ply', format: 'cluster', points: 5_000_000 },
 ]
 
 const ifMissing = process.argv.includes('--if-missing')
@@ -222,6 +268,8 @@ for (const scene of SCENES) {
   const startedAt = Date.now()
   if (scene.format === 'pcd') {
     writePcdAscii(target, scene.points)
+  } else if (scene.format === 'cluster') {
+    writePlyCluster(target)
   } else {
     writePlyBinaryLe(target, scene.points)
   }
