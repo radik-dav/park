@@ -1,5 +1,6 @@
 use wasm_bindgen::prelude::*;
 
+mod lod;
 mod overview;
 
 /// Совпадает с `MAX_POINT_CLOUD_FILE_SIZE_BYTES` в `packages/shared/src/constants.ts`.
@@ -448,38 +449,103 @@ fn parse_las(bytes: &[u8], format: &str) -> Result<PointCloudScene, ParseError> 
     })
 }
 
-/// Бинарный контракт WASM↔JS (ADR-022): возвращаем `{ format, positions,
-/// overviewPositions }`, где оба буфера — `Float32Array` во владении JS (по
-/// одному memcpy из wasm-памяти). Zero-copy view + mem::forget не используем:
-/// view жил бы, пока жив wasm-модуль, и каждая сцена утекала бы до перезагрузки
-/// страницы. `overviewPositions` — обзорный LOD (ADR-023): октри-выборка
-/// ≤ бюджета; пустой для сцен ≤ бюджета (октри не строится).
+fn set_object_property(
+    object: &js_sys::Object,
+    name: &str,
+    value: &JsValue,
+) -> Result<(), JsValue> {
+    js_sys::Reflect::set(object, &JsValue::from_str(name), value)
+        .map(|_| ())
+        .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))
+}
+
+fn lod_node_to_js(node: &lod::LodNode) -> Result<js_sys::Object, JsValue> {
+    let object = js_sys::Object::new();
+    let center = js_sys::Array::new();
+    for coordinate in node.center {
+        center.push(&JsValue::from_f64(f64::from(coordinate)));
+    }
+    set_object_property(&object, "center", center.as_ref())?;
+    set_object_property(
+        &object,
+        "halfSize",
+        &JsValue::from_f64(f64::from(node.half_size)),
+    )?;
+    set_object_property(&object, "offset", &JsValue::from_f64(node.offset as f64))?;
+    set_object_property(
+        &object,
+        "pointCount",
+        &JsValue::from_f64(node.point_count as f64),
+    )?;
+    set_object_property(
+        &object,
+        "renderPointCount",
+        &JsValue::from_f64(node.render_point_count as f64),
+    )?;
+    set_object_property(
+        &object,
+        "subtreePointCount",
+        &JsValue::from_f64(node.subtree_point_count as f64),
+    )?;
+    let children = js_sys::Array::new();
+    for child in &node.children {
+        children.push(&JsValue::from_f64(*child as f64));
+    }
+    set_object_property(&object, "children", children.as_ref())?;
+    Ok(object)
+}
+
+fn lod_nodes_to_js(nodes: &[lod::LodNode]) -> Result<js_sys::Array, JsValue> {
+    let array = js_sys::Array::new();
+    for node in nodes {
+        array.push(lod_node_to_js(node)?.as_ref());
+    }
+    Ok(array)
+}
+
+/// Бинарный контракт WASM↔JS (ADR-022/024/029): возвращаем `{ format,
+/// positions, overviewPositions, lodNodes }`. Оба буфера — `Float32Array` во
+/// владении JS (по одному memcpy из wasm-памяти). Zero-copy view + mem::forget
+/// не используем. `overviewPositions` и `lodNodes` пусты для малых сцен.
 #[wasm_bindgen]
 pub fn parse_point_cloud(file_name: &str, bytes: &[u8]) -> Result<JsValue, JsValue> {
     let parsed = parse_point_cloud_content(file_name, bytes).map_err(parse_error_to_js)?;
+    let PointCloudScene {
+        format,
+        positions: parsed_positions,
+    } = parsed;
 
-    let positions = js_sys::Float32Array::new_with_length(parsed.positions.len() as u32);
-    positions.copy_from(&parsed.positions);
+    let overview::OverviewBuild {
+        overview_positions: overview,
+        root,
+    } = overview::build_overview_with_budget(
+        &parsed_positions,
+        overview::POINT_CLOUD_OVERVIEW_POINT_BUDGET,
+    );
+    let (positions, nodes) = match root {
+        Some(root) => {
+            let lod::LodBuild { positions, nodes } = lod::build_lod(parsed_positions, root);
+            (positions, nodes)
+        }
+        None => (parsed_positions, Vec::new()),
+    };
 
-    let overview = overview::build_overview_positions(&parsed.positions);
+    // До JS-границы исходный Vec, октри и index-векторы уже освобождены:
+    // одновременно существуют не более двух полных копий positions.
+    let js_positions = js_sys::Float32Array::new_with_length(positions.len() as u32);
+    js_positions.copy_from(&positions);
+    drop(positions);
+
     let overview_positions = js_sys::Float32Array::new_with_length(overview.len() as u32);
     overview_positions.copy_from(&overview);
+    let lod_nodes = lod_nodes_to_js(&nodes)?;
+    drop(nodes);
 
     let scene = js_sys::Object::new();
-    js_sys::Reflect::set(
-        &scene,
-        &JsValue::from_str("format"),
-        &JsValue::from_str(&parsed.format),
-    )
-    .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
-    js_sys::Reflect::set(&scene, &JsValue::from_str("positions"), &positions)
-        .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
-    js_sys::Reflect::set(
-        &scene,
-        &JsValue::from_str("overviewPositions"),
-        &overview_positions,
-    )
-    .map_err(|_| JsValue::from_str("Не удалось сформировать сцену"))?;
+    set_object_property(&scene, "format", &JsValue::from_str(&format))?;
+    set_object_property(&scene, "positions", js_positions.as_ref())?;
+    set_object_property(&scene, "overviewPositions", overview_positions.as_ref())?;
+    set_object_property(&scene, "lodNodes", lod_nodes.as_ref())?;
 
     Ok(scene.into())
 }
