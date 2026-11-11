@@ -788,7 +788,7 @@ git commit -m "#45 Expose revision history API with env-configurable depth"
 M6-строка таблицы:
 
 ```markdown
-| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), валидация документов (сделано: #44), ревизии (сделано: #45) |
+| [M6](https://github.com/radik-dav/park/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), валидация документов (сделано: #44), ревизии (сделано: #45) |
 ```
 
 «Не реализовано сейчас»:

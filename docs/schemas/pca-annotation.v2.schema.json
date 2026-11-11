@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://point-cloud-app.local/schemas/pca-annotation.v2.json",
-  "title": "Point Cloud App — Annotations (v2)",
+  "title": "ПАРК — Аннотации (v2)",
   "type": "object",
   "additionalProperties": false,
   "required": ["formatVersion", "scene", "objects"],

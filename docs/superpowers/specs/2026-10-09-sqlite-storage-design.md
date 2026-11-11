@@ -1,6 +1,6 @@
 # Спека: миграция хранилища аннотаций на SQLite (sqlx)
 
-- **Issue:** [#42 Migrate annotation storage to SQLite (sqlx)](https://github.com/radik-dav/point-cloud-app/issues/42)
+- **Issue:** [#42 Migrate annotation storage to SQLite (sqlx)](https://github.com/radik-dav/park/issues/42)
 - **Дата:** 2026-10-09
 - **Статус:** одобрено пользователем (варианты A/A/A/A по всем развилкам)
 
