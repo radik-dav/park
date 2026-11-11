@@ -61,7 +61,9 @@ fn take_uniform_sample(
 
     let len = node.indices.len();
     let mut write_index = 0usize;
-    let mut selected = 0usize;
+    // selected — глобальный ранг выборки по всем ранее обработанным листьям,
+    // а не локальный счётчик текущего листа: иначе квота недобирается.
+    let mut selected = owned.len();
     for read_index in 0..len {
         let global_rank = *leaf_start + read_index;
         let target_rank = if selected < quota {
@@ -329,6 +331,7 @@ mod tests {
         let second = build_from_overview(&positions, 64);
 
         assert_hierarchy_invariants(&positions, &first);
+        assert_eq!(first.nodes[0].point_count, LOD_NODE_SAMPLE_CAP);
         assert_eq!(first.positions, second.positions);
         assert_eq!(first.nodes.len(), second.nodes.len());
         for (left, right) in first.nodes.iter().zip(second.nodes.iter()) {
