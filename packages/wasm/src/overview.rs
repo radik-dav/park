@@ -24,11 +24,16 @@ const MIN_HALF_SIZE: f32 = 1e-6;
 /// чтобы bounding box обзора совпадал с полным.
 const RESERVED_EXTREME_POINTS: usize = 6;
 
-struct OctreeNode {
-    center: [f32; 3],
-    half_size: f32,
-    indices: Vec<u32>,
-    children: Option<Box<[OctreeNode; 8]>>,
+pub(crate) struct OctreeNode {
+    pub(crate) center: [f32; 3],
+    pub(crate) half_size: f32,
+    pub(crate) indices: Vec<u32>,
+    pub(crate) children: Option<Box<[OctreeNode; 8]>>,
+}
+
+pub(crate) struct OverviewBuild {
+    pub overview_positions: Vec<f32>,
+    pub root: Option<OctreeNode>,
 }
 
 impl OctreeNode {
@@ -234,10 +239,13 @@ fn distribute_remainder(lens: &[usize], quotas: &mut [usize], sampling_budget: u
 
 /// Стратифицированная выборка ≤ `budget` точек; пустой вектор, если сцена
 /// уже помещается в бюджет (обзорная копия не нужна).
-fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec<f32> {
+pub(crate) fn build_overview_with_budget(positions: &[f32], budget: usize) -> OverviewBuild {
     let point_count = positions.len() / 3;
     if point_count <= budget || budget == 0 {
-        return Vec::new();
+        return OverviewBuild {
+            overview_positions: Vec::new(),
+            root: None,
+        };
     }
 
     let mut min = [f32::INFINITY; 3];
@@ -341,7 +349,14 @@ fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec
             overview.extend_from_slice(slice);
         }
     }
-    overview
+    OverviewBuild {
+        overview_positions: overview,
+        root: Some(root),
+    }
+}
+
+fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec<f32> {
+    build_overview_with_budget(positions, budget).overview_positions
 }
 
 /// Обзорный LOD с прод-бюджетом (`POINT_CLOUD_OVERVIEW_POINT_BUDGET`).
@@ -397,6 +412,23 @@ mod tests {
         let positions = lcg_scene(100);
         assert!(build_overview_positions_with_budget(&positions, 100).is_empty());
         assert!(build_overview_positions_with_budget(&positions, 10_000).is_empty());
+    }
+
+    #[test]
+    fn overview_build_returns_tree_without_changing_positions() {
+        let positions = lcg_scene(50_000);
+        let built = build_overview_with_budget(&positions, 1_000);
+        assert!(built.root.is_some());
+        assert!(!built.overview_positions.is_empty());
+        assert_eq!(
+            built.overview_positions,
+            build_overview_positions_with_budget(&positions, 1_000)
+        );
+
+        let small = lcg_scene(100);
+        let small_build = build_overview_with_budget(&small, 100);
+        assert!(small_build.root.is_none());
+        assert!(small_build.overview_positions.is_empty());
     }
 
     #[test]
