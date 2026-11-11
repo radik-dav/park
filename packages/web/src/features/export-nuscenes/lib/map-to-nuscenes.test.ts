@@ -64,6 +64,15 @@ describe('mapCuboidsToNuscenesTables', () => {
     )
   })
 
+  it('метаданные экспорта используют имя ПАРК', () => {
+    const tables = mapCuboidsToNuscenesTables(baseInput([cuboid()]))
+    const scene = tables['scene.json']?.[0] as { description: string }
+    const log = tables['log.json']?.[0] as { vehicle: string }
+
+    expect(scene.description).toBe('Экспортировано из ПАРК: demo.pcd')
+    expect(log.vehicle).toBe('park')
+  })
+
   it('annotation: translation — центр как есть, size [w,l,h], instance связан токеном', () => {
     const tables = mapCuboidsToNuscenesTables(baseInput([cuboid()]))
     const annotation = tables['sample_annotation.json']?.[0] as AnnotationRow

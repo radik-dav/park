@@ -106,14 +106,14 @@ export function mapCuboidsToNuscenesTables(input: MapToNuscenesInput): Record<st
         first_sample_token: sampleToken,
         last_sample_token: sampleToken,
         name: sceneKey,
-        description: `Экспортировано из point-cloud-app: ${fileName}`,
+        description: `Экспортировано из ПАРК: ${fileName}`,
       },
     ],
     'log.json': [
       {
         token: logToken,
         logfile: '',
-        vehicle: 'point-cloud-app',
+        vehicle: 'park',
         date_captured: '',
         location: '',
       },
