@@ -1,5 +1,15 @@
 export type PointCloudFormat = 'pcd' | 'ply' | 'las' | 'laz'
 
+export interface PointCloudLodNode {
+  center: [number, number, number]
+  halfSize: number
+  offset: number
+  pointCount: number
+  renderPointCount: number
+  subtreePointCount: number
+  children: number[]
+}
+
 /**
  * Бинарный контракт WASM↔JS (ADR-022): координаты — плоский интерлив
  * x,y,z,x,y,z,…; буфер принадлежит JS (transferable для worker-парсинга #110).
@@ -12,6 +22,7 @@ export interface PointCloudScene {
    * Пустой, если точек ≤ бюджета — тогда рендерить `positions`.
    */
   overviewPositions: Float32Array
+  lodNodes?: PointCloudLodNode[]
 }
 
 /** Число точек сцены: позиции идут тройками x,y,z. */

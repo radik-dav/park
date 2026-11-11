@@ -2,6 +2,7 @@ import type { CuboidAnnotation } from '@/entities/cuboid-annotation'
 import { findClassById, useAnnotationClassesStore } from '@/features/annotation-classes'
 import { computePresetCameraPosition, useCameraPresetsStore } from '@/features/camera-presets'
 import { formatDistance, useMeasureDistanceStore } from '@/features/measure-distance'
+import { publishPointCloudViewerMetrics } from '@/shared/perf/point-cloud-perf-debug'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -422,6 +423,11 @@ export function PointCloudViewer(): ReactElement {
       animationFrameLoopIdVal = requestAnimationFrame(renderAnimationLoopIteration)
       controls.update()
       renderer.render(threeScene, camera)
+      publishPointCloudViewerMetrics({
+        renderedPointCount: geometry.getAttribute('position').count,
+        visibleChunkCount: 1,
+        gpuChunkBytes: positions.byteLength + colors.byteLength,
+      })
 
       // HTML-подпись измерения у середины линии (проекция каждый кадр).
       if (measureLabelNode !== null) {
@@ -522,6 +528,7 @@ export function PointCloudViewer(): ReactElement {
     )
 
     return (): void => {
+      publishPointCloudViewerMetrics(null)
       cancelAnimationFrame(animationFrameLoopIdVal)
       resizeObserverWatching.disconnect()
       unsubscribeAnnotations()

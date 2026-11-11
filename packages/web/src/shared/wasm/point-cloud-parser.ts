@@ -1,7 +1,13 @@
 import type { PointCloudScene } from '@/entities/point-cloud'
 
+import { publishParseMemoryDiagnostics } from '../perf/point-cloud-perf-debug'
 import { getWasmModule, mapUnknownError } from './wasm-module'
-import type { ImportProgress, ParseRequest, ParseWorkerResponse } from './worker-protocol'
+import type {
+  ImportProgress,
+  ParseMemoryDiagnostics,
+  ParseRequest,
+  ParseWorkerResponse,
+} from './worker-protocol'
 
 export type { ImportProgress } from './worker-protocol'
 
@@ -42,8 +48,19 @@ interface PendingParse {
 
 let activeWorker: Worker | null = null
 let pendingParse: PendingParse | null = null
+let lastParseMemoryDiagnostics: ParseMemoryDiagnostics | null = null
+
+function setLastParseMemoryDiagnostics(value: ParseMemoryDiagnostics | null): void {
+  lastParseMemoryDiagnostics = value
+  publishParseMemoryDiagnostics(lastParseMemoryDiagnostics)
+}
+
+export function getLastParseMemoryDiagnostics(): ParseMemoryDiagnostics | null {
+  return lastParseMemoryDiagnostics === null ? null : { ...lastParseMemoryDiagnostics }
+}
 
 function terminateActiveWorker(error: Error): void {
+  setLastParseMemoryDiagnostics(null)
   const pending = pendingParse
   pendingParse = null
   if (activeWorker !== null) {
@@ -77,10 +94,12 @@ function handleWorkerMessage(message: ParseWorkerResponse): void {
     case 'result':
       // Worker остаётся живым и тёплым для следующего импорта.
       pendingParse = null
+      setLastParseMemoryDiagnostics(message.memoryDiagnostics ?? null)
       pending.resolve({
         format: message.format,
         positions: message.positions,
         overviewPositions: message.overviewPositions,
+        ...(message.lodNodes === undefined ? {} : { lodNodes: message.lodNodes }),
       })
       break
     case 'error':
@@ -124,6 +143,7 @@ export async function parsePointCloudFile(
   file: File,
   options?: ParsePointCloudFileOptions
 ): Promise<PointCloudScene> {
+  setLastParseMemoryDiagnostics(null)
   if (typeof Worker === 'undefined') {
     return parsePointCloudFileSync(file)
   }
