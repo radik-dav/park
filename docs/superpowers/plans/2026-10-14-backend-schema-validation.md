@@ -575,7 +575,7 @@ git commit -m "#44 Reject schema-invalid annotation documents with 422"
 В таблице M6 заменить строку на:
 
 ```markdown
-| [M6](https://github.com/radik-dav/point-cloud-app/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), валидация документов (сделано: #44), ревизии |
+| [M6](https://github.com/radik-dav/park/milestone/6) | Сцены и хранение: SQLite (сделано: #42), реестр сцен (сделано: #43), валидация документов (сделано: #44), ревизии |
 ```
 
 Из списка «Не реализовано сейчас» убрать «валидация документов на backend (#44), » — строка становится:

@@ -1983,7 +1983,7 @@ HuggingFace (issue #50): backend-клиент, кеш, отдача облака
 M8-строка таблицы:
 
 ```markdown
-| [M8](https://github.com/radik-dav/point-cloud-app/milestone/8) | Импорт с HuggingFace (сделано: backend #50; SSE #51, UI #52 — открыты) — спека в `docs/roadmap-huggingface-import.md` |
+| [M8](https://github.com/radik-dav/park/milestone/8) | Импорт с HuggingFace (сделано: backend #50; SSE #51, UI #52 — открыты) — спека в `docs/roadmap-huggingface-import.md` |
 ```
 
 Env-секция backend:

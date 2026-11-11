@@ -1,6 +1,6 @@
 # #44: Серверная валидация документов аннотаций по JSON Schema v1
 
-**Issue:** [#44 — Validate annotation documents against JSON Schema v1 on backend](https://github.com/radik-dav/point-cloud-app/issues/44)
+**Issue:** [#44 — Validate annotation documents against JSON Schema v1 on backend](https://github.com/radik-dav/park/issues/44)
 **Дата:** 2026-10-14
 **Статус:** Approved (brainstorming 2026-10-14)
 
