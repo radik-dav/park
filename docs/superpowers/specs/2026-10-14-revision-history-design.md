@@ -1,6 +1,6 @@
 # #45: История ревизий аннотаций (backend)
 
-**Issue:** [#45 — Keep annotation revision history](https://github.com/radik-dav/point-cloud-app/issues/45)
+**Issue:** [#45 — Keep annotation revision history](https://github.com/radik-dav/park/issues/45)
 **Дата:** 2026-10-14
 **Статус:** Approved (brainstorming 2026-10-14)
 

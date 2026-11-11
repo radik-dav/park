@@ -1,6 +1,6 @@
 # Спека: реестр сцен — API и библиотека (issue #43)
 
-- **Issue:** [#43 Add scenes registry: API and library UI](https://github.com/radik-dav/point-cloud-app/issues/43)
+- **Issue:** [#43 Add scenes registry: API and library UI](https://github.com/radik-dav/park/issues/43)
 - **Дата:** 2026-10-13
 - **Статус:** одобрено пользователем (варианты A/A/D/A по развилкам)
 - **Зависит от:** #42 (SQLite-хранилище, таблица `scenes` существует и наполняется)
