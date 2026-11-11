@@ -1,6 +1,6 @@
 # pca-api — Backend (Rust)
 
-Stack: Rust 2024, axum 0.8, sqlx 0.8 (SQLite), tokio, serde, thiserror 2, tower-http (cors), tracing.
+Stack: Rust 2024, axum 0.8, sqlx 0.9 (SQLite; временно официальный git rev `10462fa` до релиза с transact-rs/sqlx#4502), tokio, serde, thiserror 2, tower-http (cors), tracing.
 Полный контекст проекта — `../../AGENTS.md`.
 
 ## Run
