@@ -80,10 +80,28 @@ describe('point-cloud-parser.worker', () => {
 
   it('читает файл чанками с прогрессом reading и отдаёт результат с transfer', async () => {
     const { scope, posts } = installFakeScope()
+    vi.stubGlobal('performance', { now: performance.now.bind(performance) })
     const positions = new Float32Array([9, 8, 7])
     const overviewPositions = new Float32Array(0)
-    const initMock = vi.fn(() => Promise.resolve(undefined))
-    const parseMock = vi.fn(() => ({ format: 'pcd' as const, positions, overviewPositions }))
+    const lodNodes = [
+      {
+        center: [9, 8, 7] as [number, number, number],
+        halfSize: 1,
+        offset: 0,
+        pointCount: 1,
+        renderPointCount: 1,
+        subtreePointCount: 1,
+        children: [],
+      },
+    ]
+    const memory = new WebAssembly.Memory({ initial: 1 })
+    const initMock = vi.fn(() => Promise.resolve({ memory }))
+    const parseMock = vi.fn(() => ({
+      format: 'pcd' as const,
+      positions,
+      overviewPositions,
+      lodNodes,
+    }))
     vi.doMock('@pca/wasm', () => ({ default: initMock, parse_point_cloud: parseMock }))
 
     await import('./point-cloud-parser.worker')
@@ -115,8 +133,22 @@ describe('point-cloud-parser.worker', () => {
     expect(parsingIndex).toBeGreaterThan(0)
     expect(parsingIndex).toBeLessThan(messages.length - 1)
     expect(postTypes(posts).at(-1)).toBe('result')
-    expect(result.message).toEqual({ type: 'result', format: 'pcd', positions, overviewPositions })
+    expect(result.message).toEqual({
+      type: 'result',
+      format: 'pcd',
+      positions,
+      overviewPositions,
+      lodNodes,
+      memoryDiagnostics: {
+        wasmBytesBeforeRead: 65_536,
+        wasmBytesAfterRead: 65_536,
+        wasmBytesAfterParse: 65_536,
+        workerHeapBytesAfterRead: null,
+        workerHeapBytesAfterParse: null,
+      },
+    })
     expect(result.transfer).toEqual([positions.buffer, overviewPositions.buffer])
+    expect(result.transfer).toHaveLength(2)
     expect(parseMock).toHaveBeenCalledWith('scene.pcd', new Uint8Array([1, 2, 3]))
     expect(initMock).toHaveBeenCalledTimes(1)
   })

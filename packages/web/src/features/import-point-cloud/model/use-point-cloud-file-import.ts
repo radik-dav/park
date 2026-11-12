@@ -29,6 +29,7 @@ export function usePointCloudFileImport(
             format: scene.format,
             positions: scene.positions,
             overviewPositions: scene.overviewPositions,
+            ...(scene.lodNodes === undefined ? {} : { lodNodes: scene.lodNodes }),
           },
           fileName
         )

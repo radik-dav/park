@@ -83,10 +83,22 @@ describe('usePointCloudFileImport', () => {
 
   it('показывает loading и success при успешном парсинге', async () => {
     const onSceneParsed = vi.fn()
+    const lodNodes: PointCloudScene['lodNodes'] = [
+      {
+        center: [1, 2, 3],
+        halfSize: 4,
+        offset: 0,
+        pointCount: 1,
+        renderPointCount: 1,
+        subtreePointCount: 1,
+        children: [],
+      },
+    ]
     parsePointCloudFileMock.mockResolvedValue({
       format: 'pcd',
       positions: new Float32Array([1, 2, 3]),
       overviewPositions: new Float32Array(0),
+      lodNodes,
     })
 
     render(<Harness onSceneParsed={onSceneParsed} />)
@@ -102,6 +114,7 @@ describe('usePointCloudFileImport', () => {
         format: 'pcd',
         positions: new Float32Array([1, 2, 3]),
         overviewPositions: new Float32Array(0),
+        lodNodes,
       },
       'scene.pcd'
     )
