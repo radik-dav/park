@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildVertexColorsFromPositions } from './build-vertex-colors-from-z'
+import { buildVertexColorsFromPositions, readPositionsZRange } from './build-vertex-colors-from-z'
 
 describe('buildVertexColorsFromPositions', () => {
   it('строит градиент от синего к красному по оси Z', () => {
@@ -26,5 +26,25 @@ describe('buildVertexColorsFromPositions', () => {
 
   it('возвращает пустой буфер при отсутствии точек', () => {
     expect(buildVertexColorsFromPositions(new Float32Array(0)).length).toBe(0)
+  })
+
+  it('использует внешний Z-range вместо локальной нормализации', () => {
+    const colors = buildVertexColorsFromPositions(new Float32Array([0, 0, 5]), {
+      min: 0,
+      max: 20,
+    })
+
+    expect(colors[0]).toBeCloseTo(0.25)
+    expect(colors[2]).toBeCloseTo(0.75)
+  })
+})
+
+describe('readPositionsZRange', () => {
+  it('читает общий диапазон Z и обрабатывает пустой буфер', () => {
+    expect(readPositionsZRange(new Float32Array([0, 0, 10, 0, 0, -4, 0, 0, 20]))).toEqual({
+      min: -4,
+      max: 20,
+    })
+    expect(readPositionsZRange(new Float32Array(0))).toEqual({ min: 0, max: 0 })
   })
 })
