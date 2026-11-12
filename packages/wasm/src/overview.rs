@@ -24,11 +24,16 @@ const MIN_HALF_SIZE: f32 = 1e-6;
 /// чтобы bounding box обзора совпадал с полным.
 const RESERVED_EXTREME_POINTS: usize = 6;
 
-struct OctreeNode {
-    center: [f32; 3],
-    half_size: f32,
-    indices: Vec<u32>,
-    children: Option<Box<[OctreeNode; 8]>>,
+pub(crate) struct OctreeNode {
+    pub(crate) center: [f32; 3],
+    pub(crate) half_size: f32,
+    pub(crate) indices: Vec<u32>,
+    pub(crate) children: Option<Box<[OctreeNode; 8]>>,
+}
+
+pub(crate) struct OverviewBuild {
+    pub overview_positions: Vec<f32>,
+    pub root: Option<OctreeNode>,
 }
 
 impl OctreeNode {
@@ -67,8 +72,45 @@ fn child_bounds(center: [f32; 3], half_size: f32, octant: usize) -> ([f32; 3], f
     (child_center, child_half)
 }
 
-fn subdivide(node: &mut OctreeNode, positions: &[f32], depth: u32) {
-    if node.indices.len() <= LEAF_POINT_THRESHOLD || depth >= MAX_DEPTH {
+fn all_coordinates_equal(indices: &[u32], positions: &[f32]) -> bool {
+    let Some(first) = indices.first().and_then(|index| {
+        let base = *index as usize * 3;
+        positions.get(base..base + 3)
+    }) else {
+        return true;
+    };
+    indices.iter().all(|index| {
+        let base = *index as usize * 3;
+        positions.get(base..base + 3).is_some_and(|point| {
+            point
+                .iter()
+                .zip(first.iter())
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        })
+    })
+}
+
+fn child_geometry_changes(node: &OctreeNode) -> bool {
+    (0..8).any(|octant| {
+        let (center, half_size) = child_bounds(node.center, node.half_size, octant);
+        half_size.to_bits() != node.half_size.to_bits()
+            || center
+                .iter()
+                .zip(node.center.iter())
+                .any(|(a, b)| a.to_bits() != b.to_bits())
+    })
+}
+
+pub(crate) fn subdivide(
+    node: &mut OctreeNode,
+    positions: &[f32],
+    depth: u32,
+    refine_single_octant: bool,
+) {
+    if node.indices.len() <= LEAF_POINT_THRESHOLD
+        || depth >= MAX_DEPTH
+        || (refine_single_octant && node.half_size <= MIN_HALF_SIZE)
+    {
         return;
     }
 
@@ -90,11 +132,16 @@ fn subdivide(node: &mut OctreeNode, positions: &[f32], depth: u32) {
         buckets[octant_of(node.center, x, y, z)].push(index);
     }
 
-    // Вырожденный случай: все точки упали в один октант (совпадающие
-    // координаты) — дальнейшее деление ничего не даст; возвращаем индексы
-    // обратно в узел, иначе точки потеряются.
+    // Overview сохраняет прежний ранний стоп. LOD доразделяет невырожденную
+    // одиночную цепочку, но останавливается на совпадающих координатах и
+    // геометрически вырожденных f32-узлах.
     let non_empty = buckets.iter().filter(|bucket| !bucket.is_empty()).count();
-    if non_empty <= 1 {
+    if non_empty <= 1
+        && (!refine_single_octant
+            || all_coordinates_equal(&node_indices, positions)
+            || node.half_size <= MIN_HALF_SIZE
+            || !child_geometry_changes(node))
+    {
         node.indices = node_indices;
         return;
     }
@@ -119,7 +166,7 @@ fn subdivide(node: &mut OctreeNode, positions: &[f32], depth: u32) {
 
     if let Some(children) = node.children.as_mut() {
         for child in children.iter_mut() {
-            subdivide(child, positions, depth + 1);
+            subdivide(child, positions, depth + 1, refine_single_octant);
         }
     }
 }
@@ -234,10 +281,13 @@ fn distribute_remainder(lens: &[usize], quotas: &mut [usize], sampling_budget: u
 
 /// Стратифицированная выборка ≤ `budget` точек; пустой вектор, если сцена
 /// уже помещается в бюджет (обзорная копия не нужна).
-fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec<f32> {
+pub(crate) fn build_overview_with_budget(positions: &[f32], budget: usize) -> OverviewBuild {
     let point_count = positions.len() / 3;
     if point_count <= budget || budget == 0 {
-        return Vec::new();
+        return OverviewBuild {
+            overview_positions: Vec::new(),
+            root: None,
+        };
     }
 
     let mut min = [f32::INFINITY; 3];
@@ -276,7 +326,7 @@ fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec
         indices: (0..point_count_u32).collect(),
         children: None,
     };
-    subdivide(&mut root, positions, 0);
+    subdivide(&mut root, positions, 0, false);
 
     let mut leaves: Vec<&OctreeNode> = Vec::new();
     collect_leaves(&root, &mut leaves);
@@ -341,10 +391,19 @@ fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec
             overview.extend_from_slice(slice);
         }
     }
-    overview
+    OverviewBuild {
+        overview_positions: overview,
+        root: Some(root),
+    }
+}
+
+#[cfg(test)]
+fn build_overview_positions_with_budget(positions: &[f32], budget: usize) -> Vec<f32> {
+    build_overview_with_budget(positions, budget).overview_positions
 }
 
 /// Обзорный LOD с прод-бюджетом (`POINT_CLOUD_OVERVIEW_POINT_BUDGET`).
+#[cfg(test)]
 pub fn build_overview_positions(positions: &[f32]) -> Vec<f32> {
     build_overview_positions_with_budget(positions, POINT_CLOUD_OVERVIEW_POINT_BUDGET)
 }
@@ -397,6 +456,24 @@ mod tests {
         let positions = lcg_scene(100);
         assert!(build_overview_positions_with_budget(&positions, 100).is_empty());
         assert!(build_overview_positions_with_budget(&positions, 10_000).is_empty());
+        assert!(build_overview_positions(&positions).is_empty());
+    }
+
+    #[test]
+    fn overview_build_returns_tree_without_changing_positions() {
+        let positions = lcg_scene(50_000);
+        let built = build_overview_with_budget(&positions, 1_000);
+        assert!(built.root.is_some());
+        assert!(!built.overview_positions.is_empty());
+        assert_eq!(
+            built.overview_positions,
+            build_overview_positions_with_budget(&positions, 1_000)
+        );
+
+        let small = lcg_scene(100);
+        let small_build = build_overview_with_budget(&small, 100);
+        assert!(small_build.root.is_none());
+        assert!(small_build.overview_positions.is_empty());
     }
 
     #[test]

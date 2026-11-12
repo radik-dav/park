@@ -1,4 +1,12 @@
-import type { PointCloudFormat } from '@/entities/point-cloud'
+import type { PointCloudFormat, PointCloudLodNode } from '@/entities/point-cloud'
+
+export interface ParseMemoryDiagnostics {
+  wasmBytesBeforeRead: number | null
+  wasmBytesAfterRead: number | null
+  wasmBytesAfterParse: number | null
+  workerHeapBytesAfterRead: number | null
+  workerHeapBytesAfterParse: number | null
+}
 
 /**
  * Протокол worker-парсинга (issue #110, спека
@@ -24,5 +32,7 @@ export type ParseWorkerResponse =
       format: PointCloudFormat
       positions: Float32Array
       overviewPositions: Float32Array
+      lodNodes?: PointCloudLodNode[]
+      memoryDiagnostics?: ParseMemoryDiagnostics
     }
   | { type: 'error'; message: string }

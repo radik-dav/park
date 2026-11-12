@@ -1,5 +1,6 @@
 import type { PointCloudScene } from '@/entities/point-cloud'
 
+import { readWorkerHeapBytes } from './parse-memory-diagnostics'
 import { getWasmModule, mapUnknownError } from './wasm-module'
 import type { ParseRequest, ParseWorkerResponse } from './worker-protocol'
 
@@ -75,15 +76,27 @@ async function readFileWithProgress(file: File): Promise<Uint8Array> {
 async function handleParse(request: ParseRequest): Promise<void> {
   try {
     const wasmModule = await getWasmModule()
+    const wasmBytesBeforeRead = wasmModule.wasmMemoryBytes()
     const bytes = await readFileWithProgress(request.file)
+    const wasmBytesAfterRead = wasmModule.wasmMemoryBytes()
+    const workerHeapBytesAfterRead = readWorkerHeapBytes()
     post({ type: 'progress', stage: 'parsing' })
     const scene: PointCloudScene = wasmModule.parse_point_cloud(request.file.name, bytes)
+    const memoryDiagnostics = {
+      wasmBytesBeforeRead,
+      wasmBytesAfterRead,
+      wasmBytesAfterParse: wasmModule.wasmMemoryBytes(),
+      workerHeapBytesAfterRead,
+      workerHeapBytesAfterParse: readWorkerHeapBytes(),
+    }
     post(
       {
         type: 'result',
         format: scene.format,
         positions: scene.positions,
         overviewPositions: scene.overviewPositions,
+        ...(scene.lodNodes === undefined ? {} : { lodNodes: scene.lodNodes }),
+        memoryDiagnostics,
       },
       [scene.positions.buffer, scene.overviewPositions.buffer]
     )
