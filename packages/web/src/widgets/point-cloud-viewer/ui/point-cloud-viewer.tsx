@@ -16,7 +16,9 @@ import {
 } from '../lib/build-vertex-colors-from-z'
 import { computePointWorldSize } from '../lib/compute-point-world-size'
 import { createCirclePointTexture } from '../lib/create-circle-point-texture'
+import { createMeasurePickPoints } from '../lib/create-measure-pick-points'
 import { PointCloudLodController } from '../lib/point-cloud-lod-controller'
+import { projectedMeasurePoint, resolveMeasureHit } from '../lib/resolve-measure-hit'
 import { usePointCloudViewerStore } from '../model/use-point-cloud-viewer-store'
 
 const EDGE_COLOR_SELECTED = 0x22d3ee
@@ -202,23 +204,11 @@ export function PointCloudViewer(): ReactElement {
     const points = new THREE.Points(geometry, material)
     threeScene.add(points)
 
-    // Пикинг/измерение по полным данным (ADR-023): при активном LOD raycast
-    // по рендер-объекту бил бы по прореженному облаку, поэтому в сцену
-    // добавляется скрытый THREE.Points с полными позициями. Рендер-проход его
-    // пропускает (visible = false), intersectObject работает.
-    let pickPoints = points
-    let pickGeometry: THREE.BufferGeometry | null = null
-    let pickMaterial: THREE.PointsMaterial | null = null
-    if (lodView.isOverviewLod) {
-      pickGeometry = new THREE.BufferGeometry()
-      pickGeometry.setAttribute('position', new THREE.BufferAttribute(lodView.pickPositions, 3))
-      pickGeometry.computeBoundingSphere()
-      pickMaterial = new THREE.PointsMaterial()
-      const hiddenPickPoints = new THREE.Points(pickGeometry, pickMaterial)
-      hiddenPickPoints.visible = false
-      threeScene.add(hiddenPickPoints)
-      pickPoints = hiddenPickPoints
-    }
+    // Progressive измеряет полные позиции через CPU nearest-search по LOD-октри.
+    // Скрытый полный THREE.Points нужен только старому overview fallback.
+    const hiddenPickPoints = createMeasurePickPoints(lodView.mode, lodView.pickPositions)
+    const pickPoints = hiddenPickPoints ?? points
+    if (hiddenPickPoints !== null) threeScene.add(hiddenPickPoints)
 
     const sphereForCamera = geometry.boundingSphere
     if (sphereForCamera !== null) {
@@ -526,14 +516,19 @@ export function PointCloudViewer(): ReactElement {
         raycaster.setFromCamera(pointerNdc, camera)
 
         // Режим измерения (issue #57): клик ставит точку по облаку,
-        // выделение боксов пропускаем. При активном LOD pickPoints — скрытый
-        // объект с полными позициями, иначе совпадает с рендер-объектом.
+        // выделение боксов пропускаем. Progressive ищет по полным позициям
+        // в LOD-октри, full/legacy используют прежний Three.js raycast.
         if (useMeasureDistanceStore.getState().isActive) {
-          const measureHit = raycaster.intersectObject(pickPoints, false)[0]
-          if (measureHit !== undefined) {
-            useMeasureDistanceStore
-              .getState()
-              .setMeasurePoint([measureHit.point.x, measureHit.point.y, measureHit.point.z])
+          const measureHit = resolveMeasureHit({
+            mode: lodView.mode,
+            raycaster,
+            pickPoints,
+            nodes: sceneData.lodNodes ?? [],
+            positions: sceneData.positions,
+          })
+          const measurePoint = projectedMeasurePoint(measureHit)
+          if (measurePoint !== null) {
+            useMeasureDistanceStore.getState().setMeasurePoint(measurePoint)
           }
           return
         }
@@ -572,11 +567,11 @@ export function PointCloudViewer(): ReactElement {
         material.dispose()
         circlePointTexture.dispose()
       }
-      if (pickPoints !== points) {
-        threeScene.remove(pickPoints)
+      if (hiddenPickPoints !== null) {
+        threeScene.remove(hiddenPickPoints)
+        hiddenPickPoints.geometry.dispose()
+        hiddenPickPoints.material.dispose()
       }
-      pickGeometry?.dispose()
-      pickMaterial?.dispose()
       for (const [, payloadIterateDisposal] of cuboidsMap.entries()) {
         cuboidsLayer.remove(payloadIterateDisposal.group)
         disposeCuboidPayload(payloadIterateDisposal)
