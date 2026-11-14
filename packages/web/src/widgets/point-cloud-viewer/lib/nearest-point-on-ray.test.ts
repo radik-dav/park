@@ -156,4 +156,24 @@ describe('nearestPointOnRay', () => {
     expect(hit?.sourceIndex).toBe(5)
     expect(hit?.sourcePoint.z).toBe(-8)
   })
+
+  it('находит крайнюю точку large-offset сцены в conservative bbox', () => {
+    const hit = assertMatchesReference({
+      positions: new Float32Array([100_000_000, 0, 0, 100_000_008, 0, 0]),
+      nodes: [
+        makeNode({
+          center: [100_000_000, 0, 0],
+          halfSize: 8,
+          pointCount: 2,
+          subtreePointCount: 2,
+        }),
+      ],
+      origin: new THREE.Vector3(100_000_008, 0, 10),
+      direction: new THREE.Vector3(0, 0, -1),
+      threshold: 0.04,
+    })
+
+    expect(hit?.sourceIndex).toBe(1)
+    expect(hit?.sourcePoint.x).toBe(100_000_008)
+  })
 })
