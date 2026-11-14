@@ -13,6 +13,7 @@ describe('buildLodView', () => {
     const view = buildLodView(makeScene(positions, new Float32Array(0)))
 
     expect(view.isOverviewLod).toBe(false)
+    expect(view.mode).toBe('full')
     expect(view.renderPositions).toBe(positions)
     expect(view.pickPositions).toBe(positions)
     expect(view.pointSizeScale).toBe(1)
@@ -24,8 +25,26 @@ describe('buildLodView', () => {
     const view = buildLodView(makeScene(positions, overview))
 
     expect(view.isOverviewLod).toBe(true)
+    expect(view.mode).toBe('legacy-overview')
     expect(view.renderPositions).toBe(overview)
     expect(view.pickPositions).toBe(positions)
+  })
+
+  it('при overview и lodNodes выбирает progressive mode', () => {
+    const scene = makeScene(new Float32Array(8 * 3), new Float32Array(3))
+    scene.lodNodes = [
+      {
+        center: [0, 0, 0],
+        halfSize: 1,
+        offset: 0,
+        pointCount: 8,
+        renderPointCount: 1,
+        subtreePointCount: 8,
+        children: [],
+      },
+    ]
+
+    expect(buildLodView(scene).mode).toBe('progressive')
   })
 
   it('корректирует размер точки коэффициентом (full/overview)^(1/3)', () => {

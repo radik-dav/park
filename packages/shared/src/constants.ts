@@ -14,3 +14,9 @@ export const MAX_IMAGE_FILE_SIZE_BYTES = MAX_POINT_CLOUD_FILE_SIZE_BYTES
  * (`POINT_CLOUD_OVERVIEW_POINT_BUDGET`).
  */
 export const POINT_CLOUD_OVERVIEW_POINT_BUDGET = 2_000_000
+
+/** Максимальное число точек, одновременно выбранных progressive LOD для рендера. */
+export const POINT_CLOUD_RENDER_POINT_BUDGET = 2_000_000
+
+/** Бюджет render-префиксов всех active/pending/inactive чанков в GPU-кэше. */
+export const POINT_CLOUD_LOD_CACHE_POINT_BUDGET = 4_000_000
