@@ -307,9 +307,10 @@ mod tests {
                 .0
             {
                 for (axis, value) in point.iter().enumerate() {
-                    let epsilon = node.half_size.abs().max(1.0) * 1e-6;
-                    assert!(*value >= node.center[axis] - node.half_size - epsilon);
-                    assert!(*value <= node.center[axis] + node.half_size + epsilon);
+                    let center = f64::from(node.center[axis]);
+                    let half_size = f64::from(node.half_size);
+                    assert!(f64::from(*value) >= center - half_size);
+                    assert!(f64::from(*value) <= center + half_size);
                 }
             }
         }
@@ -391,6 +392,20 @@ mod tests {
         refine_early_terminals(&mut max_depth_root, &positions, 10);
         assert!(max_depth_root.children.is_none());
         assert_eq!(max_depth_root.indices.len(), 6_000);
+    }
+
+    #[test]
+    fn large_offset_bounds_contain_extreme_points() {
+        let positions = vec![100_000_000.0, 0.0, 0.0, 100_000_008.0, 0.0, 0.0];
+
+        let built = build_from_overview(&positions, 64);
+        let root = &built.nodes[0];
+        let center = f64::from(root.center[0]);
+        let half_size = f64::from(root.half_size);
+
+        assert!(center - half_size <= f64::from(positions[0]));
+        assert!(center + half_size >= f64::from(positions[3]));
+        assert_hierarchy_invariants(&positions, &built);
     }
 
     #[test]

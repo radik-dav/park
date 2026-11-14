@@ -33,6 +33,8 @@
   `center`, `halfSize`, `offset`, `pointCount`, `renderPointCount`, `subtreePointCount`, `children`.
   Consuming-конвертация забирает у внутреннего узла до 4096 равномерно выбранных точек из remaining-
   листьев; собственные диапазоны всех узлов не пересекаются и покрывают исходные точки ровно один раз.
+  `center`/`halfSize` вычисляются через f64 и округляются наружу: bbox каждого узла строго содержит
+  все точки поддерева, включая large-offset сцены.
 - Viewer рендерит только префикс `[offset, offset + renderPointCount)` общего переупорядоченного
   `positions`; nearest-search использует полный `[offset, offset + pointCount)`. У oversized-
   терминала равномерная render-выборка до 2M подготавливается в WASM, отдельного sampled buffer нет.

@@ -172,8 +172,8 @@ export function PointCloudViewer(): ReactElement {
 
     // Бинарный контракт (ADR-022): позиции уже Float32Array интерлива x,y,z —
     // отдаём в GPU без промежуточного копирования.
-    // Обзорный LOD (ADR-023): на сценах больше бюджета рендерим октри-выборку,
-    // пикинг/измерение — по полным данным (скрытый объект ниже).
+    // LOD (ADR-024/029): на сценах больше бюджета рендерим октри-выборку;
+    // progressive измеряет через CPU nearest-search, скрытый full-pick — только legacy fallback.
     const lodView = buildLodView(sceneData)
     const positions = lodView.renderPositions
 
