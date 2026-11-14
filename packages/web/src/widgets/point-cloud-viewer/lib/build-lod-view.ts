@@ -6,7 +6,11 @@ import type { PointCloudScene } from '@/entities/point-cloud'
  * Вынесено из point-cloud-viewer.tsx в чистую функцию: выбор буфера и
  * коррекция размера точки тестируются без WebGL.
  */
+export type PointCloudLodMode = 'full' | 'progressive' | 'legacy-overview'
+
 export interface LodViewBuffers {
+  /** Режим рендера: полный буфер, progressive chunks или прежний статичный overview. */
+  mode: PointCloudLodMode
   /** Что рендерим: обзорная выборка при активном LOD, иначе полные позиции. */
   renderPositions: Float32Array
   /** По чему бьёт raycaster (пикинг/измерение): всегда полные позиции. */
@@ -26,6 +30,7 @@ export function buildLodView(scene: PointCloudScene): LodViewBuffers {
 
   if (!isOverviewLod) {
     return {
+      mode: 'full',
       renderPositions: scene.positions,
       pickPositions: scene.positions,
       isOverviewLod: false,
@@ -39,6 +44,7 @@ export function buildLodView(scene: PointCloudScene): LodViewBuffers {
   const pointSizeScale = Math.cbrt(fullCount / overviewCount)
 
   return {
+    mode: (scene.lodNodes?.length ?? 0) > 0 ? 'progressive' : 'legacy-overview',
     renderPositions: scene.overviewPositions,
     pickPositions: scene.positions,
     isOverviewLod: true,

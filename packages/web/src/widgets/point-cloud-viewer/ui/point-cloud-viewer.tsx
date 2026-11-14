@@ -10,9 +10,13 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { useEffect, useRef, type ReactElement } from 'react'
 
 import { buildLodView } from '../lib/build-lod-view'
-import { buildVertexColorsFromPositions } from '../lib/build-vertex-colors-from-z'
+import {
+  buildVertexColorsFromPositions,
+  readPositionsZRange,
+} from '../lib/build-vertex-colors-from-z'
 import { computePointWorldSize } from '../lib/compute-point-world-size'
 import { createCirclePointTexture } from '../lib/create-circle-point-texture'
+import { PointCloudLodController } from '../lib/point-cloud-lod-controller'
 import { usePointCloudViewerStore } from '../model/use-point-cloud-viewer-store'
 
 const EDGE_COLOR_SELECTED = 0x22d3ee
@@ -182,10 +186,11 @@ export function PointCloudViewer(): ReactElement {
     // При активном LOD точек меньше — компенсируем размер (pointSizeScale),
     // иначе прореженная сцена выглядит дырявой.
     const boundingRadius = geometry.boundingSphere?.radius ?? 0
+    const basePointSize = computePointWorldSize(boundingRadius)
     const circlePointTexture = createCirclePointTexture()
 
     const material = new THREE.PointsMaterial({
-      size: computePointWorldSize(boundingRadius) * lodView.pointSizeScale,
+      size: basePointSize * lodView.pointSizeScale,
       vertexColors: true,
       sizeAttenuation: true,
       map: circlePointTexture,
@@ -219,6 +224,21 @@ export function PointCloudViewer(): ReactElement {
     if (sphereForCamera !== null) {
       fitCameraToSphere(camera, controls, sphereForCamera.center, sphereForCamera.radius)
     }
+
+    const lodNodes = sceneData.lodNodes
+    const lodController =
+      lodView.mode === 'progressive' && lodNodes !== undefined
+        ? new PointCloudLodController({
+            scene: threeScene,
+            camera,
+            nodes: lodNodes,
+            positions: sceneData.positions,
+            overview: points,
+            zRange: readPositionsZRange(positions),
+            basePointSize,
+            texture: circlePointTexture,
+          })
+        : null
 
     const cuboidsLayer = new THREE.Group()
     cuboidsLayer.name = 'cuboid-annotations-root'
@@ -422,12 +442,16 @@ export function PointCloudViewer(): ReactElement {
     const renderAnimationLoopIteration = (): void => {
       animationFrameLoopIdVal = requestAnimationFrame(renderAnimationLoopIteration)
       controls.update()
+      lodController?.update(height)
       renderer.render(threeScene, camera)
-      publishPointCloudViewerMetrics({
-        renderedPointCount: geometry.getAttribute('position').count,
-        visibleChunkCount: 1,
-        gpuChunkBytes: positions.byteLength + colors.byteLength,
-      })
+      lodController?.notifyOverviewRendered()
+      if (lodController === null) {
+        publishPointCloudViewerMetrics({
+          renderedPointCount: geometry.getAttribute('position').count,
+          visibleChunkCount: 1,
+          gpuChunkBytes: positions.byteLength + colors.byteLength,
+        })
+      }
 
       // HTML-подпись измерения у середины линии (проекция каждый кадр).
       if (measureLabelNode !== null) {
@@ -541,15 +565,18 @@ export function PointCloudViewer(): ReactElement {
       threeScene.remove(transformOverlayAsObject3d)
       transformControls.dispose()
       controls.dispose()
-      threeScene.remove(points)
-      geometry.dispose()
-      material.dispose()
+      lodController?.dispose()
+      if (lodController === null) {
+        threeScene.remove(points)
+        geometry.dispose()
+        material.dispose()
+        circlePointTexture.dispose()
+      }
       if (pickPoints !== points) {
         threeScene.remove(pickPoints)
       }
       pickGeometry?.dispose()
       pickMaterial?.dispose()
-      circlePointTexture.dispose()
       for (const [, payloadIterateDisposal] of cuboidsMap.entries()) {
         cuboidsLayer.remove(payloadIterateDisposal.group)
         disposeCuboidPayload(payloadIterateDisposal)
