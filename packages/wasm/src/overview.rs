@@ -50,26 +50,44 @@ fn octant_of(center: [f32; 3], x: f32, y: f32, z: f32) -> usize {
         | (usize::from(z >= center[2]) << 2)
 }
 
+/// Возвращает f32 center/halfSize, чей математический bbox консервативно
+/// содержит исходный f64-диапазон. Отдельно учитываем округление и центра, и
+/// полуразмера: на large-offset сценах потеря нескольких f32 ULP в центре
+/// иначе сдвигает границу внутрь и отсекает крайние точки от nearest-search.
+fn conservative_bounds(min: [f64; 3], max: [f64; 3]) -> ([f32; 3], f32) {
+    let mut center = [0.0; 3];
+    let mut required_half_size = f64::from(MIN_HALF_SIZE);
+    for axis in 0..3 {
+        let exact_center = (min[axis] + max[axis]) / 2.0;
+        // Расширенный child bbox может выйти за f32::MAX/MIN. Насыщение
+        // сохраняет центр конечным, а required_half_size ниже покрывает весь
+        // исходный f64-диапазон вместе с этой поправкой.
+        center[axis] = exact_center.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32;
+        let rounded_center = f64::from(center[axis]);
+        required_half_size = required_half_size
+            .max(rounded_center - min[axis])
+            .max(max[axis] - rounded_center);
+    }
+
+    let mut half_size = required_half_size as f32;
+    if f64::from(half_size) < required_half_size {
+        // half_size конечен и положителен: следующий f32 по bits — next_up.
+        half_size = f32::from_bits(half_size.to_bits() + 1);
+    }
+    (center, half_size)
+}
+
 fn child_bounds(center: [f32; 3], half_size: f32, octant: usize) -> ([f32; 3], f32) {
-    let child_half = (half_size / 2.0).max(MIN_HALF_SIZE);
-    let child_center = [
-        if octant & 1 == 1 {
-            center[0] + child_half
-        } else {
-            center[0] - child_half
-        },
-        if octant & 2 == 2 {
-            center[1] + child_half
-        } else {
-            center[1] - child_half
-        },
-        if octant & 4 == 4 {
-            center[2] + child_half
-        } else {
-            center[2] - child_half
-        },
-    ];
-    (child_center, child_half)
+    let child_half = (f64::from(half_size) / 2.0).max(f64::from(MIN_HALF_SIZE));
+    let mut min = [0.0; 3];
+    let mut max = [0.0; 3];
+    for axis in 0..3 {
+        let direction = if octant & (1 << axis) == 0 { -1.0 } else { 1.0 };
+        let child_center = f64::from(center[axis]) + direction * child_half;
+        min[axis] = child_center - child_half;
+        max[axis] = child_center + child_half;
+    }
+    conservative_bounds(min, max)
 }
 
 fn all_coordinates_equal(indices: &[u32], positions: &[f32]) -> bool {
@@ -304,16 +322,7 @@ pub(crate) fn build_overview_with_budget(positions: &[f32], budget: usize) -> Ov
         }
     }
 
-    let center = [
-        f32::midpoint(min[0], max[0]),
-        f32::midpoint(min[1], max[1]),
-        f32::midpoint(min[2], max[2]),
-    ];
-    let half_size = (max[0] - min[0])
-        .max(max[1] - min[1])
-        .max(max[2] - min[2])
-        .max(MIN_HALF_SIZE)
-        / 2.0;
+    let (center, half_size) = conservative_bounds(min.map(f64::from), max.map(f64::from));
 
     // При лимите файла 512 МБ число точек заведомо укладывается в u32 даже
     // для ASCII-форматов (~5 байт на точку → ≤ ~100M); try_from — защита
@@ -449,6 +458,25 @@ mod tests {
             }
         }
         (min, max)
+    }
+
+    #[test]
+    fn conservative_bounds_near_f32_max_stay_finite() {
+        let next_down = f32::from_bits(f32::MAX.to_bits() - 1);
+        let ulp = f32::MAX - next_down;
+        let min = f64::from(f32::MAX);
+        let max = min + f64::from(ulp);
+
+        let (center, half_size) = conservative_bounds([min; 3], [max; 3]);
+
+        assert!(center.iter().all(|value| value.is_finite()));
+        assert!(half_size.is_finite());
+        for value in center {
+            let lower = f64::from(value) - f64::from(half_size);
+            let upper = f64::from(value) + f64::from(half_size);
+            assert!(lower <= min);
+            assert!(upper >= max);
+        }
     }
 
     #[test]

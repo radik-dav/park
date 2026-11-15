@@ -11,14 +11,14 @@
 
 ## Экспорт
 
-`parse_point_cloud(fileName: string, bytes: Uint8Array): { format, positions, overviewPositions }` —
+`parse_point_cloud(fileName: string, bytes: Uint8Array): { format, positions, overviewPositions, lodNodes }` —
 единственный публичный entry point; типы в `packages/wasm/index.d.ts` (ручной файл, коммитится;
-сгенерированный `pkg/` — нет). Оба буфера — JS-owned `Float32Array`, transferable (worker #110
-передаёт оба без копий).
+сгенерированный `pkg/` — нет). Оба координатных буфера — JS-owned `Float32Array`, transferable
+(worker #110 передаёт их без копий); `lodNodes` передаётся structured clone.
 
-## Контракт (ADR-022, ADR-024)
+## Контракт (ADR-022, ADR-024, ADR-029)
 
-- Сцена — `{ format, positions, overviewPositions }`: координаты плоским интерливом
+- Сцена — `{ format, positions, overviewPositions, lodNodes }`: координаты плоским интерливом
   `x,y,z,x,y,z,…`, число точек = `positions.len() / 3` (кратность трём проверяется тестами).
 - На границе собирается `js_sys::Object`: буферы — **JS-owned** `Float32Array`
   (`new_with_length` + `copy_from`, один memcpy из wasm-памяти). Zero-copy view + `mem::forget`
@@ -27,8 +27,21 @@
   стратифицированная выборка ≤ `POINT_CLOUD_OVERVIEW_POINT_BUDGET` = 2M (зеркало константы в
   `packages/shared/src/constants.ts`), квоты по объёму листьев + waterfilling-раздача остатка
   (O(L) на итерацию, итераций единицы — регрессионные тесты на кластерных сценах), экстремумы
-  всегда включены (bbox обзора = полному), детерминизм. Сцены ≤ бюджета: обзор пустой, октри
-  не строится.
+  всегда включены (bbox обзора = полному), детерминизм. Сцены ≤ бюджета: обзор и `lodNodes` пусты,
+  октри не строится.
+- `lodNodes` (ADR-029, `src/lod.rs`) — pre-order иерархия того же октри. Каждый узел содержит
+  `center`, `halfSize`, `offset`, `pointCount`, `renderPointCount`, `subtreePointCount`, `children`.
+  Consuming-конвертация забирает у внутреннего узла до 4096 равномерно выбранных точек из remaining-
+  листьев; собственные диапазоны всех узлов не пересекаются и покрывают исходные точки ровно один раз.
+  `center`/`halfSize` вычисляются через f64 и округляются наружу: bbox каждого узла строго содержит
+  все точки поддерева, включая large-offset сцены.
+- Viewer рендерит только префикс `[offset, offset + renderPointCount)` общего переупорядоченного
+  `positions`; nearest-search использует полный `[offset, offset + pointCount)`. У oversized-
+  терминала равномерная render-выборка до 2M подготавливается в WASM, отдельного sampled buffer нет.
+- Порядок памяти: исходный Vec, октри и index-векторы освобождаются до JS-owned positions; полный
+  Rust Vec удаляется сразу после memcpy и до выделения JS-owned overview. Одновременно существует
+  не более двух полных копий positions. WASM linear-memory и nullable worker-heap передаются отдельно
+  от сцены как diagnostics для `tmp/perf-results` (worker heap `null` означает отсутствие API).
 - `PointCloudPoint` вне горячего пути — только построчный ascii-парсинг и тесты.
 - `serde-wasm-bindgen` не используется и не добавляется обратно.
 
