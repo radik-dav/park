@@ -1,5 +1,5 @@
 # Прод-образ API: multi-stage сборка + тонкий runtime.
-FROM rust:1-slim AS builder
+FROM rust:1-slim-bookworm AS builder
 
 # reqwest (native-tls) тянет openssl-sys — нужны заголовки OpenSSL.
 RUN apt-get update \
