@@ -71,7 +71,7 @@ jobs:
         uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
         with:
           branch: auto/npm-minor-patch
-          commit-message: "chore: npm minor/patch-обновления (auto)"
+          commit-message: "#176 update npm minor/patch dependencies (auto)"
           title: "npm: minor/patch-обновления (auto, аналог dependabot-группы)"
           body-path: /tmp/pr-body.md
           labels: dependencies
