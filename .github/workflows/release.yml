@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -51,6 +51,35 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Smoke-гейт по digest: API должен стартовать в runtime-образе и отвечать
+      # 401 на неавторизованный запрос. Не даёт опубликовать GitHub Release,
+      # если бинарник несовместим с runtime (например, из-за версии glibc).
+      - name: Smoke test API image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          CONTAINER: park-release-smoke-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run -d --name "$CONTAINER" \
+            -e PCA_OWNER_USERNAME=owner \
+            -e PCA_OWNER_PASSWORD=release-smoke-only \
+            -p 127.0.0.1:18080:8080 \
+            "$IMAGE"
+          for _ in {1..30}; do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              http://127.0.0.1:18080/api/scenes || true)"
+            if [ "$status" = "401" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$CONTAINER"
+          exit 1
+
       # Скан свежего образа до публикации GitHub Release: гейт на CRITICAL,
       # ignore-unfixed — базовый слой debian:bookworm-slim не должен блокировать
       # релиз из-за CVE без фикса. HIGH видны в логе шага.
@@ -63,7 +92,7 @@ jobs:
           image-ref: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
           severity: CRITICAL
           ignore-unfixed: true
-          exit-code: '1'
+          exit-code: "1"
 
       - name: GitHub Release (авто-changelog из коммитов)
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
