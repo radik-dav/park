@@ -46,7 +46,7 @@ jobs:
         run: npx --yes npm-check-updates@23 --target minor --upgrade
 
       - name: Перерезолвить lockfile
-        run: pnpm install
+        run: pnpm install --no-frozen-lockfile
 
       # Собираем тело PR из отчёта ncu (пустой diff — create-pull-request
       # не коммитит и PR не создаётся).
