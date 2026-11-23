@@ -100,14 +100,7 @@ describe('createMeasurePickPoints', () => {
     if (pickPoints !== null) scene.add(pickPoints)
 
     expect(pickPoints).toBeNull()
-    expect(
-      scene.children.some(
-        (child) =>
-          !child.visible &&
-          child.type === 'Points' &&
-          (child as THREE.Points).geometry.getAttribute('position').count === positions.length / 3
-      )
-    ).toBe(false)
+    expect(scene.children).toHaveLength(0)
   })
 
   it('сохраняет скрытый полный pick-объект для legacy overview', () => {
