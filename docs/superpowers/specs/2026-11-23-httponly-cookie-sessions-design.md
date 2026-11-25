@@ -1,6 +1,6 @@
 # Дизайн: httpOnly-cookie сессии вместо localStorage-токена (issue #149)
 
-**Status:** Draft
+**Status:** Approved
 **Date:** 2026-11-23
 
 ## Контекст
