@@ -57,6 +57,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .filter(|value| !value.is_empty()),
     };
 
+    // Строгая auth/CORS-конфигурация (#149): неверные env останавливают запуск.
+    let security = pca_api::api::security::SecurityConfig::parse(
+        env::var("PCA_AUTH_COOKIE_SECURE").ok().as_deref(),
+        env::var("PCA_CORS_ORIGINS").ok().as_deref(),
+    )?;
+    tracing::info!(
+        cookie_secure = security.cookie_secure,
+        allowed_origins = ?security.allowed_origins,
+        "Конфигурация auth/cors загружена"
+    );
+    if !security.cookie_secure {
+        tracing::warn!("Secure-cookie отключены; для защиты сессии используйте HTTPS");
+    }
+
     let app = build_app(
         &database_url,
         revision_limit,
@@ -64,6 +78,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         hf_token,
         Some(owner_bootstrap),
         max_cloud_file_size_bytes,
+        security,
     )
     .await?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;

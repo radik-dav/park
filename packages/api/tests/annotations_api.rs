@@ -514,6 +514,7 @@ async fn post_internal_error_returns_stable_message() {
             ),
         ),
         cloud_store,
+        security: pca_api::api::security::SecurityConfig::default(),
     };
     let app = pca_api::api::router(state);
     let payload = sample_document("scene-a.pcd");
