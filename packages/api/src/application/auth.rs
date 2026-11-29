@@ -54,14 +54,6 @@ pub fn sha256_hex(value: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Сессия + пользователь (issue #149): `expires_at` возвращается вместе с
-/// пользователем, чтобы потребители порта видели срок действия сессии.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SessionIdentity {
-    pub user: User,
-    pub expires_at: String,
-}
-
 /// Порт аккаунтов и сессий (issue #58; реализует SqliteAnnotationRepository).
 // async_trait ставит #[must_use] на сгенерированные методы — см. repository.rs.
 #[allow(clippy::double_must_use)]
@@ -88,8 +80,8 @@ pub trait AuthRepository: Send + Sync {
         user_id: i64,
         expires_at: &str,
     ) -> Result<(), AuthError>;
-    /// Сессия и пользователь по хешу токена; None — нет сессии или истекла.
-    async fn find_session(&self, token_sha256: &str) -> Result<Option<SessionIdentity>, AuthError>;
+    /// Пользователь живой сессии по хешу токена; None — нет сессии или истекла.
+    async fn find_session(&self, token_sha256: &str) -> Result<Option<User>, AuthError>;
     /// Инвалидация сессии (logout).
     async fn delete_session(&self, token_sha256: &str) -> Result<(), AuthError>;
     /// Список пользователей (сортировка: username ASC).
