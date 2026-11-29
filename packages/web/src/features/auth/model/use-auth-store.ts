@@ -55,7 +55,11 @@ export const useAuthStore = create<AuthState>((set) => ({
   checkSession: async () => {
     // Старые установки могли оставить Bearer-токен в localStorage; он совпадает
     // с cookie-сессией и валиден до TTL — убираем его из зоны доступа JS (#149).
-    window.localStorage.removeItem('pca.auth.token')
+    try {
+      window.localStorage.removeItem('pca.auth.token')
+    } catch {
+      // localStorage недоступен — чистить нечего, продолжаем проверку сессии
+    }
     try {
       const user = await fetchCurrentUser()
       if (user === null) {
