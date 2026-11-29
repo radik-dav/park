@@ -24,6 +24,7 @@ function mockFetchSequence(
 
 describe('useAuthStore', () => {
   beforeEach(() => {
+    window.localStorage.clear()
     useAuthStore.setState({ status: 'anonymous', user: null })
     useAppViewStore.setState({ view: 'login' })
   })
@@ -132,6 +133,17 @@ describe('useAuthStore', () => {
 
     expect(useAuthStore.getState().status).toBe('authenticated')
     expect(useAuthStore.getState().user).toEqual(OWNER)
+  })
+
+  it('checkSession удаляет забытый legacy-токен из localStorage', async () => {
+    useAuthStore.setState({ status: 'checking' })
+    window.localStorage.setItem('pca.auth.token', 'stale-token')
+    mockFetchSequence({ status: 200, body: { user: OWNER } })
+
+    await useAuthStore.getState().checkSession()
+
+    expect(window.localStorage.getItem('pca.auth.token')).toBeNull()
+    expect(useAuthStore.getState().status).toBe('authenticated')
   })
 
   it('checkSession при недоступном backend → checking + ошибка', async () => {
