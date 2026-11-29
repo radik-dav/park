@@ -1,44 +1,36 @@
 use axum::{
     Router,
-    http::{HeaderValue, Method, header::CONTENT_TYPE},
+    body::Body,
+    http::{HeaderValue, Request, header::CACHE_CONTROL},
+    middleware::Next,
+    response::Response,
     routing::{delete, get, post, put},
 };
-use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::AppState;
+use crate::api::security::cors_layer;
 
 pub mod auth_extractor;
 pub mod errors;
 pub mod handlers;
+pub mod security;
+pub mod session_cookie;
 
-/// CORS-allowlist: env PCA_CORS_ORIGINS (через запятую), иначе dev-дефолт :5173.
-/// Нужно для e2e (dev-сервер на произвольном порту) и self-hosted развёртываний.
-fn cors_layer() -> CorsLayer {
-    let configured = std::env::var("PCA_CORS_ORIGINS")
-        .ok()
-        .map(|value| {
-            value
-                .split(',')
-                .filter_map(|origin| HeaderValue::from_str(origin.trim()).ok())
-                .collect::<Vec<_>>()
-        })
-        .filter(|origins| !origins.is_empty());
-
-    let allowed_origins = match configured {
-        Some(origins) => AllowOrigin::list(origins),
-        None => AllowOrigin::list([
-            HeaderValue::from_static("http://localhost:5173"),
-            HeaderValue::from_static("http://127.0.0.1:5173"),
-        ]),
-    };
-
-    CorsLayer::new()
-        .allow_origin(allowed_origins)
-        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
-        .allow_headers([CONTENT_TYPE, axum::http::header::AUTHORIZATION])
+/// Все ответы /api/auth/* — no-store (issue #149): и успехи, и ошибки,
+/// и CORS preflight не должны кешироваться.
+async fn auth_no_store(request: Request<Body>, next: Next) -> Response {
+    let is_auth = request.uri().path().starts_with("/api/auth/");
+    let mut response = next.run(request).await;
+    if is_auth {
+        response
+            .headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    response
 }
 
 pub fn router(state: AppState) -> Router {
+    let cors = cors_layer(&state.security);
     Router::new()
         // Единственный открытый endpoint; всё остальное — через AuthUser (ADR-020).
         .route("/api/auth/login", post(handlers::auth::login))
@@ -102,6 +94,7 @@ pub fn router(state: AppState) -> Router {
             "/api/scenes/{id}/review-events",
             get(handlers::review::list_review_events),
         )
-        .layer(cors_layer())
+        .layer(cors)
+        .layer(axum::middleware::from_fn(auth_no_store))
         .with_state(state)
 }

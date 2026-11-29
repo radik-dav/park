@@ -128,22 +128,7 @@ async fn create_annotator_token(app: &axum::Router, owner_token: &str) -> String
         .expect("response");
     assert_eq!(response.status(), StatusCode::OK);
 
-    let response = app
-        .clone()
-        .oneshot(
-            Request::post("/api/auth/login")
-                .header("content-type", "application/json")
-                .body(Body::from(
-                    json!({ "username": "ann", "password": "ann-password" }).to_string(),
-                ))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    body_json(response).await["token"]
-        .as_str()
-        .expect("token")
-        .to_string()
+    common::login_token_as(app, "ann", "ann-password").await
 }
 
 #[tokio::test]

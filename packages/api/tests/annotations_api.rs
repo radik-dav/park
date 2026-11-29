@@ -434,7 +434,7 @@ async fn post_internal_error_returns_stable_message() {
     #[async_trait::async_trait]
     impl pca_api::application::auth::AuthRepository for FailingRepository {
         async fn count_users(&self) -> Result<i64, pca_api::application::auth::AuthError> {
-            unreachable!("в этом тесте вызывается только find_session_user")
+            unreachable!("в этом тесте вызывается только find_session")
         }
 
         async fn create_user(
@@ -443,7 +443,7 @@ async fn post_internal_error_returns_stable_message() {
             _password_hash: Option<&str>,
             _role: pca_api::domain::user::Role,
         ) -> Result<pca_api::domain::user::User, pca_api::application::auth::AuthError> {
-            unreachable!("в этом тесте вызывается только find_session_user")
+            unreachable!("в этом тесте вызывается только find_session")
         }
 
         async fn find_user_with_hash(
@@ -453,7 +453,7 @@ async fn post_internal_error_returns_stable_message() {
             Option<(pca_api::domain::user::User, Option<String>)>,
             pca_api::application::auth::AuthError,
         > {
-            unreachable!("в этом тесте вызывается только find_session_user")
+            unreachable!("в этом тесте вызывается только find_session")
         }
 
         async fn insert_session(
@@ -462,18 +462,23 @@ async fn post_internal_error_returns_stable_message() {
             _user_id: i64,
             _expires_at: &str,
         ) -> Result<(), pca_api::application::auth::AuthError> {
-            unreachable!("в этом тесте вызывается только find_session_user")
+            unreachable!("в этом тесте вызывается только find_session")
         }
 
-        async fn find_session_user(
+        async fn find_session(
             &self,
             _token_sha256: &str,
-        ) -> Result<Option<pca_api::domain::user::User>, pca_api::application::auth::AuthError>
-        {
-            Ok(Some(pca_api::domain::user::User {
-                id: 1,
-                username: "owner".to_string(),
-                role: pca_api::domain::user::Role::Owner,
+        ) -> Result<
+            Option<pca_api::application::auth::SessionIdentity>,
+            pca_api::application::auth::AuthError,
+        > {
+            Ok(Some(pca_api::application::auth::SessionIdentity {
+                user: pca_api::domain::user::User {
+                    id: 1,
+                    username: "owner".to_string(),
+                    role: pca_api::domain::user::Role::Owner,
+                },
+                expires_at: "2999-01-01 00:00:00".to_string(),
             }))
         }
 
@@ -481,14 +486,14 @@ async fn post_internal_error_returns_stable_message() {
             &self,
             _token_sha256: &str,
         ) -> Result<(), pca_api::application::auth::AuthError> {
-            unreachable!("в этом тесте вызывается только find_session_user")
+            unreachable!("в этом тесте вызывается только find_session")
         }
 
         async fn list_users(
             &self,
         ) -> Result<Vec<pca_api::domain::user::User>, pca_api::application::auth::AuthError>
         {
-            unreachable!("в этом тесте вызывается только find_session_user")
+            unreachable!("в этом тесте вызывается только find_session")
         }
     }
 
@@ -514,6 +519,7 @@ async fn post_internal_error_returns_stable_message() {
             ),
         ),
         cloud_store,
+        security: pca_api::api::security::SecurityConfig::default(),
     };
     let app = pca_api::api::router(state);
     let payload = sample_document("scene-a.pcd");
