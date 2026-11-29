@@ -7,9 +7,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{
         Request, StatusCode,
-        header::{
-            ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, ORIGIN,
-        },
+        header::{ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_METHOD, COOKIE, ORIGIN},
     },
 };
 use serde_json::{Value, json};
@@ -20,7 +18,7 @@ async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
     common::test_app(dir).await
 }
 
-/// Приложение + валидный Bearer-токен bootstrap owner.
+/// Приложение + валидная сессионная cookie bootstrap owner.
 async fn test_app_authed(dir: &tempfile::TempDir) -> (axum::Router, String) {
     let app = test_app(dir).await;
     let token = common::login_token(&app).await;
@@ -87,7 +85,8 @@ async fn post_then_get_annotations_roundtrip() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -111,7 +110,8 @@ async fn post_then_get_annotations_roundtrip() {
     let get_response = app
         .oneshot(
             Request::get("/api/annotations/scene-a.pcd")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -152,7 +152,8 @@ async fn post_without_relative_path_returns_bad_request() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -184,7 +185,8 @@ async fn get_unknown_scene_returns_not_found() {
     let response = app
         .oneshot(
             Request::get("/api/annotations/missing.pcd")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -217,7 +219,8 @@ async fn post_with_invalid_json_returns_api_error_payload() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(r#"{"scene": }"#))
                 .expect("request"),
         )
@@ -251,7 +254,8 @@ async fn post_with_wrong_content_type_returns_api_error_payload() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "text/plain")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -528,7 +532,8 @@ async fn post_internal_error_returns_stable_message() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer("stub-token"))
+                .header(COOKIE, common::session_cookie("stub-token"))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -570,7 +575,8 @@ async fn post_twice_increments_revision() {
             .oneshot(
                 Request::post("/api/annotations")
                     .header("content-type", "application/json")
-                    .header(AUTHORIZATION, common::bearer(&token))
+                    .header(COOKIE, common::session_cookie(&token))
+                    .header(ORIGIN, common::TEST_ORIGIN)
                     .body(Body::from(payload.to_string()))
                     .expect("request"),
             )
@@ -678,7 +684,8 @@ async fn post_schema_invalid_document_returns_unprocessable_entity() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -736,7 +743,8 @@ async fn post_example_v1_annotation_document_roundtrips() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -759,7 +767,8 @@ async fn post_example_v1_annotation_document_roundtrips() {
     let get_response = app
         .oneshot(
             Request::get(format!("/api/annotations/{scene_key}"))
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -798,7 +807,8 @@ async fn post_v2_image_document_roundtrips_and_lists_image_kind() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -817,7 +827,8 @@ async fn post_v2_image_document_roundtrips_and_lists_image_kind() {
         .clone()
         .oneshot(
             Request::get(format!("/api/annotations/{scene_key}"))
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -835,7 +846,8 @@ async fn post_v2_image_document_roundtrips_and_lists_image_kind() {
     let scenes_response = app
         .oneshot(
             Request::get("/api/scenes")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -866,7 +878,8 @@ async fn post_v2_invalid_geometry_returns_unprocessable_entity() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -898,7 +911,8 @@ async fn post_v2_mixed_geometry_returns_unprocessable_entity() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
@@ -922,7 +936,8 @@ async fn post_unknown_format_version_returns_unprocessable_entity() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(payload.to_string()))
                 .expect("request"),
         )
