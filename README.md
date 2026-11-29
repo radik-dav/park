@@ -192,7 +192,14 @@ API: `POST /api/scenes/{id}/status` (`{to, comment?}`). Недопустимый
 
 Web и API обновляйте и откатывайте только вместе. Bearer-транспорт удалён
 без переходного периода (#149): старые Bearer-клиенты должны перейти на
-cookie-логин (`POST /api/auth/login` → `park_session`).
+cookie-логин (`POST /api/auth/login` → `park_session`). У браузерных
+пользователей старое значение `pca.auth.token` в localStorage совпадает с
+сессионной cookie и валидно до TTL — web удаляет этот ключ при старте.
+
+Учтите: изменяющие запросы (POST/PUT/PATCH/DELETE) с cookie-аутентификацией
+требуют заголовок `Origin` из `PCA_CORS_ORIGINS` (logout исключён). Браузер
+ставит `Origin` сам, а небраузерные клиенты (curl, скрипты) обязаны передавать
+его явно, иначе получат 403.
 
 ### Релизы
 
