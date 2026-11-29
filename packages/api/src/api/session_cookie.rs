@@ -55,6 +55,8 @@ pub fn set_cookie_header(response: &mut axum::response::Response, value: HeaderV
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
     use axum::http::{HeaderMap, HeaderValue, header::COOKIE};
 
     use super::{build_session_cookie, clear_session_cookie, read_session_cookie};

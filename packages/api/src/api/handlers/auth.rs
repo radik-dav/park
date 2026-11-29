@@ -2,12 +2,15 @@ use axum::{
     Json,
     extract::State,
     extract::rejection::JsonRejection,
-    http::{HeaderMap, header::AUTHORIZATION},
+    http::HeaderMap,
+    response::{IntoResponse, Response},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::auth_extractor::{AuthUser, RequireOwner};
+use crate::api::auth_extractor::{AuthTransport, AuthUser, RequireOwner, session_credential};
+use crate::api::security::ensure_allowed_origin;
+use crate::api::session_cookie::{build_session_cookie, clear_session_cookie, set_cookie_header};
 use crate::application::auth::{
     SESSION_TTL_DAYS, hash_password, issue_token, sha256_hex, verify_password,
 };
@@ -36,11 +39,13 @@ fn user_json(user: &crate::domain::user::User) -> Value {
     json!({ "id": user.id, "username": user.username, "role": user.role.as_str() })
 }
 
-/// Единственный открытый endpoint: обмен логин/пароль → сессионный токен.
+/// Единственный открытый endpoint: обмен логин/пароль → сессионная cookie.
 pub async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
     payload: Result<Json<LoginRequest>, JsonRejection>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<Response, ApiError> {
+    ensure_allowed_origin(&headers, false, &state.security)?;
     let Json(payload) = payload.map_err(ApiError::from)?;
 
     let found = state
@@ -76,26 +81,52 @@ pub async fn login(
         .await
         .map_err(ApiError::from)?;
 
-    Ok(Json(json!({ "token": token, "user": user_json(&user) })))
+    let cookie = build_session_cookie(
+        &token,
+        SESSION_TTL_DAYS * 24 * 60 * 60,
+        state.security.cookie_secure,
+    )?;
+    let mut response = Json(json!({ "user": user_json(&user) })).into_response();
+    set_cookie_header(&mut response, cookie);
+    Ok(response)
 }
 
-pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<(), ApiError> {
-    if let Some(token) = headers
-        .get(AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-    {
+/// Logout без Origin-проверки (issue #149): администратор не должен мочь
+/// заблокировать выход; защита от forced logout — SameSite=Strict. Всегда 200
+/// при отсутствии/истёкшей сессии, сбой БД остаётся 5xx.
+pub async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    if let Some(credential) = session_credential(&headers).ok().flatten() {
         state
             .auth
-            .delete_session(&sha256_hex(token))
+            .delete_session(&sha256_hex(&credential.token))
             .await
             .map_err(ApiError::from)?;
     }
-    Ok(())
+    let mut response = axum::response::Response::new(axum::body::Body::empty());
+    set_cookie_header(
+        &mut response,
+        clear_session_cookie(state.security.cookie_secure)?,
+    );
+    Ok(response)
 }
 
-pub async fn me(auth: AuthUser) -> Json<Value> {
-    Json(json!({ "user": user_json(&auth.0) }))
+pub async fn me(auth: AuthUser, State(state): State<AppState>) -> Result<Response, ApiError> {
+    let mut response = Json(json!({ "user": user_json(&auth.user) })).into_response();
+    if matches!(auth.transport, AuthTransport::Bearer) {
+        // Bearer → cookie миграция (issue #149): тот же токен, без продления expires_at.
+        let expires_at =
+            chrono::NaiveDateTime::parse_from_str(&auth.expires_at, "%Y-%m-%d %H:%M:%S")
+                .map_err(|_| ApiError::Internal)?;
+        let remaining = (expires_at - chrono::Utc::now().naive_utc())
+            .num_seconds()
+            .max(1);
+        let cookie = build_session_cookie(&auth.token, remaining, state.security.cookie_secure)?;
+        set_cookie_header(&mut response, cookie);
+    }
+    Ok(response)
 }
 
 pub async fn list_users(
