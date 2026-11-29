@@ -437,6 +437,16 @@ function App(): ReactElement {
     return <LoginView />
   }
 
+  if (authStatus !== 'authenticated') {
+    return (
+      <main className="flex h-screen items-center justify-center bg-base text-fg">
+        <p role="status" className="text-sm text-muted">
+          Проверка сессии…
+        </p>
+      </main>
+    )
+  }
+
   return (
     <main className="flex h-screen flex-col bg-base text-fg">
       <AppHeader
