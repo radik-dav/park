@@ -8,7 +8,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 
-use crate::application::auth::{AuthError, AuthRepository, SessionIdentity};
+use crate::application::auth::{AuthError, AuthRepository};
 use crate::application::repository::{AnnotationRepository, RepositoryError, async_trait};
 use crate::domain::class_definition::ClassDefinition;
 use crate::domain::review::{ReviewEvent, ReviewEventActor, SceneStatus};
@@ -695,9 +695,9 @@ impl AuthRepository for SqliteAnnotationRepository {
         Ok(())
     }
 
-    async fn find_session(&self, token_sha256: &str) -> Result<Option<SessionIdentity>, AuthError> {
-        let row: Option<(i64, String, String, String)> = sqlx::query_as(
-            "SELECT u.id, u.username, u.role, s.expires_at
+    async fn find_session(&self, token_sha256: &str) -> Result<Option<User>, AuthError> {
+        let row: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT u.id, u.username, u.role
              FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_sha256 = ?1 AND s.expires_at > datetime('now')",
         )
@@ -705,10 +705,7 @@ impl AuthRepository for SqliteAnnotationRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(|(id, username, role, expires_at)| SessionIdentity {
-            user: user_from_row(id, username, &role),
-            expires_at,
-        }))
+        Ok(row.map(|(id, username, role)| user_from_row(id, username, &role)))
     }
 
     async fn delete_session(&self, token_sha256: &str) -> Result<(), AuthError> {
@@ -1395,9 +1392,8 @@ mod tests {
             .expect("insert expired");
 
         let found = repo.find_session("token-hash-live").await.expect("lookup");
-        let identity = found.expect("live session");
-        assert_eq!(identity.user.username.as_str(), "ann");
-        assert_eq!(identity.expires_at, "2999-01-01 00:00:00");
+        let user = found.expect("live session");
+        assert_eq!(user.username.as_str(), "ann");
 
         assert!(
             repo.find_session("token-hash-dead")
