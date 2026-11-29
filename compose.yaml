@@ -41,6 +41,8 @@ services:
     environment:
       DATABASE_URL: sqlite:///data/storage/pca.db
       PORT: 8080
+      PCA_AUTH_COOKIE_SECURE: ${PCA_AUTH_COOKIE_SECURE:-true}
+      PCA_CORS_ORIGINS: ${PCA_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     volumes:
       - ./storage:/data/storage
 

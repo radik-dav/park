@@ -663,6 +663,10 @@ endpoints, но без превращения self-hosted MVP в enterprise-SSO.
   разделение команд (оверхед для двух ролей), внешний IdP как обязательный
   (self-hosted MVP должен стартовать без интернета).
 
+**Обновлено ADR-030 (#149):** транспорт Bearer/localStorage заменён
+HttpOnly-cookie `park_session` (Bearer — только переходный период); серверные
+сессии, роли, авторство и OIDC-шов остаются в силе.
+
 ### Consequences
 
 - ✅ API и UI закрыты без авторизации; авторство аннотаций — серверное.
@@ -1193,3 +1197,44 @@ Issue #116 продолжает ADR-024: обзорная выборка огр�
 - ⚠️ Oversized-терминал на геометрическом вырождении или `MAX_DEPTH` ограничивает
   максимальную render-детализацию патологически плотного участка, но не теряет
   точки из полного диапазона.
+
+---
+
+## ADR-030: Сессии в HttpOnly-cookie; Bearer только на переходный период
+
+**Status:** Accepted
+**Date:** 2026-11-25
+
+### Context
+
+ADR-020 хранил Bearer-токен в localStorage (`pca.auth.token`) — он доступен
+любому JS на странице, и XSS может украсть сессию. Issue #149: перевести web на
+HttpOnly-cookie, не разлогинив действующих пользователей и не ломая API-клиентов
+с Bearer.
+
+### Decision
+
+- Web получает `park_session` с HttpOnly, SameSite=Strict, Path=/ и Secure по
+  умолчанию; login возвращает только user. Bearer принимается до отдельного
+  follow-up не ранее 30 дней после cookie-релиза.
+- Bearer → cookie идёт через GET /api/auth/me без продления expires_at; web
+  подтверждает принятие cookie вторым cookie-only me и лишь затем удаляет
+  pca.auth.token.
+- Cookie mutations проверяют Origin по строгому PCA_CORS_ORIGINS после проверки
+  сессии. Logout исключён, чтобы администратор не мог заблокировать выход;
+  SameSite=Strict остаётся защитой от cross-site forced logout.
+- PCA_AUTH_COOKIE_SECURE=false — явный HTTP-mode с warn. Все /api/auth/*
+  возвращают Cache-Control: no-store; новых cookie crate-зависимостей нет.
+- Cookie общая для разных портов одного hostname; параллельные инстансы должны
+  использовать разные hostname или браузерные профили.
+- HttpOnly предотвращает кражу токена, но не мешает XSS действовать от имени
+  пользователя. OIDC позже выдаёт ту же серверную сессию через общий компонент.
+
+### Consequences
+
+- ✅ Токен сессии недоступен JS: XSS больше не может его украсть.
+- ✅ Действующие Bearer-сессии мигрируют в cookie без повторного ввода пароля.
+- ⚠️ Web и API обновляются и откатываются только вместе; перед обновлением
+  production-origin UI обязан быть в PCA_CORS_ORIGINS.
+- ⚠️ Транспорт Bearer — deprecated и удаляется отдельным follow-up не ранее
+  30 дней после cookie-релиза (к этому моменту старые сессии истекли).

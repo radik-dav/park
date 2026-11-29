@@ -73,7 +73,7 @@ src/
 - `features/theme/` — переключение светлой/тёмной темы (класс `.dark` на `<html>`)
 - `shared/model/app-view-store.ts` — переключение экранов login/library/editor (роутера нет)
 - `shared/api/base-url.ts` — базовый URL backend (env `VITE_ANNOTATION_API_BASE_URL`, dev-дефолт localhost:8080)
-- `shared/api/api-client.ts` — `apiFetch`: Bearer-токен из localStorage (`pca.auth.token`), 401 → logout + экран логина; единственный файл с прямым fetch (eslint)
+- `shared/api/api-client.ts` — `apiFetch`: всегда `credentials: 'include'` (сессия — HttpOnly-cookie, ADR-030), режим `unauthorized: 'global' | 'manual'` (global 401 → logout + экран логина, manual — для auth-проверок), единственный файл с прямым fetch (eslint); `shared/api/legacy-auth-token.ts` — единственный доступ к legacy `pca.auth.token` (переходный Bearer, удаляется только после подтверждённой cookie-миграции)
 - `shared/wasm/point-cloud-parser.ts` — фасад над Web Worker (ADR-023): `parsePointCloudFile(file, { onProgress? })`, worker singleton с пересозданием после terminate/error, `cancelPointCloudImport`; fallback без Worker — прежний синхронный путь (jsdom). Протокол — `worker-protocol.ts`, сам worker — `point-cloud-parser.worker.ts` (WASM живёт только там + fallback). Бинарный контракт (ADR-022/024/029): `parse_point_cloud` возвращает `{ format, positions, overviewPositions, lodNodes }` (координаты — Float32Array с плоским интерливом x,y,z, transferable; узлы — structured clone). Тип сцены — `entities/point-cloud` (`PointCloudScene` + helper `pointCount`); массивов JS-объектов точек в коде нет.
 
 ## Stores (Zustand, один на домен)
@@ -92,7 +92,7 @@ src/
 
 ## Соглашения
 
-- Серверные вызовы — только через `apiFetch` из `shared/api/api-client.ts` (Bearer-токен, 401 → logout), в `features/*/api`; прямой fetch — только в самом api-client, не из компонентов.
+- Серверные вызовы — только через `apiFetch` из `shared/api/api-client.ts` (cookie-сессия через `credentials: 'include'`, 401 → logout), в `features/*/api`; прямой fetch — только в самом api-client, не из компонентов. Новый код не читает `pca.auth.token` — legacy-токен доступен только через `shared/api/legacy-auth-token.ts`.
 - Ошибки, видимые пользователю, — на русском.
 - Naming: файлы kebab-case, компоненты PascalCase.tsx, сторы `use{Name}Store`.
 - Тесты требуют собранного `@pca/wasm` (артефакты wasm-pack не коммитятся) — CI собирает wasm перед vitest.
