@@ -10,6 +10,7 @@ pub mod auth_extractor;
 pub mod errors;
 pub mod handlers;
 pub mod security;
+pub mod session_cookie;
 
 pub fn router(state: AppState) -> Router {
     let cors = cors_layer(&state.security);

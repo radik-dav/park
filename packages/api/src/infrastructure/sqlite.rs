@@ -8,7 +8,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 
-use crate::application::auth::{AuthError, AuthRepository};
+use crate::application::auth::{AuthError, AuthRepository, SessionIdentity};
 use crate::application::repository::{AnnotationRepository, RepositoryError, async_trait};
 use crate::domain::class_definition::ClassDefinition;
 use crate::domain::review::{ReviewEvent, ReviewEventActor, SceneStatus};
@@ -695,9 +695,9 @@ impl AuthRepository for SqliteAnnotationRepository {
         Ok(())
     }
 
-    async fn find_session_user(&self, token_sha256: &str) -> Result<Option<User>, AuthError> {
-        let row: Option<(i64, String, String)> = sqlx::query_as(
-            "SELECT u.id, u.username, u.role
+    async fn find_session(&self, token_sha256: &str) -> Result<Option<SessionIdentity>, AuthError> {
+        let row: Option<(i64, String, String, String)> = sqlx::query_as(
+            "SELECT u.id, u.username, u.role, s.expires_at
              FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_sha256 = ?1 AND s.expires_at > datetime('now')",
         )
@@ -705,7 +705,10 @@ impl AuthRepository for SqliteAnnotationRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(|(id, username, role)| user_from_row(id, username, &role)))
+        Ok(row.map(|(id, username, role, expires_at)| SessionIdentity {
+            user: user_from_row(id, username, &role),
+            expires_at,
+        }))
     }
 
     async fn delete_session(&self, token_sha256: &str) -> Result<(), AuthError> {
@@ -1391,14 +1394,13 @@ mod tests {
             .await
             .expect("insert expired");
 
-        let found = repo
-            .find_session_user("token-hash-live")
-            .await
-            .expect("lookup");
-        assert_eq!(found.map(|u| u.username).as_deref(), Some("ann"));
+        let found = repo.find_session("token-hash-live").await.expect("lookup");
+        let identity = found.expect("live session");
+        assert_eq!(identity.user.username.as_str(), "ann");
+        assert_eq!(identity.expires_at, "2999-01-01 00:00:00");
 
         assert!(
-            repo.find_session_user("token-hash-dead")
+            repo.find_session("token-hash-dead")
                 .await
                 .expect("lookup")
                 .is_none(),
@@ -1409,7 +1411,7 @@ mod tests {
             .await
             .expect("delete");
         assert!(
-            repo.find_session_user("token-hash-live")
+            repo.find_session("token-hash-live")
                 .await
                 .expect("lookup")
                 .is_none(),

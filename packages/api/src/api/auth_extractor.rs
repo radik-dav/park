@@ -24,16 +24,16 @@ impl FromRequestParts<AppState> for AuthUser {
             .and_then(|value| value.strip_prefix("Bearer "))
             .ok_or_else(|| ApiError::Unauthorized("Требуется авторизация".to_string()))?;
 
-        let user = state
+        let identity = state
             .auth
-            .find_session_user(&sha256_hex(token))
+            .find_session(&sha256_hex(token))
             .await
             .map_err(ApiError::from)?
             .ok_or_else(|| {
                 ApiError::Unauthorized("Сессия недействительна или истекла".to_string())
             })?;
 
-        Ok(AuthUser(user))
+        Ok(AuthUser(identity.user))
     }
 }
 
