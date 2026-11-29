@@ -73,6 +73,29 @@ fn sample_document(relative_path: &str) -> Value {
 }
 
 #[tokio::test]
+async fn cors_allows_credentials_only_for_configured_origin() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let response = app
+        .oneshot(
+            Request::options("/api/scenes")
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "GET")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(
+        response
+            .headers()
+            .get("access-control-allow-credentials")
+            .and_then(|value| value.to_str().ok()),
+        Some("true")
+    );
+}
+
+#[tokio::test]
 async fn requests_without_token_return_401() {
     let dir = tempdir().expect("tempdir");
     let app = common::test_app(&dir).await;

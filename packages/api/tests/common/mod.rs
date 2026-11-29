@@ -28,6 +28,7 @@ pub async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
             password: Some(TEST_OWNER_PASSWORD.to_string()),
         }),
         None,
+        pca_api::api::security::SecurityConfig::default(),
     )
     .await
     .expect("build app")

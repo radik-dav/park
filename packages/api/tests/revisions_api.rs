@@ -23,6 +23,7 @@ async fn test_app_with_limit(dir: &tempfile::TempDir, limit: u32) -> axum::Route
             password: Some(common::TEST_OWNER_PASSWORD.to_string()),
         }),
         None,
+        pca_api::api::security::SecurityConfig::default(),
     )
     .await
     .expect("build app")
