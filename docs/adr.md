@@ -1218,7 +1218,9 @@ HttpOnly-cookie, не разлогинив действующих пользов
   умолчанию; login возвращает только user.
 - Обновлено 2026-11-29 (решение пользователя): переходного периода нет —
   Bearer-транспорт и legacy-миграция `pca.auth.token` удалены сразу; API-клиенты
-  логинятся через `POST /api/auth/login` и работают с cookie.
+  логинятся через `POST /api/auth/login` и работают с cookie. Значение старого
+  `pca.auth.token` совпадает с сессионной cookie и остаётся валидным до TTL,
+  поэтому web при старте одноразово удаляет ключ из localStorage.
 - Cookie mutations проверяют Origin по строгому PCA_CORS_ORIGINS после проверки
   сессии. Logout исключён, чтобы администратор не мог заблокировать выход;
   SameSite=Strict остаётся защитой от cross-site forced logout.
