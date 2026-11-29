@@ -98,12 +98,21 @@ pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    if let Some(credential) = session_credential(&headers).ok().flatten() {
-        state
-            .auth
-            .delete_session(&sha256_hex(&credential.token))
-            .await
-            .map_err(ApiError::from)?;
+    match session_credential(&headers) {
+        Ok(Some(credential)) => {
+            state
+                .auth
+                .delete_session(&sha256_hex(&credential.token))
+                .await
+                .map_err(ApiError::from)?;
+        }
+        Ok(None) => {}
+        Err(error) => {
+            // Некорректные auth-заголовки (например, дублирующаяся cookie): токен
+            // не определить, серверную сессию не удалить — но выход блокировать
+            // нельзя, cookie всё равно очищается.
+            tracing::warn!(error = ?error, "logout: не удалось разобрать сессионные заголовки");
+        }
     }
     let mut response = axum::response::Response::new(axum::body::Body::empty());
     set_cookie_header(
@@ -120,11 +129,12 @@ pub async fn me(auth: AuthUser, State(state): State<AppState>) -> Result<Respons
         let expires_at =
             chrono::NaiveDateTime::parse_from_str(&auth.expires_at, "%Y-%m-%d %H:%M:%S")
                 .map_err(|_| ApiError::Internal)?;
-        let remaining = (expires_at - chrono::Utc::now().naive_utc())
-            .num_seconds()
-            .max(1);
-        let cookie = build_session_cookie(&auth.token, remaining, state.security.cookie_secure)?;
-        set_cookie_header(&mut response, cookie);
+        let remaining = (expires_at - chrono::Utc::now().naive_utc()).num_seconds();
+        if remaining > 0 {
+            let cookie =
+                build_session_cookie(&auth.token, remaining, state.security.cookie_secure)?;
+            set_cookie_header(&mut response, cookie);
+        }
     }
     Ok(response)
 }

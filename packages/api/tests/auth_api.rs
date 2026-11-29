@@ -583,8 +583,8 @@ async fn me_with_bearer_migrates_to_cookie_without_extending_session() {
         .expect("Max-Age");
     let ttl = 30 * 24 * 60 * 60;
     assert!(
-        max_age > 0 && max_age <= ttl,
-        "не продлеваем сессию: {max_age}"
+        (ttl - 5..=ttl).contains(&max_age),
+        "Max-Age равен остатку TTL свежей сессии (±5 с на выполнение), без продления: {max_age}"
     );
 }
 
@@ -653,4 +653,145 @@ async fn all_auth_responses_are_no_store() {
             .and_then(|v| v.to_str().ok()),
         Some("no-store")
     );
+}
+
+#[tokio::test]
+async fn login_without_secure_flag_omits_secure_attribute() {
+    let dir = tempdir().expect("tempdir");
+    let security =
+        pca_api::api::security::SecurityConfig::parse(Some("false"), Some("http://localhost:5173"))
+            .expect("http-mode config");
+    let app = common::test_app_with_security(&dir, security).await;
+
+    let response = app
+        .oneshot(
+            Request::post("/api/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"username":"owner","password":"test-owner-password"}).to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .expect("set-cookie")
+        .to_str()
+        .expect("cookie text");
+    assert!(
+        !set_cookie.contains("Secure"),
+        "HTTP-mode: без Secure-флага: {set_cookie}"
+    );
+    assert!(set_cookie.contains("HttpOnly"), "{set_cookie}");
+}
+
+#[tokio::test]
+async fn logout_without_or_expired_session_and_repeat_still_200() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+
+    let anonymous = app
+        .clone()
+        .oneshot(
+            Request::post("/api/auth/logout")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(anonymous.status(), StatusCode::OK);
+    assert!(
+        anonymous
+            .headers()
+            .get("set-cookie")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.contains("Max-Age=0")),
+        "cookie очищается и без сессии"
+    );
+
+    let unknown = app
+        .clone()
+        .oneshot(
+            Request::post("/api/auth/logout")
+                .header(axum::http::header::COOKIE, "park_session=no-such-session")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(unknown.status(), StatusCode::OK);
+
+    let token = common::login_token(&app).await;
+    for attempt in 1..=2 {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/api/auth/logout")
+                    .header(axum::http::header::COOKIE, session_cookie(&token))
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "повторный logout ({attempt}) тоже 200"
+        );
+    }
+
+    let after = app
+        .oneshot(
+            Request::get("/api/auth/me")
+                .header(axum::http::header::COOKIE, session_cookie(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn cors_never_allows_foreign_origin_or_wildcard() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+
+    let preflight = app
+        .clone()
+        .oneshot(
+            Request::options("/api/scenes")
+                .header("Origin", "https://evil.example")
+                .header("Access-Control-Request-Method", "GET")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert!(
+        preflight
+            .headers()
+            .get("access-control-allow-origin")
+            .is_none(),
+        "чужой Origin не получает ACAO"
+    );
+
+    let actual = app
+        .oneshot(
+            Request::get("/api/scenes")
+                .header("Origin", "https://evil.example")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let acao = actual
+        .headers()
+        .get("access-control-allow-origin")
+        .and_then(|value| value.to_str().ok());
+    assert!(acao.is_none(), "ACAO не выдаётся чужому origin: {acao:?}");
+    assert_ne!(acao, Some("*"), "wildcard не появляется");
 }

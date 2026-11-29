@@ -14,6 +14,14 @@ pub const TEST_OWNER_PASSWORD: &str = "test-owner-password";
 
 /// Приложение с детерминированным bootstrap owner (пароль известен тестам).
 pub async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
+    test_app_with_security(dir, pca_api::api::security::SecurityConfig::default()).await
+}
+
+/// Приложение с явной SecurityConfig (например, PCA_AUTH_COOKIE_SECURE=false).
+pub async fn test_app_with_security(
+    dir: &tempfile::TempDir,
+    security: pca_api::api::security::SecurityConfig,
+) -> axum::Router {
     let url = format!("sqlite:{}", dir.path().join("test.db").display());
     pca_api::build_app(
         &url,
@@ -25,7 +33,7 @@ pub async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
             password: Some(TEST_OWNER_PASSWORD.to_string()),
         }),
         None,
-        pca_api::api::security::SecurityConfig::default(),
+        security,
     )
     .await
     .expect("build app")

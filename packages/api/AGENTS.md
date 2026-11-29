@@ -23,7 +23,7 @@ src/
                         # PCA_AUTH_COOKIE_SECURE (Secure-флаг cookie, дефолт true; false — только HTTP LAN),
                         # PCA_SQLITE_BUSY_TIMEOUT_MS (ожидание занятой SQLite, дефолт 5000),
                         # PCA_MAX_CLOUD_FILE_SIZE_BYTES (лимит импорта HF, байт; дефолт 512 МБ)
-  lib.rs                # AppState { repo, auth, huggingface, cloud_store }, async build_app(database_url, revision_limit, storage_path, hf_token, owner_bootstrap, max_cloud_file_size_bytes)
+  lib.rs                # AppState { repo, auth, huggingface, cloud_store, security }, async build_app(database_url, revision_limit, storage_path, hf_token, owner_bootstrap, max_cloud_file_size_bytes, security)
   domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry, ImportEvent;
                         # user.rs: User, Role (owner/annotator)
   application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
@@ -63,7 +63,7 @@ migrations/             # sqlx-миграции (0001_init.sql … 0007_scene_re
 ## API (MVP)
 
 - `POST /api/auth/login` `{ username, password }` → `{ user }` + `Set-Cookie: park_session` (HttpOnly, SameSite=Strict, Secure по `PCA_AUTH_COOKIE_SECURE`) — единственный открытый endpoint (401 «Неверное имя пользователя или пароль»)
-- `POST /api/auth/logout` — инвалидация сессии и очистка cookie (best-effort, всегда 200; Origin не проверяется)
+- `POST /api/auth/logout` — инвалидация сессии и очистка cookie (200 при отсутствии/истёкшей сессии; сбой БД → 5xx; Origin не проверяется)
 - `GET /api/auth/me` → `{ user }` — текущий пользователь по cookie или Bearer (без продления expires_at — контрольная точка legacy-миграции web)
 - `GET /api/users` / `POST /api/users` `{ username, password, role? }` — управление аккаунтами (только owner; 403 annotator, 409 дубликат, 400 невалидная роль)
 - `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath` или `scene.sourceImage.relativePath`;
