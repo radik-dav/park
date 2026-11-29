@@ -6,4 +6,3 @@ export {
   resetUnauthorizedHandler,
   setUnauthorizedHandler,
 } from './api-client'
-export { clearLegacyAuthToken, getLegacyAuthToken } from './legacy-auth-token'
