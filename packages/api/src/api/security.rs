@@ -38,7 +38,7 @@ impl SecurityConfig {
                 .split(',')
                 .map(|item| {
                     let origin = item.trim();
-                    if origin.is_empty() || origin == "*" {
+                    if !is_valid_origin(origin) {
                         return Err(SecurityConfigError::InvalidCorsOrigins(origin.to_string()));
                     }
                     HeaderValue::from_str(origin)
@@ -51,6 +51,21 @@ impl SecurityConfig {
             allowed_origins,
         })
     }
+}
+
+/// Origin — строго `http(s)://host[:port]` без пути: `localhost:5173` без схемы
+/// иначе молча превращал бы все cookie-mutations в 403 (спека #149 §5).
+fn is_valid_origin(origin: &str) -> bool {
+    if origin.is_empty() || origin == "*" {
+        return false;
+    }
+    let Some(host) = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    !host.is_empty() && !host.contains(['/', '?', '#', '@', ' ', '\t'])
 }
 
 fn default_origins() -> Vec<HeaderValue> {
@@ -147,5 +162,14 @@ mod tests {
         assert!(SecurityConfig::parse(None, Some("https://a.example,,https://b.example")).is_err());
         assert!(SecurityConfig::parse(None, Some("*")).is_err());
         assert!(SecurityConfig::parse(None, Some("bad\norigin")).is_err());
+    }
+
+    #[test]
+    fn rejects_origin_without_scheme_or_with_path() {
+        assert!(SecurityConfig::parse(None, Some("localhost:5173")).is_err());
+        assert!(SecurityConfig::parse(None, Some("ftp://example.com")).is_err());
+        assert!(SecurityConfig::parse(None, Some("https://example.com/app")).is_err());
+        assert!(SecurityConfig::parse(None, Some("http://")).is_err());
+        assert!(SecurityConfig::parse(None, Some("https://example.com:8443")).is_ok());
     }
 }
