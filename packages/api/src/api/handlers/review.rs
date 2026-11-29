@@ -39,7 +39,7 @@ pub async fn set_scene_status(
     // 404 до проверок роли/графа: не раскрываем статус несуществующей сцены.
     let from = state.repo.scene_status(scene_id).await?;
 
-    let is_owner = auth.0.role == Role::Owner;
+    let is_owner = auth.user.role == Role::Owner;
     let submit_for_review = from == SceneStatus::Draft && to == SceneStatus::InReview;
     if !is_owner && !submit_for_review {
         return Err(ApiError::Forbidden(
@@ -62,7 +62,7 @@ pub async fn set_scene_status(
 
     let event = state
         .repo
-        .transition_scene_status(scene_id, to, auth.0.id, comment)
+        .transition_scene_status(scene_id, to, auth.user.id, comment)
         .await?;
 
     Ok((

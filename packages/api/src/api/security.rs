@@ -1,8 +1,10 @@
 use axum::http::{
-    HeaderValue, Method,
-    header::{AUTHORIZATION, CONTENT_TYPE},
+    HeaderMap, HeaderValue, Method,
+    header::{AUTHORIZATION, CONTENT_TYPE, ORIGIN},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
+
+use crate::api::errors::ApiError;
 
 /// Строгая auth/CORS-конфигурация (issue #149): валидируется один раз в main,
 /// дальше передаётся typed. Неверные значения env останавливают запуск API.
@@ -80,6 +82,38 @@ pub fn cors_layer(config: &SecurityConfig) -> CorsLayer {
         ])
         .allow_headers([CONTENT_TYPE, AUTHORIZATION])
         .allow_credentials(true)
+}
+
+/// CSRF/Origin-проверка для cookie-сессий (issue #149): вызывается после
+/// проверки сессии; `origin_required` — для mutation-методов Origin обязателен.
+pub fn ensure_allowed_origin(
+    headers: &HeaderMap,
+    origin_required: bool,
+    config: &SecurityConfig,
+) -> Result<(), ApiError> {
+    let origin = headers.get(ORIGIN);
+    if origin.is_none() && !origin_required {
+        return Ok(());
+    }
+    let allowed = origin.is_some_and(|candidate| {
+        config
+            .allowed_origins
+            .iter()
+            .any(|allowed| allowed == candidate)
+    });
+    if allowed {
+        return Ok(());
+    }
+    let rejected = origin
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("<absent>");
+    tracing::warn!(
+        origin = rejected,
+        "CSRF Origin отклонён; проверьте PCA_CORS_ORIGINS"
+    );
+    Err(ApiError::Forbidden(
+        "Запрос отклонён проверкой происхождения".to_string(),
+    ))
 }
 
 #[cfg(test)]

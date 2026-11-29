@@ -3,10 +3,7 @@
 
 use std::sync::Arc;
 
-use axum::{
-    body::{Body, to_bytes},
-    http::Request,
-};
+use axum::{body::Body, http::Request};
 use pca_api::application::auth::{AuthRepository, hash_password};
 use pca_api::domain::user::Role;
 use serde_json::json;
@@ -34,27 +31,38 @@ pub async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
     .expect("build app")
 }
 
-/// Логин bootstrap owner → сессионный токен.
-pub async fn login_token(app: &axum::Router) -> String {
+/// Логин → значение сессионной cookie (issue #149: login больше не возвращает token в теле).
+pub async fn login_token_as(app: &axum::Router, username: &str, password: &str) -> String {
     let response = app
         .clone()
         .oneshot(
             Request::post("/api/auth/login")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    json!({ "username": TEST_OWNER_USERNAME, "password": TEST_OWNER_PASSWORD })
-                        .to_string(),
+                    json!({ "username": username, "password": password }).to_string(),
                 ))
                 .expect("request"),
         )
         .await
         .expect("response");
 
-    let bytes = to_bytes(response.into_body(), usize::MAX)
-        .await
-        .expect("body bytes");
-    let body: serde_json::Value = serde_json::from_slice(&bytes).expect("login json");
-    body["token"].as_str().expect("token").to_string()
+    let set_cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .expect("set-cookie")
+        .to_str()
+        .expect("cookie text");
+    set_cookie
+        .split(';')
+        .next()
+        .and_then(|pair| pair.strip_prefix("park_session="))
+        .expect("session cookie")
+        .to_string()
+}
+
+/// Логин bootstrap owner → сессионный токен.
+pub async fn login_token(app: &axum::Router) -> String {
+    login_token_as(app, TEST_OWNER_USERNAME, TEST_OWNER_PASSWORD).await
 }
 
 /// Значение заголовка Authorization.

@@ -1,5 +1,9 @@
 use axum::{
     Router,
+    body::Body,
+    http::{HeaderValue, Request, header::CACHE_CONTROL},
+    middleware::Next,
+    response::Response,
     routing::{delete, get, post, put},
 };
 
@@ -11,6 +15,19 @@ pub mod errors;
 pub mod handlers;
 pub mod security;
 pub mod session_cookie;
+
+/// Все ответы /api/auth/* — no-store (issue #149): и успехи, и ошибки,
+/// и CORS preflight не должны кешироваться.
+async fn auth_no_store(request: Request<Body>, next: Next) -> Response {
+    let is_auth = request.uri().path().starts_with("/api/auth/");
+    let mut response = next.run(request).await;
+    if is_auth {
+        response
+            .headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    response
+}
 
 pub fn router(state: AppState) -> Router {
     let cors = cors_layer(&state.security);
@@ -78,5 +95,6 @@ pub fn router(state: AppState) -> Router {
             get(handlers::review::list_review_events),
         )
         .layer(cors)
+        .layer(axum::middleware::from_fn(auth_no_store))
         .with_state(state)
 }
