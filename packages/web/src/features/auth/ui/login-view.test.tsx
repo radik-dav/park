@@ -21,11 +21,13 @@ describe('LoginView', () => {
   })
 
   it('отправляет логин/пароль и при успехе уходит с экрана логина', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ token: 'session-token', user: OWNER }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
+    // login: POST /api/auth/login → контрольный GET /api/auth/me по cookie (#149).
+    const fetchMock = vi.fn().mockImplementation(
+      () =>
+        new Response(JSON.stringify({ user: OWNER }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
     )
     vi.stubGlobal('fetch', fetchMock)
 
