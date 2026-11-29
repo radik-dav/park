@@ -5,7 +5,7 @@
 в других файлах-инструкциях — они ссылаются сюда.
 
 **ПАРК** — «Платформа аннотирования и разметки контента». Self-hosted: 3D-кубоиды для облаков точек, 2D-редактор изображений на Canvas (rect/polygon/polyline/point и теги), две роли (owner/annotator), одна сцена за раз.
-Нейминг `@pca/*`, `pca-api`/`pca-wasm`, `PCA_*`-env, `pca.db`, `pca.auth.token` — осознанно сохранённые legacy-идентификаторы (ребрендинг #135 не переименовывал контракты); новые идентификаторы именуем под ПАРК, старые не трогаем без отдельного решения.
+Нейминг `@pca/*`, `pca-api`/`pca-wasm`, `PCA_*`-env, `pca.db` — осознанно сохранённые legacy-идентификаторы (ребрендинг #135 не переименовывал контракты); новые идентификаторы именуем под ПАРК, старые не трогаем без отдельного решения.
 Обмен аннотациями — JSON по схеме v2 (запись): `docs/annotation-schema-v2.md` + `docs/schemas/pca-annotation.v2.schema.json`; схема v1 поддерживается для чтения.
 
 ## Скиллы, агенты, хуки
@@ -112,7 +112,7 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 ## Аутентификация (ADR-020, ADR-030)
 
-Все endpoints, кроме `POST /api/auth/login`, требуют сессию (SQLite, TTL 30 дней): web и API-клиенты — HttpOnly-cookie `park_session` (SameSite=Strict, Secure по умолчанию; login возвращает только `{user}`; Bearer удалён без переходного периода, #149). Cookie-mutations проверяют Origin по строгому `PCA_CORS_ORIGINS` (logout исключён); все `/api/auth/*` — `Cache-Control: no-store`; конфиг — `SecurityConfig` (`PCA_AUTH_COOKIE_SECURE=false` — единственный HTTP-mode). Роли: `owner` (всё + `GET/POST /api/users`) и `annotator`. Авторство аннотаций проставляет сервер (`export.annotator` из сессии). Web: вызовы API только через `apiFetch` (`shared/api/api-client.ts`, `credentials: 'include'`; legacy-токен `pca.auth.token` читается только `shared/api/legacy-auth-token.ts` и удаляется после подтверждённой cookie-миграции), экран логина — `features/auth`. Шов под OIDC заложен (`users.external_subject`, nullable `password_hash`). Cookie общая для портов одного hostname — параллельные инстансы разводить по hostname/браузерным профилям.
+Все endpoints, кроме `POST /api/auth/login`, требуют сессию (SQLite, TTL 30 дней): web и API-клиенты — HttpOnly-cookie `park_session` (SameSite=Strict, Secure по умолчанию; login возвращает только `{user}`; Bearer и legacy-токен `pca.auth.token` удалены без переходного периода, #149). Cookie-mutations проверяют Origin по строгому `PCA_CORS_ORIGINS` (logout исключён); все `/api/auth/*` — `Cache-Control: no-store`; конфиг — `SecurityConfig` (`PCA_AUTH_COOKIE_SECURE=false` — единственный HTTP-mode). Роли: `owner` (всё + `GET/POST /api/users`) и `annotator`. Авторство аннотаций проставляет сервер (`export.annotator` из сессии). Web: вызовы API только через `apiFetch` (`shared/api/api-client.ts`, `credentials: 'include'`), экран логина — `features/auth`. Шов под OIDC заложен (`users.external_subject`, nullable `password_hash`). Cookie общая для портов одного hostname — параллельные инстансы разводить по hostname/браузерным профилям.
 
 ## Review workflow (ADR-021)
 

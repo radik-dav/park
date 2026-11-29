@@ -45,11 +45,9 @@ export async function loginRequest(username: string, password: string): Promise<
 
 /**
  * Текущий пользователь по cookie-сессии; null — сессия недействительна.
- * legacyToken — Bearer уже выданной сессии на переходный период (#149).
  */
-export async function fetchCurrentUser(legacyToken?: string): Promise<AuthUser | null> {
+export async function fetchCurrentUser(): Promise<AuthUser | null> {
   const response = await fetchOrNetworkError('/api/auth/me', {
-    ...(legacyToken === undefined ? {} : { headers: { Authorization: `Bearer ${legacyToken}` } }),
     unauthorized: 'manual',
   })
 

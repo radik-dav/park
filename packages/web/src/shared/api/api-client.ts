@@ -40,8 +40,7 @@ export interface ApiFetchInit extends RequestInit {
 /**
  * fetch к backend API: подставляет baseUrl и credentials (сессионная
  * HttpOnly-cookie, issue #149), на 401 вызывает зарегистрированный обработчик.
- * Authorization-заголовок автоматически не ставится — legacy Bearer передаётся
- * только явно вызывающим кодом.
+ * Authorization-заголовок автоматически не ставится.
  */
 export async function apiFetch(path: string, init: ApiFetchInit = {}): Promise<Response> {
   const { unauthorized = 'global', ...requestInit } = init

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import { clearLegacyAuthToken, getLegacyAuthToken, setUnauthorizedHandler } from '@/shared/api'
+import { setUnauthorizedHandler } from '@/shared/api'
 import { useAppViewStore } from '@/shared/model/app-view-store'
 
 import { fetchCurrentUser, loginRequest, logoutRequest, type AuthUser } from '../api/auth-api'
@@ -14,7 +14,7 @@ interface AuthState {
   readonly login: (username: string, password: string) => Promise<void>
   /** Выход: инвалидация сессии на сервере + локальный сброс → экран логина. */
   readonly logout: () => Promise<void>
-  /** Проверка сессии при старте приложения (cookie + legacy-миграция). */
+  /** Проверка сессии при старте приложения (cookie). */
   readonly checkSession: () => Promise<void>
 }
 
@@ -43,60 +43,29 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (username, password) => {
     await loginRequest(username, password)
     const user = await requireCookieUser()
-    clearLegacyAuthToken()
     set({ status: 'authenticated', user })
     useAppViewStore.getState().openEditor()
   },
 
   logout: async () => {
     await logoutRequest()
-    clearLegacyAuthToken()
     resetToLogin()
   },
 
   checkSession: async () => {
-    const legacyToken = getLegacyAuthToken()
-
-    if (legacyToken === null) {
-      try {
-        const user = await fetchCurrentUser()
-        if (user === null) {
-          resetToLogin()
-          return
-        }
-        set({ status: 'authenticated', user })
-        useAppViewStore.getState().openEditor()
-      } catch {
-        // Backend недоступен — остаёмся на checking с ошибкой в UI.
-        set({ status: 'checking', user: null })
-        throw new Error(BACKEND_UNAVAILABLE_ERROR)
-      }
-      return
-    }
-
-    // Миграция legacy Bearer-сессии на cookie (#149).
-    let legacyUser: AuthUser | null
     try {
-      legacyUser = await fetchCurrentUser(legacyToken)
+      const user = await fetchCurrentUser()
+      if (user === null) {
+        resetToLogin()
+        return
+      }
+      set({ status: 'authenticated', user })
+      useAppViewStore.getState().openEditor()
     } catch {
-      // Backend недоступен: legacy-токен сохраняем, повторим при следующем старте.
+      // Backend недоступен — остаёмся на checking с ошибкой в UI.
       set({ status: 'checking', user: null })
       throw new Error(BACKEND_UNAVAILABLE_ERROR)
     }
-
-    if (legacyUser === null) {
-      // Legacy-сессия мертва и на сервере — можно забыть токен.
-      clearLegacyAuthToken()
-      resetToLogin()
-      return
-    }
-
-    // Сервер принял legacy-токен и (при необходимости) выставил cookie.
-    // Удаляем legacy только после подтверждения cookie контрольным me.
-    const cookieUser = await requireCookieUser()
-    clearLegacyAuthToken()
-    set({ status: 'authenticated', user: cookieUser })
-    useAppViewStore.getState().openEditor()
   },
 }))
 
@@ -104,6 +73,5 @@ export const useAuthStore = create<AuthState>((set) => ({
 // Ручные auth-запросы (unauthorized: 'manual') сюда не попадают.
 // Регистрация на уровне модуля: shared/api не импортирует features (FSD).
 setUnauthorizedHandler(() => {
-  clearLegacyAuthToken()
   resetToLogin()
 })
