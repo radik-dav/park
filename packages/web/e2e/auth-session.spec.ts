@@ -3,21 +3,27 @@ import { expect, test, type Page } from '@playwright/test'
 const apiPort = process.env['E2E_API_PORT'] ?? '8091'
 const apiBase = `http://localhost:${apiPort}`
 
+function legacyToken(page: Page): Promise<string | null> {
+  return page.evaluate(() => localStorage.getItem('pca.auth.token'))
+}
+
+/** Вход через UI и ожидание завершения аутентификации (auth-only элемент header). */
 async function loginThroughUi(page: Page): Promise<void> {
   await page.goto('/')
   await page.getByLabel('Имя пользователя').fill('owner')
   await page.getByLabel('Пароль').fill('e2e-owner-password')
   await page.getByRole('button', { name: 'Войти' }).click()
-  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
+  await expect(page.getByTitle('Роль: owner')).toBeVisible()
 }
 
 test('cookie сохраняет вход после reload и очищается logout', async ({ page }) => {
   await loginThroughUi(page)
-  expect(await page.evaluate(() => localStorage.getItem('pca.auth.token'))).toBeNull()
+  await expect.poll(() => legacyToken(page)).toBeNull()
   expect(await page.evaluate(() => document.cookie)).not.toContain('park_session')
 
+  // Reload: shell появляется только после подтверждённой cookie-сессии.
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
+  await expect(page.getByTitle('Роль: owner')).toBeVisible()
   await page.getByRole('button', { name: 'Выйти' }).click()
   await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
 
@@ -42,16 +48,17 @@ test('legacy Bearer заменяется на cookie только после п�
   if (match?.[1] === undefined) {
     throw new Error('Нет park_session для legacy-миграции')
   }
-  const legacyToken = match[1]
+  const token = match[1]
   await page.goto('/')
-  await page.evaluate((token) => {
-    localStorage.setItem('pca.auth.token', token)
-  }, legacyToken)
+  await page.evaluate((value) => {
+    localStorage.setItem('pca.auth.token', value)
+  }, token)
   await page.reload()
 
-  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem('pca.auth.token'))).toBeNull()
+  // Миграция: cookie подтверждена → вход выполнен, legacy-токен удалён.
+  await expect(page.getByTitle('Роль: owner')).toBeVisible()
+  await expect.poll(() => legacyToken(page)).toBeNull()
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem('pca.auth.token'))).toBeNull()
+  await expect(page.getByTitle('Роль: owner')).toBeVisible()
+  expect(await legacyToken(page)).toBeNull()
 })

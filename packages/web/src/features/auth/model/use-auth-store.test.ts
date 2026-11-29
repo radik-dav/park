@@ -49,14 +49,39 @@ describe('useAuthStore', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('login 401 пробрасывает ошибку и не пускает', async () => {
-    mockFetchSequence({ status: 401, body: { error: 'Неверное имя пользователя или пароль' } })
+  it('login 401 пробрасывает ошибку и не меняет состояние', async () => {
+    const fetchMock = mockFetchSequence({
+      status: 401,
+      body: { error: 'Неверное имя пользователя или пароль' },
+    })
 
     await expect(useAuthStore.getState().login('owner', 'wrong')).rejects.toThrow(
       'Неверное имя пользователя или пароль'
     )
 
     expect(useAuthStore.getState().status).toBe('anonymous')
+    expect(useAuthStore.getState().user).toBeNull()
+    expect(useAppViewStore.getState().view).toBe('login')
+    expect(window.localStorage.getItem('pca.auth.token')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('login при сетевой ошибке контрольного me показывает русское сообщение', async () => {
+    const fetchMock = vi.fn()
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ user: OWNER }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(useAuthStore.getState().login('owner', 'password')).rejects.toThrow(
+      'Нет соединения с сервером'
+    )
+    expect(useAuthStore.getState().status).toBe('anonymous')
+    expect(useAuthStore.getState().user).toBeNull()
   })
 
   it('login 200 + cookie me 401 объясняет Secure misconfiguration', async () => {
@@ -68,7 +93,8 @@ describe('useAuthStore', () => {
     await expect(useAuthStore.getState().login('owner', 'password')).rejects.toThrow(
       'PCA_AUTH_COOKIE_SECURE=false'
     )
-    expect(useAuthStore.getState().status).not.toBe('authenticated')
+    expect(useAuthStore.getState().status).toBe('anonymous')
+    expect(useAuthStore.getState().user).toBeNull()
   })
 
   it('logout инвалидирует сессию и возвращает на экран логина', async () => {
@@ -153,6 +179,18 @@ describe('useAuthStore', () => {
     )
     expect(window.localStorage.getItem('pca.auth.token')).toBe('legacy')
     expect(useAuthStore.getState().status).not.toBe('authenticated')
+  })
+
+  it('миграция при сетевой ошибке сохраняет legacy-токен и checking', async () => {
+    window.localStorage.setItem('pca.auth.token', 'legacy')
+    useAuthStore.setState({ status: 'checking' })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
+
+    await expect(useAuthStore.getState().checkSession()).rejects.toThrow(
+      'Не удалось проверить сессию: backend недоступен'
+    )
+    expect(window.localStorage.getItem('pca.auth.token')).toBe('legacy')
+    expect(useAuthStore.getState().status).toBe('checking')
   })
 
   it('миграция с мёртвым legacy (401) удаляет токен и ведёт на логин', async () => {
