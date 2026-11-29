@@ -664,7 +664,7 @@ endpoints, но без превращения self-hosted MVP в enterprise-SSO.
   (self-hosted MVP должен стартовать без интернета).
 
 **Обновлено ADR-030 (#149):** транспорт Bearer/localStorage заменён
-HttpOnly-cookie `park_session` (Bearer — только переходный период); серверные
+HttpOnly-cookie `park_session` (Bearer удалён без переходного периода); серверные
 сессии, роли, авторство и OIDC-шов остаются в силе.
 
 ### Consequences
@@ -1200,7 +1200,7 @@ Issue #116 продолжает ADR-024: обзорная выборка огр�
 
 ---
 
-## ADR-030: Сессии в HttpOnly-cookie; Bearer только на переходный период
+## ADR-030: Сессии в HttpOnly-cookie; Bearer удалён
 
 **Status:** Accepted
 **Date:** 2026-11-25
@@ -1215,11 +1215,10 @@ HttpOnly-cookie, не разлогинив действующих пользов
 ### Decision
 
 - Web получает `park_session` с HttpOnly, SameSite=Strict, Path=/ и Secure по
-  умолчанию; login возвращает только user. Bearer принимается до отдельного
-  follow-up не ранее 30 дней после cookie-релиза.
-- Bearer → cookie идёт через GET /api/auth/me без продления expires_at; web
-  подтверждает принятие cookie вторым cookie-only me и лишь затем удаляет
-  pca.auth.token.
+  умолчанию; login возвращает только user.
+- Обновлено 2026-11-29 (решение пользователя): переходного периода нет —
+  Bearer-транспорт и legacy-миграция `pca.auth.token` удалены сразу; API-клиенты
+  логинятся через `POST /api/auth/login` и работают с cookie.
 - Cookie mutations проверяют Origin по строгому PCA_CORS_ORIGINS после проверки
   сессии. Logout исключён, чтобы администратор не мог заблокировать выход;
   SameSite=Strict остаётся защитой от cross-site forced logout.
@@ -1233,8 +1232,7 @@ HttpOnly-cookie, не разлогинив действующих пользов
 ### Consequences
 
 - ✅ Токен сессии недоступен JS: XSS больше не может его украсть.
-- ✅ Действующие Bearer-сессии мигрируют в cookie без повторного ввода пароля.
 - ⚠️ Web и API обновляются и откатываются только вместе; перед обновлением
   production-origin UI обязан быть в PCA_CORS_ORIGINS.
-- ⚠️ Транспорт Bearer — deprecated и удаляется отдельным follow-up не ранее
-  30 дней после cookie-релиза (к этому моменту старые сессии истекли).
+- ⚠️ Старые Bearer-клиенты и активные Bearer-сессии перестают работать сразу —
+  требуется повторный логин через cookie.

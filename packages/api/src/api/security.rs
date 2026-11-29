@@ -1,6 +1,6 @@
 use axum::http::{
     HeaderMap, HeaderValue, Method,
-    header::{AUTHORIZATION, CONTENT_TYPE, ORIGIN},
+    header::{CONTENT_TYPE, ORIGIN},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -95,7 +95,7 @@ pub fn cors_layer(config: &SecurityConfig) -> CorsLayer {
             Method::PATCH,
             Method::DELETE,
         ])
-        .allow_headers([CONTENT_TYPE, AUTHORIZATION])
+        .allow_headers([CONTENT_TYPE])
         .allow_credentials(true)
 }
 

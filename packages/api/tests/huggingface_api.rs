@@ -6,7 +6,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header::AUTHORIZATION},
+    http::{
+        Request, StatusCode,
+        header::{COOKIE, ORIGIN},
+    },
 };
 use bytes::Bytes;
 use futures_util::stream::BoxStream;
@@ -120,7 +123,8 @@ async fn get_json(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, Va
         .clone()
         .oneshot(
             Request::get(uri)
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -142,7 +146,8 @@ async fn post_download(app: &axum::Router, token: &str, path: &str) -> (StatusCo
         .oneshot(
             Request::post("/api/huggingface/download")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(
                     json!({ "owner": "acme", "dataset": "scans", "path": path }).to_string(),
                 ))
@@ -202,7 +207,8 @@ async fn download_registers_scene_and_cloud_endpoint_serves_bytes() {
         .clone()
         .oneshot(
             Request::get(format!("/api/scenes/{scene_id}/cloud"))
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -261,7 +267,8 @@ async fn delete_scene_removes_cached_cloud_file() {
         .clone()
         .oneshot(
             Request::delete(format!("/api/scenes/{scene_id}"))
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -328,7 +335,8 @@ async fn post_import(
         .oneshot(
             Request::post("/api/huggingface/import")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(
                     json!({ "owner": "acme", "dataset": "scans", "paths": paths }).to_string(),
                 ))
@@ -399,7 +407,8 @@ async fn import_empty_paths_is_400() {
         .oneshot(
             Request::post("/api/huggingface/import")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(
                     json!({ "owner": "acme", "dataset": "scans", "paths": [] }).to_string(),
                 ))

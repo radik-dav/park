@@ -3,7 +3,10 @@
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header::AUTHORIZATION},
+    http::{
+        Request, StatusCode,
+        header::{COOKIE, ORIGIN},
+    },
 };
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -41,7 +44,8 @@ async fn post_document(app: &axum::Router, token: &str, document: &Value) {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(document.to_string()))
                 .expect("request"),
         )
@@ -59,7 +63,8 @@ async fn get_scenes(app: &axum::Router, token: &str) -> Vec<Value> {
         .clone()
         .oneshot(
             Request::get("/api/scenes")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -126,7 +131,8 @@ async fn delete_scene_removes_scene_and_annotations() {
         .clone()
         .oneshot(
             Request::delete(format!("/api/scenes/{id}"))
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -142,7 +148,8 @@ async fn delete_scene_removes_scene_and_annotations() {
     let annotations_response = app
         .oneshot(
             Request::get("/api/annotations/gone.pcd")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -164,7 +171,8 @@ async fn delete_unknown_scene_returns_not_found() {
     let response = app
         .oneshot(
             Request::delete("/api/scenes/42")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )

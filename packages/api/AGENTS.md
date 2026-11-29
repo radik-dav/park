@@ -44,9 +44,8 @@ migrations/             # sqlx-миграции (0001_init.sql … 0007_scene_re
 ## Аутентификация (ADR-020/ADR-030, issue #58, #149)
 
 - Все маршруты, кроме `POST /api/auth/login`, требуют сессию — extractor
-  `AuthUser` (401) принимает HttpOnly-cookie `park_session` или переходный
-  `Authorization: Bearer` (`AuthTransport::{Cookie,Bearer}`); `RequireOwner`
-  для `GET/POST /api/users` (403 annotator).
+  `AuthUser` (401) читает HttpOnly-cookie `park_session` (Bearer удалён, #149);
+  `RequireOwner` для `GET/POST /api/users` (403 annotator).
 - Cookie: HttpOnly, SameSite=Strict, Path=/, Secure по умолчанию
   (`PCA_AUTH_COOKIE_SECURE=false` — единственный явный HTTP-mode, с warn).
   Cookie-mutations проверяют Origin по строгому allowlist `PCA_CORS_ORIGINS`
@@ -64,7 +63,7 @@ migrations/             # sqlx-миграции (0001_init.sql … 0007_scene_re
 
 - `POST /api/auth/login` `{ username, password }` → `{ user }` + `Set-Cookie: park_session` (HttpOnly, SameSite=Strict, Secure по `PCA_AUTH_COOKIE_SECURE`) — единственный открытый endpoint (401 «Неверное имя пользователя или пароль»)
 - `POST /api/auth/logout` — инвалидация сессии и очистка cookie (200 при отсутствии/истёкшей сессии; сбой БД → 5xx; Origin не проверяется)
-- `GET /api/auth/me` → `{ user }` — текущий пользователь по cookie или Bearer (без продления expires_at — контрольная точка legacy-миграции web)
+- `GET /api/auth/me` → `{ user }` — текущий пользователь по cookie
 - `GET /api/users` / `POST /api/users` `{ username, password, role? }` — управление аккаунтами (только owner; 403 annotator, 409 дубликат, 400 невалидная роль)
 - `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath` или `scene.sourceImage.relativePath`;
   upsert сцены + документа в одной транзакции, инкремент `revision`; документ валидируется по

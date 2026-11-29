@@ -54,8 +54,8 @@ pub fn sha256_hex(value: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Сессия + пользователь: нужен срок, чтобы при Bearer → cookie миграции
-/// не продлевать `expires_at` (issue #149).
+/// Сессия + пользователь (issue #149): `expires_at` возвращается вместе с
+/// пользователем, чтобы потребители порта видели срок действия сессии.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionIdentity {
     pub user: User,
