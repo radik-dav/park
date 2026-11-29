@@ -7,7 +7,6 @@ import {
   resetUnauthorizedHandler,
   setUnauthorizedHandler,
 } from './api-client'
-import { clearLegacyAuthToken, getLegacyAuthToken } from './legacy-auth-token'
 
 interface FetchCallInit {
   readonly headers: Headers
@@ -90,22 +89,6 @@ describe('apiFetch', () => {
     await apiFetch('/api/scenes')
 
     expect(handler).not.toHaveBeenCalled()
-  })
-})
-
-describe('legacy-auth-token', () => {
-  beforeEach(() => {
-    window.localStorage.clear()
-  })
-
-  it('читает и удаляет legacy-токен из localStorage', () => {
-    expect(getLegacyAuthToken()).toBeNull()
-
-    window.localStorage.setItem('pca.auth.token', 'abc')
-    expect(getLegacyAuthToken()).toBe('abc')
-
-    clearLegacyAuthToken()
-    expect(getLegacyAuthToken()).toBeNull()
   })
 })
 
