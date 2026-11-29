@@ -11,12 +11,25 @@ interface LoginResponse {
   readonly user: AuthUser
 }
 
+const NETWORK_ERROR = 'Нет соединения с сервером: проверьте сеть и повторите попытку'
+
+async function fetchOrNetworkError(
+  input: string,
+  init: Parameters<typeof apiFetch>[1]
+): Promise<Response> {
+  try {
+    return await apiFetch(input, init)
+  } catch {
+    throw new Error(NETWORK_ERROR)
+  }
+}
+
 /**
  * Вход: сервер выставляет HttpOnly-cookie сессии и возвращает пользователя
  * без токена (#149). 401 → ApiError с текстом API.
  */
 export async function loginRequest(username: string, password: string): Promise<LoginResponse> {
-  const response = await apiFetch('/api/auth/login', {
+  const response = await fetchOrNetworkError('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
@@ -35,7 +48,7 @@ export async function loginRequest(username: string, password: string): Promise<
  * legacyToken — Bearer уже выданной сессии на переходный период (#149).
  */
 export async function fetchCurrentUser(legacyToken?: string): Promise<AuthUser | null> {
-  const response = await apiFetch('/api/auth/me', {
+  const response = await fetchOrNetworkError('/api/auth/me', {
     ...(legacyToken === undefined ? {} : { headers: { Authorization: `Bearer ${legacyToken}` } }),
     unauthorized: 'manual',
   })
@@ -54,7 +67,7 @@ export async function fetchCurrentUser(legacyToken?: string): Promise<AuthUser |
 
 /** Инвалидация сессии на сервере; ошибки пробрасываются вызывающему. */
 export async function logoutRequest(): Promise<void> {
-  const response = await apiFetch('/api/auth/logout', {
+  const response = await fetchOrNetworkError('/api/auth/logout', {
     method: 'POST',
     unauthorized: 'manual',
   })

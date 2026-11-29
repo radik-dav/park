@@ -21,6 +21,7 @@ import { CameraPresetButtons } from '@/features/camera-presets'
 import { MeasureDistanceButton } from '@/features/measure-distance'
 import { ThemeToggleButton } from '@/features/theme'
 import { IconButton } from '@/shared/ui/icon-button'
+import { useToastStore } from '@/shared/ui/toast'
 import { ToolbarDivider } from '@/shared/ui/toolbar'
 import { useCuboidAnnotationStore } from '@/widgets/cuboid-annotation'
 import { useImageAnnotationStore } from '@/widgets/image-viewer'
@@ -135,7 +136,15 @@ export function AppHeader({
         <IconButton
           label="Выйти"
           onClick={() => {
-            void logout()
+            // Ошибка logout (5xx/сеть) не сбрасывает локальное состояние (#149, спека §7).
+            logout().catch((error: unknown) => {
+              useToastStore
+                .getState()
+                .showToast(
+                  'error',
+                  error instanceof Error ? error.message : 'Не удалось выйти: повторите попытку'
+                )
+            })
           }}
         >
           <LogOut size={16} aria-hidden="true" />
