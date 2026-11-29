@@ -8,7 +8,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::auth_extractor::{AuthTransport, AuthUser, RequireOwner, session_credential};
+use crate::api::auth_extractor::{AuthUser, RequireOwner, session_token};
 use crate::api::security::ensure_allowed_origin;
 use crate::api::session_cookie::{build_session_cookie, clear_session_cookie, set_cookie_header};
 use crate::application::auth::{
@@ -98,11 +98,11 @@ pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    match session_credential(&headers) {
-        Ok(Some(credential)) => {
+    match session_token(&headers) {
+        Ok(Some(token)) => {
             state
                 .auth
-                .delete_session(&sha256_hex(&credential.token))
+                .delete_session(&sha256_hex(&token))
                 .await
                 .map_err(ApiError::from)?;
         }
@@ -122,21 +122,8 @@ pub async fn logout(
     Ok(response)
 }
 
-pub async fn me(auth: AuthUser, State(state): State<AppState>) -> Result<Response, ApiError> {
-    let mut response = Json(json!({ "user": user_json(&auth.user) })).into_response();
-    if matches!(auth.transport, AuthTransport::Bearer) {
-        // Bearer → cookie миграция (issue #149): тот же токен, без продления expires_at.
-        let expires_at =
-            chrono::NaiveDateTime::parse_from_str(&auth.expires_at, "%Y-%m-%d %H:%M:%S")
-                .map_err(|_| ApiError::Internal)?;
-        let remaining = (expires_at - chrono::Utc::now().naive_utc()).num_seconds();
-        if remaining > 0 {
-            let cookie =
-                build_session_cookie(&auth.token, remaining, state.security.cookie_secure)?;
-            set_cookie_header(&mut response, cookie);
-        }
-    }
-    Ok(response)
+pub async fn me(auth: AuthUser) -> Json<Value> {
+    Json(json!({ "user": user_json(&auth.user) }))
 }
 
 pub async fn list_users(
