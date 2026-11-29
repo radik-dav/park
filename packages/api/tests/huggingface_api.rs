@@ -110,6 +110,7 @@ async fn test_app(dir: &tempfile::TempDir) -> (axum::Router, Arc<MockClient>) {
         auth,
         huggingface: Arc::new(service),
         cloud_store: Arc::new(store),
+        security: pca_api::api::security::SecurityConfig::default(),
     };
     (pca_api::api::router(state), client)
 }
@@ -302,6 +303,7 @@ async fn upstream_errors_do_not_leak_hf_token() {
         auth,
         huggingface: Arc::new(service),
         cloud_store: Arc::new(store),
+        security: pca_api::api::security::SecurityConfig::default(),
     };
     let app = pca_api::api::router(state);
     let token = common::login_token(&app).await;

@@ -16,6 +16,8 @@ use infrastructure::cloud_store::CloudStore;
 use infrastructure::huggingface::{HuggingFaceApiClient, HuggingFaceClient};
 use infrastructure::sqlite::SqliteAnnotationRepository;
 
+use crate::api::security::SecurityConfig;
+
 #[derive(Clone)]
 pub struct AppState {
     pub repo: Arc<dyn AnnotationRepository>,
@@ -23,6 +25,8 @@ pub struct AppState {
     pub auth: Arc<dyn AuthRepository>,
     pub huggingface: Arc<HuggingFaceService>,
     pub cloud_store: Arc<CloudStore>,
+    /// Строгая auth/CORS-конфигурация (issue #149), валидируется в main.
+    pub security: SecurityConfig,
 }
 
 /// Лимит глубины истории ревизий по умолчанию (env ANNOTATION_REVISION_LIMIT, 0 = безлимит).
@@ -38,6 +42,7 @@ pub struct OwnerBootstrap {
 /// Собирает приложение: SQLite (миграции), кеш облаков в {storage_path}/clouds,
 /// HuggingFace-клиент (токен опционален), bootstrap owner при пустой таблице users.
 /// `max_cloud_file_size_bytes` — переопределение лимита импорта (None → 512 МБ).
+/// `security` — валидированная auth/CORS-конфигурация (cookie Secure, origin allowlist).
 pub async fn build_app(
     database_url: &str,
     revision_limit: u32,
@@ -45,6 +50,7 @@ pub async fn build_app(
     hf_token: Option<String>,
     owner_bootstrap: Option<OwnerBootstrap>,
     max_cloud_file_size_bytes: Option<u64>,
+    security: SecurityConfig,
 ) -> Result<Router, RepositoryError> {
     let sqlite = Arc::new(SqliteAnnotationRepository::connect(database_url, revision_limit).await?);
     let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
@@ -67,6 +73,7 @@ pub async fn build_app(
         auth,
         huggingface,
         cloud_store,
+        security,
     };
 
     Ok(api::router(state))

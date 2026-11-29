@@ -31,7 +31,7 @@ pub async fn save_annotations(
         .ok_or_else(|| ApiError::BadRequest("Поле export должно быть объектом".to_string()))?
         .insert(
             "annotator".to_string(),
-            Value::String(auth.0.username.clone()),
+            Value::String(auth.user.username.clone()),
         );
 
     // Ключ сцены нужен для ответа со статусом (автосброс review, issue #59).
@@ -57,7 +57,7 @@ pub async fn save_annotations(
         }
     }
 
-    let mut saved = state.repo.save(&document, Some(auth.0.id)).await?;
+    let mut saved = state.repo.save(&document, Some(auth.user.id)).await?;
 
     // Ответ += sceneStatus: UI сразу видит автосброс approved/in_review → draft.
     if let Some(summary) = state.repo.find_scene_by_key(&scene_key).await? {

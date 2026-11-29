@@ -12,6 +12,7 @@ use crate::application::huggingface::ImportError;
 use crate::application::repository::RepositoryError;
 use crate::infrastructure::huggingface::HuggingFaceError;
 
+#[derive(Debug)]
 pub enum ApiError {
     BadRequest(String),
     Unauthorized(String),

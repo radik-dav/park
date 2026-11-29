@@ -73,6 +73,29 @@ fn sample_document(relative_path: &str) -> Value {
 }
 
 #[tokio::test]
+async fn cors_allows_credentials_only_for_configured_origin() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let response = app
+        .oneshot(
+            Request::options("/api/scenes")
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "GET")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(
+        response
+            .headers()
+            .get("access-control-allow-credentials")
+            .and_then(|value| value.to_str().ok()),
+        Some("true")
+    );
+}
+
+#[tokio::test]
 async fn requests_without_token_return_401() {
     let dir = tempdir().expect("tempdir");
     let app = common::test_app(&dir).await;
@@ -98,23 +121,43 @@ async fn requests_without_token_return_401() {
 }
 
 #[tokio::test]
-async fn login_with_valid_credentials_returns_token_and_user() {
+async fn login_returns_user_and_sets_session_cookie() {
     let dir = tempdir().expect("tempdir");
     let app = common::test_app(&dir).await;
 
-    let (status, body) = login(
-        &app,
-        common::TEST_OWNER_USERNAME,
-        common::TEST_OWNER_PASSWORD,
-    )
-    .await;
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({ "username": common::TEST_OWNER_USERNAME, "password": common::TEST_OWNER_PASSWORD })
+                        .to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
 
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .expect("set-cookie")
+        .to_str()
+        .expect("cookie text")
+        .to_string();
+    assert!(set_cookie.starts_with("park_session="), "{set_cookie}");
+    for attribute in ["Path=/", "HttpOnly", "SameSite=Strict", "Secure"] {
+        assert!(
+            set_cookie.contains(attribute),
+            "нет {attribute}: {set_cookie}"
+        );
+    }
+    let body = body_json(response).await;
     assert!(
-        body["token"]
-            .as_str()
-            .is_some_and(|token| !token.is_empty()),
-        "токен выдан: {body}"
+        body.get("token").is_none(),
+        "login больше не возвращает token: {body}"
     );
     assert_eq!(body["user"]["username"], "owner");
     assert_eq!(body["user"]["role"], "owner");
@@ -218,8 +261,7 @@ async fn annotator_cannot_manage_users() {
     let app = common::test_app(&dir).await;
     let owner_token = common::login_token(&app).await;
     create_user(&app, &owner_token, "ann", "ann-password", "annotator").await;
-    let (_status, body) = login(&app, "ann", "ann-password").await;
-    let annotator_token = body["token"].as_str().expect("token").to_string();
+    let annotator_token = common::login_token_as(&app, "ann", "ann-password").await;
 
     let response = app
         .clone()
@@ -292,8 +334,7 @@ async fn save_annotations_stamps_annotator_from_session() {
     let app = common::test_app(&dir).await;
     let owner_token = common::login_token(&app).await;
     create_user(&app, &owner_token, "ann", "ann-password", "annotator").await;
-    let (_status, body) = login(&app, "ann", "ann-password").await;
-    let annotator_token = body["token"].as_str().expect("token").to_string();
+    let annotator_token = common::login_token_as(&app, "ann", "ann-password").await;
 
     let response = app
         .clone()
@@ -323,5 +364,293 @@ async fn save_annotations_stamps_annotator_from_session() {
     assert_eq!(
         body["export"]["annotator"], "ann",
         "annotator проставлен из сессии, а не из тела запроса"
+    );
+}
+
+fn session_cookie(token: &str) -> String {
+    format!("park_session={token}")
+}
+
+#[tokio::test]
+async fn cookie_authenticates_and_csrf_runs_after_session_check() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    let me = app
+        .clone()
+        .oneshot(
+            Request::get("/api/auth/me")
+                .header(axum::http::header::COOKIE, session_cookie(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(me.status(), StatusCode::OK);
+
+    let forbidden = app
+        .clone()
+        .oneshot(
+            Request::delete("/api/scenes/1")
+                .header(axum::http::header::COOKIE, session_cookie(&token))
+                .header("Origin", "https://evil.example")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    let dead = app
+        .oneshot(
+            Request::delete("/api/scenes/1")
+                .header(axum::http::header::COOKIE, "park_session=dead")
+                .header("Origin", "https://evil.example")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(dead.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn login_rejects_foreign_origin_and_auth_responses_are_not_cached() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/auth/login")
+                .header("content-type", "application/json")
+                .header("Origin", "https://evil.example")
+                .body(Body::from(
+                    json!({"username":"owner","password":"test-owner-password"}).to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        response
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store")
+    );
+}
+
+#[tokio::test]
+async fn logout_ignores_origin_and_clears_cookie() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+    let response = app
+        .oneshot(
+            Request::post("/api/auth/logout")
+                .header(axum::http::header::COOKIE, session_cookie(&token))
+                .header("Origin", "https://evil.example")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = response
+        .headers()
+        .get("set-cookie")
+        .expect("clear cookie")
+        .to_str()
+        .expect("text");
+    assert!(set_cookie.contains("park_session=;"));
+    assert!(set_cookie.contains("Max-Age=0"));
+}
+
+#[tokio::test]
+async fn cookie_mutation_with_allowed_or_missing_origin_follows_policy() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    // Разрешённый Origin — запрос доходит до handler (404: сцены нет).
+    let allowed = app
+        .clone()
+        .oneshot(
+            Request::delete("/api/scenes/999")
+                .header(axum::http::header::COOKIE, session_cookie(&token))
+                .header("Origin", "http://localhost:5173")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(allowed.status(), StatusCode::NOT_FOUND);
+
+    // Mutation по cookie без Origin — 403 (CSRF-политика).
+    let missing = app
+        .oneshot(
+            Request::delete("/api/scenes/999")
+                .header(axum::http::header::COOKIE, session_cookie(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(missing.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn bearer_is_not_subject_to_origin_check() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    let response = app
+        .oneshot(
+            Request::delete("/api/scenes/999")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .header("Origin", "https://evil.example")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn duplicate_session_cookie_returns_401() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    let response = app
+        .oneshot(
+            Request::get("/api/auth/me")
+                .header(
+                    axum::http::header::COOKIE,
+                    format!("park_session={token}; park_session=other"),
+                )
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn me_with_bearer_migrates_to_cookie_without_extending_session() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get("/api/auth/me")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store")
+    );
+    let set_cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .expect("set-cookie")
+        .to_str()
+        .expect("cookie text");
+    assert!(
+        set_cookie.starts_with(&format!("park_session={token};")),
+        "cookie повторяет тот же токен: {set_cookie}"
+    );
+    let max_age: i64 = set_cookie
+        .split("Max-Age=")
+        .nth(1)
+        .and_then(|rest| rest.split(';').next())
+        .and_then(|value| value.parse().ok())
+        .expect("Max-Age");
+    let ttl = 30 * 24 * 60 * 60;
+    assert!(
+        max_age > 0 && max_age <= ttl,
+        "не продлеваем сессию: {max_age}"
+    );
+}
+
+#[tokio::test]
+async fn me_with_cookie_does_not_set_new_cookie() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    let response = app
+        .oneshot(
+            Request::get("/api/auth/me")
+                .header(axum::http::header::COOKIE, session_cookie(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response
+            .headers()
+            .get(axum::http::header::SET_COOKIE)
+            .is_none(),
+        "cookie-транспорт не перевыпускает cookie"
+    );
+}
+
+#[tokio::test]
+async fn all_auth_responses_are_no_store() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    let logout = app
+        .clone()
+        .oneshot(
+            Request::post("/api/auth/logout")
+                .header(AUTHORIZATION, common::bearer(&token))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(
+        logout
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store")
+    );
+
+    let unauthorized = app
+        .oneshot(
+            Request::get("/api/auth/me")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        unauthorized
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store")
     );
 }
