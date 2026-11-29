@@ -5,7 +5,10 @@ mod common;
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header::AUTHORIZATION},
+    http::{
+        Request, StatusCode,
+        header::{COOKIE, ORIGIN},
+    },
 };
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -63,7 +66,8 @@ async fn post_document(app: &axum::Router, token: &str, document: &Value) {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(document.to_string()))
                 .expect("request"),
         )
@@ -81,7 +85,8 @@ async fn get_json(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, Va
         .clone()
         .oneshot(
             Request::get(uri)
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )

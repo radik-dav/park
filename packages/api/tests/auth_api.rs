@@ -3,7 +3,10 @@
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header::AUTHORIZATION},
+    http::{
+        Request, StatusCode,
+        header::{COOKIE, ORIGIN},
+    },
 };
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -47,7 +50,8 @@ async fn create_user(
         .oneshot(
             Request::post("/api/users")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(owner_token))
+                .header(COOKIE, common::session_cookie(owner_token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(
                     json!({ "username": username, "password": password, "role": role }).to_string(),
                 ))
@@ -186,7 +190,8 @@ async fn me_returns_current_user() {
         .clone()
         .oneshot(
             Request::get("/api/auth/me")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -214,7 +219,8 @@ async fn owner_can_create_and_list_users() {
         .clone()
         .oneshot(
             Request::get("/api/users")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -267,7 +273,8 @@ async fn annotator_cannot_manage_users() {
         .clone()
         .oneshot(
             Request::get("/api/users")
-                .header(AUTHORIZATION, common::bearer(&annotator_token))
+                .header(COOKIE, common::session_cookie(&annotator_token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -284,7 +291,8 @@ async fn annotator_cannot_manage_users() {
         .clone()
         .oneshot(
             Request::get("/api/scenes")
-                .header(AUTHORIZATION, common::bearer(&annotator_token))
+                .header(COOKIE, common::session_cookie(&annotator_token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -303,7 +311,8 @@ async fn logout_invalidates_token() {
         .clone()
         .oneshot(
             Request::post("/api/auth/logout")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -315,7 +324,8 @@ async fn logout_invalidates_token() {
         .clone()
         .oneshot(
             Request::get("/api/auth/me")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -341,7 +351,8 @@ async fn save_annotations_stamps_annotator_from_session() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&annotator_token))
+                .header(COOKIE, common::session_cookie(&annotator_token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(sample_document("stamped.pcd").to_string()))
                 .expect("request"),
         )
@@ -353,7 +364,8 @@ async fn save_annotations_stamps_annotator_from_session() {
         .clone()
         .oneshot(
             Request::get("/api/annotations/stamped.pcd")
-                .header(AUTHORIZATION, common::bearer(&annotator_token))
+                .header(COOKIE, common::session_cookie(&annotator_token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -502,25 +514,6 @@ async fn cookie_mutation_with_allowed_or_missing_origin_follows_policy() {
 }
 
 #[tokio::test]
-async fn bearer_is_not_subject_to_origin_check() {
-    let dir = tempdir().expect("tempdir");
-    let app = common::test_app(&dir).await;
-    let token = common::login_token(&app).await;
-
-    let response = app
-        .oneshot(
-            Request::delete("/api/scenes/999")
-                .header(AUTHORIZATION, common::bearer(&token))
-                .header("Origin", "https://evil.example")
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
 async fn duplicate_session_cookie_returns_401() {
     let dir = tempdir().expect("tempdir");
     let app = common::test_app(&dir).await;
@@ -539,53 +532,6 @@ async fn duplicate_session_cookie_returns_401() {
         .await
         .expect("response");
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tokio::test]
-async fn me_with_bearer_migrates_to_cookie_without_extending_session() {
-    let dir = tempdir().expect("tempdir");
-    let app = common::test_app(&dir).await;
-    let token = common::login_token(&app).await;
-
-    let response = app
-        .clone()
-        .oneshot(
-            Request::get("/api/auth/me")
-                .header(AUTHORIZATION, common::bearer(&token))
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response
-            .headers()
-            .get("cache-control")
-            .and_then(|v| v.to_str().ok()),
-        Some("no-store")
-    );
-    let set_cookie = response
-        .headers()
-        .get(axum::http::header::SET_COOKIE)
-        .expect("set-cookie")
-        .to_str()
-        .expect("cookie text");
-    assert!(
-        set_cookie.starts_with(&format!("park_session={token};")),
-        "cookie повторяет тот же токен: {set_cookie}"
-    );
-    let max_age: i64 = set_cookie
-        .split("Max-Age=")
-        .nth(1)
-        .and_then(|rest| rest.split(';').next())
-        .and_then(|value| value.parse().ok())
-        .expect("Max-Age");
-    let ttl = 30 * 24 * 60 * 60;
-    assert!(
-        (ttl - 5..=ttl).contains(&max_age),
-        "Max-Age равен остатку TTL свежей сессии (±5 с на выполнение), без продления: {max_age}"
-    );
 }
 
 #[tokio::test]
@@ -623,7 +569,8 @@ async fn all_auth_responses_are_no_store() {
         .clone()
         .oneshot(
             Request::post("/api/auth/logout")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )

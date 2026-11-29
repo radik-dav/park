@@ -1,4 +1,4 @@
-// Общие хелперы интеграционных тестов: приложение с bootstrap owner и Bearer-токен (issue #58).
+// Общие хелперы интеграционных тестов: приложение с bootstrap owner и сессионная cookie (issue #58, #149).
 #![allow(dead_code)]
 
 use std::sync::Arc;
@@ -73,9 +73,12 @@ pub async fn login_token(app: &axum::Router) -> String {
     login_token_as(app, TEST_OWNER_USERNAME, TEST_OWNER_PASSWORD).await
 }
 
-/// Значение заголовка Authorization.
-pub fn bearer(token: &str) -> String {
-    format!("Bearer {token}")
+/// Origin из default-allowlist SecurityConfig (нужен cookie-mutations, issue #149).
+pub const TEST_ORIGIN: &str = "http://localhost:5173";
+
+/// Значение заголовка Cookie с сессионным токеном.
+pub fn session_cookie(token: &str) -> String {
+    format!("park_session={token}")
 }
 
 /// Создаёт owner напрямую в репозитории (для тестов, собирающих AppState вручную).
