@@ -33,7 +33,7 @@ impl FromRequestParts<AppState> for AuthUser {
         let token = session_token(&parts.headers)?
             .ok_or_else(|| ApiError::Unauthorized("Требуется авторизация".to_string()))?;
 
-        let identity = state
+        let user = state
             .auth
             .find_session(&sha256_hex(&token))
             .await
@@ -49,9 +49,7 @@ impl FromRequestParts<AppState> for AuthUser {
             ensure_allowed_origin(&parts.headers, true, &state.security)?;
         }
 
-        Ok(AuthUser {
-            user: identity.user,
-        })
+        Ok(AuthUser { user })
     }
 }
 

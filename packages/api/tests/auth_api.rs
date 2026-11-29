@@ -742,3 +742,22 @@ async fn cors_never_allows_foreign_origin_or_wildcard() {
     assert!(acao.is_none(), "ACAO не выдаётся чужому origin: {acao:?}");
     assert_ne!(acao, Some("*"), "wildcard не появляется");
 }
+
+#[tokio::test]
+async fn bearer_header_is_no_longer_accepted() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+    let token = common::login_token(&app).await;
+
+    // Сессия жива, но Bearer-транспорт удалён (#149): только cookie.
+    let response = app
+        .oneshot(
+            Request::get("/api/auth/me")
+                .header("Authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}

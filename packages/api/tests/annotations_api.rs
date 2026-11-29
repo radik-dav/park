@@ -472,17 +472,12 @@ async fn post_internal_error_returns_stable_message() {
         async fn find_session(
             &self,
             _token_sha256: &str,
-        ) -> Result<
-            Option<pca_api::application::auth::SessionIdentity>,
-            pca_api::application::auth::AuthError,
-        > {
-            Ok(Some(pca_api::application::auth::SessionIdentity {
-                user: pca_api::domain::user::User {
-                    id: 1,
-                    username: "owner".to_string(),
-                    role: pca_api::domain::user::Role::Owner,
-                },
-                expires_at: "2999-01-01 00:00:00".to_string(),
+        ) -> Result<Option<pca_api::domain::user::User>, pca_api::application::auth::AuthError>
+        {
+            Ok(Some(pca_api::domain::user::User {
+                id: 1,
+                username: "owner".to_string(),
+                role: pca_api::domain::user::Role::Owner,
             }))
         }
 
