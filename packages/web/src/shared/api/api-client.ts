@@ -1,24 +1,5 @@
 import { buildApiUrl } from './base-url'
 
-/**
- * Ключ сессионного токена в localStorage (issue #58).
- * Shared-слой читает токен напрямую из localStorage, чтобы не импортировать
- * features/auth (FSD: shared не знает о верхних слоях).
- */
-export const AUTH_TOKEN_STORAGE_KEY = 'pca.auth.token'
-
-export function getAuthToken(): string | null {
-  return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
-}
-
-export function setAuthToken(token: string | null): void {
-  if (token === null) {
-    window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
-  } else {
-    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token)
-  }
-}
-
 /** Ошибка API с HTTP-статусом; message — текст из тела {error} либо fallback. */
 export class ApiError extends Error {
   readonly status: number
@@ -47,19 +28,31 @@ export function resetUnauthorizedHandler(): void {
   unauthorizedHandler = null
 }
 
-/**
- * fetch к backend API: подставляет baseUrl и Bearer-токен,
- * на 401 вызывает зарегистрированный обработчик (сессия истекла).
- */
-export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const headers = new Headers(init?.headers)
-  const token = getAuthToken()
-  if (token !== null) {
-    headers.set('Authorization', `Bearer ${token}`)
-  }
+export interface ApiFetchInit extends RequestInit {
+  /**
+   * Реакция на 401: 'global' (по умолчанию) — вызвать зарегистрированный
+   * обработчик (сессия истекла); 'manual' — вызывающий обрабатывает сам
+   * (auth-запросы login/me/logout).
+   */
+  readonly unauthorized?: 'global' | 'manual'
+}
 
-  const response = await fetch(buildApiUrl(path), { ...init, headers })
-  if (response.status === 401) {
+/**
+ * fetch к backend API: подставляет baseUrl и credentials (сессионная
+ * HttpOnly-cookie, issue #149), на 401 вызывает зарегистрированный обработчик.
+ * Authorization-заголовок автоматически не ставится — legacy Bearer передаётся
+ * только явно вызывающим кодом.
+ */
+export async function apiFetch(path: string, init: ApiFetchInit = {}): Promise<Response> {
+  const { unauthorized = 'global', ...requestInit } = init
+  const headers = new Headers(requestInit.headers)
+
+  const response = await fetch(buildApiUrl(path), {
+    ...requestInit,
+    credentials: 'include',
+    headers,
+  })
+  if (response.status === 401 && unauthorized === 'global') {
     unauthorizedHandler?.()
   }
   return response
