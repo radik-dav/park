@@ -33,7 +33,7 @@ src/
   infrastructure/       # sqlite.rs (SqliteAnnotationRepository: AnnotationRepository + AuthRepository), import.rs (import_storage_dir),
                         # huggingface.rs (трейт HuggingFaceClient + reqwest, download_file_streaming),
                         # cloud_store.rs (CloudStore, write_streaming: .part + rename)
-  api/                  # router + CORS, errors (ApiError), auth_extractor.rs (AuthUser, RequireOwner, SessionCredential),
+  api/                  # router + CORS, errors (ApiError), auth_extractor.rs (AuthUser, RequireOwner),
                         # security.rs (SecurityConfig: строгий разбор PCA_AUTH_COOKIE_SECURE/PCA_CORS_ORIGINS, cors_layer,
                         # ensure_allowed_origin — Origin-проверка cookie-mutations),
                         # handlers/{auth,annotations,classes,revisions,scenes,huggingface}.rs

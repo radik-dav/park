@@ -14,6 +14,7 @@ async function loginThroughUi(page: Page): Promise<void> {
 
 test('cookie сохраняет вход после reload и очищается logout', async ({ page }) => {
   await loginThroughUi(page)
+  expect(await page.evaluate(() => localStorage.getItem('pca.auth.token'))).toBeNull()
   expect(await page.evaluate(() => document.cookie)).not.toContain('park_session')
 
   // Reload: shell появляется только после подтверждённой cookie-сессии.
