@@ -9,7 +9,6 @@ overrides:
   fast-uri: 4.2.3
   browserslist: 4.29.5
   cross-spawn: 7.1.2
-  tar: 8.1.1
 
 importers:
 
@@ -21,11 +20,7 @@ importers:
 
   packages/shared: {}
 
-  packages/wasm:
-    devDependencies:
-      wasm-pack:
-        specifier: ^0.15.1
-        version: 0.15.1
+  packages/wasm: {}
 
   packages/web:
     dependencies:
@@ -1577,10 +1572,6 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tar@8.1.1:
-    resolution: {integrity: sha512-PKbN6g5KthXDjceiEVoYuwBoa0rZmZL6McGUgGwypU/kS8YEiZdY4ySgvx1y0g/zS4JP9OR5vQMFnfKnf0FyiA==}
-    engines: {node: '>=22'}
-
   three@0.187.0:
     resolution: {integrity: sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==}
 
@@ -1747,11 +1738,6 @@ packages:
   w3c-xmlserializer@6.0.0:
     resolution: {integrity: sha512-4Nsy8K5Tr6SPDH9jhKJOHf7ChDrc1zufZTVSF7x72hwuEXBqxqk9G6cK+K2NRUtB3iELRJqjXb4JPDMBjMTl2Q==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
-
-  wasm-pack@0.15.1:
-    resolution: {integrity: sha512-PF9zzc5tBVwN0E4Vff9o4hXWbg2VMt8YBhA0CiJ+T98cn2i1ElXSs9Hww6ZCWOVn+Kke3WMSPNXDdlMn7DXvnA==}
-    engines: {node: '>=16'}
-    hasBin: true
 
   webidl-conversions@8.0.1:
     resolution: {integrity: sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==}
@@ -3163,8 +3149,6 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tar@8.1.1: {}
-
   three@0.187.0: {}
 
   tinybench@6.2.3: {}
@@ -3274,10 +3258,6 @@ snapshots:
   w3c-xmlserializer@6.0.0:
     dependencies:
       xml-name-validator: 5.0.0
-
-  wasm-pack@0.15.1:
-    dependencies:
-      tar: 8.1.1
 
   webidl-conversions@8.0.1: {}
 
