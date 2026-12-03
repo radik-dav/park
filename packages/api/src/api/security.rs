@@ -1,5 +1,5 @@
 use axum::http::{
-    HeaderMap, HeaderValue, Method,
+    HeaderMap, HeaderValue, Method, Uri,
     header::{CONTENT_TYPE, ORIGIN},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -56,16 +56,34 @@ impl SecurityConfig {
 /// Origin — строго `http(s)://host[:port]` без пути: `localhost:5173` без схемы
 /// иначе молча превращал бы все cookie-mutations в 403 (спека #149 §5).
 fn is_valid_origin(origin: &str) -> bool {
-    if origin.is_empty() || origin == "*" {
+    if origin.is_empty() || origin == "*" || origin.contains('@') {
         return false;
     }
-    let Some(host) = origin
-        .strip_prefix("http://")
-        .or_else(|| origin.strip_prefix("https://"))
-    else {
+    let Ok(uri) = origin.parse::<Uri>() else {
         return false;
     };
-    !host.is_empty() && !host.contains(['/', '?', '#', '@', ' ', '\t'])
+    let Some(authority) = uri.authority() else {
+        return false;
+    };
+    // http::Uri нормализует отсутствующий путь абсолютного URI в `/`;
+    // явно записанный trailing slash в Origin при этом по-прежнему запрещён.
+    let has_no_path = uri.path().is_empty() || (uri.path() == "/" && !origin.ends_with('/'));
+    let has_valid_port = authority
+        .as_str()
+        .strip_prefix(authority.host())
+        .is_some_and(|suffix| match suffix.strip_prefix(':') {
+            None => suffix.is_empty(),
+            Some(port) => {
+                !port.is_empty()
+                    && port.bytes().all(|byte| byte.is_ascii_digit())
+                    && port.parse::<u16>().is_ok()
+            }
+        });
+    matches!(uri.scheme_str(), Some("http" | "https"))
+        && !authority.host().is_empty()
+        && has_valid_port
+        && has_no_path
+        && uri.query().is_none()
 }
 
 fn default_origins() -> Vec<HeaderValue> {
@@ -171,5 +189,11 @@ mod tests {
         assert!(SecurityConfig::parse(None, Some("https://example.com/app")).is_err());
         assert!(SecurityConfig::parse(None, Some("http://")).is_err());
         assert!(SecurityConfig::parse(None, Some("https://example.com:8443")).is_ok());
+    }
+
+    #[test]
+    fn rejects_malformed_origin_authorities() {
+        assert!(SecurityConfig::parse(None, Some("https://example.com:abc")).is_err());
+        assert!(SecurityConfig::parse(None, Some("https://:443")).is_err());
     }
 }

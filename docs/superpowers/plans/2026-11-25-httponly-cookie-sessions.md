@@ -1,5 +1,10 @@
 # HttpOnly Cookie Sessions Implementation Plan
 
+> **Superseded (2026-11-29):** решением пользователя переходный период отменён —
+> Bearer-транспорт и legacy-миграция `pca.auth.token` удалены сразу. Этот план
+> сохранён как исторический документ; шаги про Bearer и follow-up на его удаление
+> больше не выполнять. Актуальное состояние — ADR-030 в `docs/adr.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Перевести web на `HttpOnly`-cookie `park_session`, сохранить уже выданные Bearer-сессии на переходный период и добавить CSRF/Origin-защиту без смены схемы БД.
