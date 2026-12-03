@@ -6,9 +6,6 @@
   "scripts": {
     "build": "wasm-pack build --target web --out-dir pkg --release"
   },
-  "devDependencies": {
-    "wasm-pack": "^0.15.1"
-  },
   "exports": {
     ".": {
       "types": "./index.d.ts",
