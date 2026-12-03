@@ -22,7 +22,9 @@
     "overrides": {
       "zod": "4.6.7",
       "fast-uri": "4.2.3",
-      "browserslist": "4.29.5"
+      "browserslist": "4.29.5",
+      "cross-spawn": "7.1.2",
+      "tar": "8.1.1"
     }
   }
 }
