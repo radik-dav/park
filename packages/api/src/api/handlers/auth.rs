@@ -92,13 +92,19 @@ pub async fn login(
 }
 
 /// Logout без Origin-проверки (issue #149): администратор не должен мочь
-/// заблокировать выход; защита от forced logout — SameSite=Strict. Всегда 200
+/// заблокировать выход. Anonymous-запрос с чужим Origin не получает очищающую
+/// cookie, чтобы SameSite=Strict не обходился через Set-Cookie. Всегда 200
 /// при отсутствии/истёкшей сессии, сбой БД остаётся 5xx.
 pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    match session_token(&headers) {
+    let session = session_token(&headers);
+    // Cross-site top-level POST не несёт Strict-cookie, но принимает Set-Cookie
+    // в ответе. Такой anonymous logout остаётся 200, но не разлогинивает локально.
+    let suppress_cookie_clear = matches!(&session, Ok(None))
+        && ensure_allowed_origin(&headers, false, &state.security).is_err();
+    match session {
         Ok(Some(token)) => {
             state
                 .auth
@@ -115,10 +121,12 @@ pub async fn logout(
         }
     }
     let mut response = axum::response::Response::new(axum::body::Body::empty());
-    set_cookie_header(
-        &mut response,
-        clear_session_cookie(state.security.cookie_secure)?,
-    );
+    if !suppress_cookie_clear {
+        set_cookie_header(
+            &mut response,
+            clear_session_cookie(state.security.cookie_secure)?,
+        );
+    }
     Ok(response)
 }
 

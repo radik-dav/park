@@ -38,7 +38,7 @@ src/
                         # ensure_allowed_origin — Origin-проверка cookie-mutations),
                         # handlers/{auth,annotations,classes,revisions,scenes,huggingface}.rs
   bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
-migrations/             # sqlx-миграции (0001_init.sql … 0007_scene_review.sql), применяются при старте
+migrations/             # sqlx-миграции (0001_init.sql … 0008_revoke_pre_cookie_sessions.sql), применяются при старте
 ```
 
 ## Аутентификация (ADR-020/ADR-030, issue #58, #149)
@@ -55,14 +55,15 @@ migrations/             # sqlx-миграции (0001_init.sql … 0007_scene_re
   (`api/security.rs`: `cookie_secure`, `allowed_origins`, `cors_layer`);
   handlers env не читают.
 - `users` (password_hash argon2id, nullable; `external_subject` — шов OIDC) и `sessions`
-  (sha256 токена, TTL 30 дней, FK cascade). Bootstrap owner при пустой таблице users.
+  (sha256 токена, TTL 30 дней, FK cascade). Миграция `0008` один раз отзывает
+  pre-upgrade сессии при cookie-only обновлении. Bootstrap owner при пустой таблице users.
 - `save_annotations` перезаписывает `export.annotator` из сессии (серверное авторство).
 - Новые защищённые handlers: первый параметр `_auth: AuthUser` (или `RequireOwner`).
 
 ## API (MVP)
 
 - `POST /api/auth/login` `{ username, password }` → `{ user }` + `Set-Cookie: park_session` (HttpOnly, SameSite=Strict, Secure по `PCA_AUTH_COOKIE_SECURE`) — единственный открытый endpoint (401 «Неверное имя пользователя или пароль»)
-- `POST /api/auth/logout` — инвалидация сессии и очистка cookie (200 при отсутствии/истёкшей сессии; сбой БД → 5xx; Origin не проверяется)
+- `POST /api/auth/logout` — инвалидация сессии и очистка cookie (200 при отсутствии/истёкшей сессии; сбой БД → 5xx; Origin не проверяется; anonymous-запрос с чужим Origin — без очищающего Set-Cookie)
 - `GET /api/auth/me` → `{ user }` — текущий пользователь по cookie
 - `GET /api/users` / `POST /api/users` `{ username, password, role? }` — управление аккаунтами (только owner; 403 annotator, 409 дубликат, 400 невалидная роль)
 - `POST /api/annotations` — сохранить документ (scene_id из `scene.sourcePointCloud.relativePath` или `scene.sourceImage.relativePath`;

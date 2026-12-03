@@ -761,3 +761,25 @@ async fn bearer_header_is_no_longer_accepted() {
         .expect("response");
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn anonymous_logout_with_foreign_origin_does_not_clear_cookie() {
+    let dir = tempdir().expect("tempdir");
+    let app = common::test_app(&dir).await;
+
+    let response = app
+        .oneshot(
+            Request::post("/api/auth/logout")
+                .header(ORIGIN, "https://evil.example")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response.headers().get("set-cookie").is_none(),
+        "cross-site navigation без Strict-cookie не должен очищать cookie через Set-Cookie"
+    );
+}
