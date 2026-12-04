@@ -77,3 +77,8 @@ path = "tests/review_api.rs"
 name = "postgres_schema"
 path = "tests/postgres_schema.rs"
 required-features = ["postgres-tests"]
+
+[[test]]
+name = "postgres_repository"
+path = "tests/postgres_repository.rs"
+required-features = ["postgres-tests"]
