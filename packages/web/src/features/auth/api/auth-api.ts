@@ -8,16 +8,32 @@ export interface AuthUser {
 }
 
 interface LoginResponse {
-  readonly token: string
   readonly user: AuthUser
 }
 
-/** Обмен логин/пароль на сессионный токен. 401 → ApiError с текстом API. */
+const NETWORK_ERROR = 'Нет соединения с сервером: проверьте сеть и повторите попытку'
+
+async function fetchOrNetworkError(
+  input: string,
+  init: Parameters<typeof apiFetch>[1]
+): Promise<Response> {
+  try {
+    return await apiFetch(input, init)
+  } catch {
+    throw new Error(NETWORK_ERROR)
+  }
+}
+
+/**
+ * Вход: сервер выставляет HttpOnly-cookie сессии и возвращает пользователя
+ * без токена (#149). 401 → ApiError с текстом API.
+ */
 export async function loginRequest(username: string, password: string): Promise<LoginResponse> {
-  const response = await apiFetch('/api/auth/login', {
+  const response = await fetchOrNetworkError('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
+    unauthorized: 'manual',
   })
 
   if (!response.ok) {
@@ -27,9 +43,13 @@ export async function loginRequest(username: string, password: string): Promise<
   return (await response.json()) as LoginResponse
 }
 
-/** Текущий пользователь по токену; null — токен недействителен. */
+/**
+ * Текущий пользователь по cookie-сессии; null — сессия недействительна.
+ */
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
-  const response = await apiFetch('/api/auth/me')
+  const response = await fetchOrNetworkError('/api/auth/me', {
+    unauthorized: 'manual',
+  })
 
   if (response.status === 401) {
     return null
@@ -43,11 +63,14 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
   return body.user
 }
 
-/** Инвалидация сессии на сервере (best-effort). */
+/** Инвалидация сессии на сервере; ошибки пробрасываются вызывающему. */
 export async function logoutRequest(): Promise<void> {
-  try {
-    await apiFetch('/api/auth/logout', { method: 'POST' })
-  } catch {
-    // Сеть недоступна — локальный logout всё равно состоится.
+  const response = await fetchOrNetworkError('/api/auth/logout', {
+    method: 'POST',
+    unauthorized: 'manual',
+  })
+
+  if (!response.ok) {
+    throw await readApiError(response, 'Не удалось выйти: повторите попытку')
   }
 }

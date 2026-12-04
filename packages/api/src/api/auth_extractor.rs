@@ -1,14 +1,27 @@
 use axum::{
     extract::FromRequestParts,
-    http::{header::AUTHORIZATION, request::Parts},
+    http::{HeaderMap, request::Parts},
 };
 
 use crate::domain::user::{Role, User};
-use crate::{AppState, api::errors::ApiError, application::auth::sha256_hex};
+use crate::{
+    AppState,
+    api::{errors::ApiError, security::ensure_allowed_origin, session_cookie::read_session_cookie},
+    application::auth::sha256_hex,
+};
 
-/// Extractor авторизованного пользователя (issue #58, ADR-020):
-/// `Authorization: Bearer <token>` → сессия → пользователь. Иначе 401.
-pub struct AuthUser(pub User);
+/// Токен сессии из `park_session` (issue #149). `Err` — некорректная
+/// (например, дублирующаяся) cookie.
+pub fn session_token(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+    read_session_cookie(headers)
+}
+
+/// Extractor авторизованного пользователя (ADR-020; cookie — #149):
+/// `park_session` → сессия → пользователь. Иначе 401. Для mutation-методов
+/// после проверки сессии выполняется Origin-проверка (403).
+pub struct AuthUser {
+    pub user: User,
+}
 
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = ApiError;
@@ -17,23 +30,26 @@ impl FromRequestParts<AppState> for AuthUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let token = parts
-            .headers
-            .get(AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
+        let token = session_token(&parts.headers)?
             .ok_or_else(|| ApiError::Unauthorized("Требуется авторизация".to_string()))?;
 
         let user = state
             .auth
-            .find_session_user(&sha256_hex(token))
+            .find_session(&sha256_hex(&token))
             .await
             .map_err(ApiError::from)?
             .ok_or_else(|| {
                 ApiError::Unauthorized("Сессия недействительна или истекла".to_string())
             })?;
 
-        Ok(AuthUser(user))
+        if !matches!(
+            parts.method,
+            axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+        ) {
+            ensure_allowed_origin(&parts.headers, true, &state.security)?;
+        }
+
+        Ok(AuthUser { user })
     }
 }
 
@@ -47,12 +63,12 @@ impl FromRequestParts<AppState> for RequireOwner {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let AuthUser(user) = AuthUser::from_request_parts(parts, state).await?;
-        if user.role != Role::Owner {
+        let auth = AuthUser::from_request_parts(parts, state).await?;
+        if auth.user.role != Role::Owner {
             return Err(ApiError::Forbidden(
                 "Действие доступно только owner".to_string(),
             ));
         }
-        Ok(RequireOwner(user))
+        Ok(RequireOwner(auth.user))
     }
 }

@@ -99,7 +99,7 @@ function App(): ReactElement {
   const openEditor = useAppViewStore((state) => state.openEditor)
   const authStatus = useAuthStore((state) => state.status)
 
-  // При старте: сохранённый токен → me() (200 → authenticated, 401 → login).
+  // При старте: me() по cookie-сессии (200 → authenticated, 401 → login).
   useEffect(() => {
     if (useAuthStore.getState().status === 'checking') {
       useAuthStore
@@ -435,6 +435,16 @@ function App(): ReactElement {
 
   if (view === 'login') {
     return <LoginView />
+  }
+
+  if (authStatus !== 'authenticated') {
+    return (
+      <main className="flex h-screen items-center justify-center bg-base text-fg">
+        <p role="status" className="text-sm text-muted">
+          Проверка сессии…
+        </p>
+      </main>
+    )
   }
 
   return (

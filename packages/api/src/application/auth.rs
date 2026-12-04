@@ -80,8 +80,8 @@ pub trait AuthRepository: Send + Sync {
         user_id: i64,
         expires_at: &str,
     ) -> Result<(), AuthError>;
-    /// Пользователь по хешу токена; None — нет сессии или истекла.
-    async fn find_session_user(&self, token_sha256: &str) -> Result<Option<User>, AuthError>;
+    /// Пользователь живой сессии по хешу токена; None — нет сессии или истекла.
+    async fn find_session(&self, token_sha256: &str) -> Result<Option<User>, AuthError>;
     /// Инвалидация сессии (logout).
     async fn delete_session(&self, token_sha256: &str) -> Result<(), AuthError>;
     /// Список пользователей (сортировка: username ASC).
