@@ -1,6 +1,8 @@
 // Общие хелперы интеграционных тестов: приложение с bootstrap owner и сессионная cookie (issue #58, #149).
 #![allow(dead_code)]
 
+pub mod postgres;
+
 use std::sync::Arc;
 
 use axum::{body::Body, http::Request};
