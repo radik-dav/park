@@ -135,7 +135,7 @@ jobs:
       - name: npm audit (prod)
         run: pnpm audit --prod --audit-level=high
 
-      # Жёсткий гейт. Dev-оверрайды в корневом package.json: zod, fast-uri, browserslist.
+      # Жёсткий гейт. Dev-оверрайды в корневом package.json: zod, fast-uri, browserslist, cross-spawn.
       - name: npm audit (full)
         run: pnpm audit --audit-level=high
 

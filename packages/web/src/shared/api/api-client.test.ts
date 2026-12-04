@@ -3,15 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
   apiFetch,
-  getAuthToken,
   readApiError,
   resetUnauthorizedHandler,
-  setAuthToken,
   setUnauthorizedHandler,
 } from './api-client'
 
 interface FetchCallInit {
   readonly headers: Headers
+  readonly credentials: RequestCredentials
 }
 
 function lastCallInit(fetchMock: ReturnType<typeof vi.fn>): FetchCallInit {
@@ -33,18 +32,19 @@ describe('apiFetch', () => {
     window.localStorage.clear()
   })
 
-  it('добавляет Bearer-токен из localStorage', async () => {
-    setAuthToken('token-123')
+  it('всегда передаёт credentials и сохраняет явный Authorization', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    await apiFetch('/api/scenes')
+    await apiFetch('/api/scenes', { headers: { Authorization: 'Bearer legacy' } })
 
     const init = lastCallInit(fetchMock)
-    expect(init.headers.get('Authorization')).toBe('Bearer token-123')
+    expect(init.credentials).toBe('include')
+    expect(init.headers.get('Authorization')).toBe('Bearer legacy')
   })
 
-  it('без токена заголовок Authorization не ставится', async () => {
+  it('не читает pca.auth.token автоматически', async () => {
+    window.localStorage.setItem('pca.auth.token', 'legacy')
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -54,8 +54,7 @@ describe('apiFetch', () => {
     expect(init.headers.get('Authorization')).toBeNull()
   })
 
-  it('сохраняет заголовки вызывающего и добавляет Authorization', async () => {
-    setAuthToken('token-xyz')
+  it('сохраняет заголовки вызывающего', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -67,16 +66,18 @@ describe('apiFetch', () => {
 
     const init = lastCallInit(fetchMock)
     expect(init.headers.get('Content-Type')).toBe('application/json')
-    expect(init.headers.get('Authorization')).toBe('Bearer token-xyz')
+    expect(init.credentials).toBe('include')
   })
 
-  it('на 401 вызывает зарегистрированный обработчик', async () => {
+  it('manual 401 не вызывает global handler, обычный 401 вызывает', async () => {
     const handler = vi.fn()
     setUnauthorizedHandler(handler)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 401 })))
 
-    await apiFetch('/api/scenes')
+    await apiFetch('/api/auth/me', { unauthorized: 'manual' })
+    expect(handler).not.toHaveBeenCalled()
 
+    await apiFetch('/api/scenes')
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
@@ -88,22 +89,6 @@ describe('apiFetch', () => {
     await apiFetch('/api/scenes')
 
     expect(handler).not.toHaveBeenCalled()
-  })
-})
-
-describe('setAuthToken/getAuthToken', () => {
-  beforeEach(() => {
-    window.localStorage.clear()
-  })
-
-  it('сохраняет и удаляет токен в localStorage', () => {
-    expect(getAuthToken()).toBeNull()
-
-    setAuthToken('abc')
-    expect(getAuthToken()).toBe('abc')
-
-    setAuthToken(null)
-    expect(getAuthToken()).toBeNull()
   })
 })
 

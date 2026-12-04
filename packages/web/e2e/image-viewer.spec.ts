@@ -116,17 +116,14 @@ async function seedReviewedImage(page: Page, sceneKey: string): Promise<void> {
   const apiBase = `http://localhost:${process.env['E2E_API_PORT'] ?? '8091'}`
   const result = await page.evaluate(
     async ({ apiBase: baseUrl, sceneKey: key, annotationDocument }) => {
-      const token = window.localStorage.getItem('pca.auth.token')
-      if (token === null) {
-        throw new Error('Нет токена для подготовки image-сцены')
-      }
-      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+      const headers = { 'Content-Type': 'application/json' }
       const saveResponse = await fetch(`${baseUrl}/api/annotations`, {
         method: 'POST',
+        credentials: 'include',
         headers,
         body: JSON.stringify(annotationDocument),
       })
-      const scenesResponse = await fetch(`${baseUrl}/api/scenes`, { headers })
+      const scenesResponse = await fetch(`${baseUrl}/api/scenes`, { credentials: 'include' })
       const scenes = (await scenesResponse.json()) as readonly {
         id: number
         sceneKey: string
@@ -137,6 +134,7 @@ async function seedReviewedImage(page: Page, sceneKey: string): Promise<void> {
       }
       const statusResponse = await fetch(`${baseUrl}/api/scenes/${String(sceneId)}/status`, {
         method: 'POST',
+        credentials: 'include',
         headers,
         body: JSON.stringify({ to: 'in_review' }),
       })
@@ -187,9 +185,8 @@ test('reopen не перезаписывает non-empty image v2 и non-draft s
   expect(saveRequests).toBe(0)
   const apiBase = `http://localhost:${process.env['E2E_API_PORT'] ?? '8091'}`
   const restoredDocument = await page.evaluate(async (baseUrl) => {
-    const token = window.localStorage.getItem('pca.auth.token')
     const response = await fetch(`${baseUrl}/api/annotations/reviewed-image.png`, {
-      headers: { Authorization: `Bearer ${token ?? ''}` },
+      credentials: 'include',
     })
     return (await response.json()) as unknown
   }, apiBase)

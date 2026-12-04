@@ -34,7 +34,7 @@ export default defineConfig({
   webServer: [
     {
       // Холодная cargo-сборка в CI может занять минуты — запас по timeout.
-      command: `sh -c "DATABASE_URL=sqlite:${apiStorage}/pca.db STORAGE_PATH=${apiStorage} PORT=${apiPort} PCA_OWNER_PASSWORD=e2e-owner-password PCA_CORS_ORIGINS=${baseURL} cargo run --manifest-path ../../Cargo.toml -p pca-api --bin pca-api"`,
+      command: `sh -c "DATABASE_URL=sqlite:${apiStorage}/pca.db STORAGE_PATH=${apiStorage} PORT=${apiPort} PCA_OWNER_PASSWORD=e2e-owner-password PCA_CORS_ORIGINS=${baseURL} PCA_AUTH_COOKIE_SECURE=false cargo run --manifest-path ../../Cargo.toml -p pca-api --bin pca-api"`,
       url: `http://localhost:${apiPort}/api/scenes`,
       reuseExistingServer: !isCI,
       timeout: 600_000,

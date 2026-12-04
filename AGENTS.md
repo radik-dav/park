@@ -5,7 +5,7 @@
 в других файлах-инструкциях — они ссылаются сюда.
 
 **ПАРК** — «Платформа аннотирования и разметки контента». Self-hosted: 3D-кубоиды для облаков точек, 2D-редактор изображений на Canvas (rect/polygon/polyline/point и теги), две роли (owner/annotator), одна сцена за раз.
-Нейминг `@pca/*`, `pca-api`/`pca-wasm`, `PCA_*`-env, `pca.db`, `pca.auth.token` — осознанно сохранённые legacy-идентификаторы (ребрендинг #135 не переименовывал контракты); новые идентификаторы именуем под ПАРК, старые не трогаем без отдельного решения.
+Нейминг `@pca/*`, `pca-api`/`pca-wasm`, `PCA_*`-env, `pca.db` — осознанно сохранённые legacy-идентификаторы (ребрендинг #135 не переименовывал контракты); новые идентификаторы именуем под ПАРК, старые не трогаем без отдельного решения.
 Обмен аннотациями — JSON по схеме v2 (запись): `docs/annotation-schema-v2.md` + `docs/schemas/pca-annotation.v2.schema.json`; схема v1 поддерживается для чтения.
 
 ## Скиллы, агенты, хуки
@@ -107,12 +107,12 @@ cd packages/api && cargo run   # API: http://localhost:8080
 
 ## Env
 
-- Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит), `STORAGE_PATH` (по умолчанию `./storage`; `clouds/` — кеш облаков), `HF_TOKEN` (опционально), `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD` (bootstrap owner при первом старте; пароль не задан → генерируется и печатается в лог один раз), `PCA_CORS_ORIGINS` (CORS-allowlist через запятую; дефолт `http://localhost:5173, http://127.0.0.1:5173`), `PCA_SQLITE_BUSY_TIMEOUT_MS` (ожидание занятой SQLite при конкурентных записях, мс; дефолт 5000), `PCA_MAX_CLOUD_FILE_SIZE_BYTES` (лимит размера импортируемого с HuggingFace файла, байт; дефолт 512 МБ).
+- Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит), `STORAGE_PATH` (по умолчанию `./storage`; `clouds/` — кеш облаков), `HF_TOKEN` (опционально), `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD` (bootstrap owner при первом старте; пароль не задан → генерируется и печатается в лог один раз), `PCA_CORS_ORIGINS` (CORS-allowlist через запятую; дефолт `http://localhost:5173, http://127.0.0.1:5173`; также Origin-allowlist для cookie-mutations), `PCA_AUTH_COOKIE_SECURE` (Secure-флаг сессионной cookie; дефолт `true`, `false` — только явный HTTP LAN), `PCA_SQLITE_BUSY_TIMEOUT_MS` (ожидание занятой SQLite при конкурентных записях, мс; дефолт 5000), `PCA_MAX_CLOUD_FILE_SIZE_BYTES` (лимит размера импортируемого с HuggingFace файла, байт; дефолт 512 МБ).
 - Frontend: `VITE_ANNOTATION_API_BASE_URL` (в dev по умолчанию `http://localhost:8080`, в проде — относительный `/api`).
 
-## Аутентификация (ADR-020)
+## Аутентификация (ADR-020, ADR-030)
 
-Все endpoints, кроме `POST /api/auth/login`, требуют `Authorization: Bearer <token>` (сессии в SQLite, TTL 30 дней). Роли: `owner` (всё + `GET/POST /api/users`) и `annotator`. Авторство аннотаций проставляет сервер (`export.annotator` из сессии). Web: вызовы API только через `apiFetch` (`shared/api/api-client.ts`), экран логина — `features/auth`. Шов под OIDC заложен (`users.external_subject`, nullable `password_hash`).
+Все endpoints, кроме `POST /api/auth/login`, требуют сессию (SQLite, TTL 30 дней): web и API-клиенты — HttpOnly-cookie `park_session` (SameSite=Strict, Secure по умолчанию; login возвращает только `{user}`; Bearer и legacy-токен `pca.auth.token` удалены без переходного периода, #149). Cookie-mutations проверяют Origin по строгому `PCA_CORS_ORIGINS` (logout исключён); все `/api/auth/*` — `Cache-Control: no-store`; конфиг — `SecurityConfig` (`PCA_AUTH_COOKIE_SECURE=false` — единственный HTTP-mode). Роли: `owner` (всё + `GET/POST /api/users`) и `annotator`. Авторство аннотаций проставляет сервер (`export.annotator` из сессии). Web: вызовы API только через `apiFetch` (`shared/api/api-client.ts`, `credentials: 'include'`), экран логина — `features/auth`. Шов под OIDC заложен (`users.external_subject`, nullable `password_hash`). Cookie общая для портов одного hostname — параллельные инстансы разводить по hostname/браузерным профилям.
 
 ## Review workflow (ADR-021)
 

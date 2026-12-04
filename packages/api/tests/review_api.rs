@@ -3,7 +3,10 @@
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header::AUTHORIZATION},
+    http::{
+        Request, StatusCode,
+        header::{COOKIE, ORIGIN},
+    },
 };
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -38,7 +41,8 @@ async fn create_scene(app: &axum::Router, token: &str, scene_key: &str) -> i64 {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(sample_document(scene_key).to_string()))
                 .expect("request"),
         )
@@ -52,7 +56,8 @@ async fn create_scene(app: &axum::Router, token: &str, scene_key: &str) -> i64 {
         .clone()
         .oneshot(
             Request::get("/api/scenes")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -81,7 +86,8 @@ async fn set_status(
         .oneshot(
             Request::post(format!("/api/scenes/{scene_id}/status"))
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(
                     json!({ "to": to, "comment": comment }).to_string(),
                 ))
@@ -98,7 +104,8 @@ async fn list_events(app: &axum::Router, token: &str, scene_id: i64) -> Vec<Valu
         .clone()
         .oneshot(
             Request::get(format!("/api/scenes/{scene_id}/review-events"))
-                .header(AUTHORIZATION, common::bearer(token))
+                .header(COOKIE, common::session_cookie(token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -117,7 +124,8 @@ async fn create_annotator_token(app: &axum::Router, owner_token: &str) -> String
         .oneshot(
             Request::post("/api/users")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(owner_token))
+                .header(COOKIE, common::session_cookie(owner_token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(
                     json!({ "username": "ann", "password": "ann-password", "role": "annotator" })
                         .to_string(),
@@ -128,22 +136,7 @@ async fn create_annotator_token(app: &axum::Router, owner_token: &str) -> String
         .expect("response");
     assert_eq!(response.status(), StatusCode::OK);
 
-    let response = app
-        .clone()
-        .oneshot(
-            Request::post("/api/auth/login")
-                .header("content-type", "application/json")
-                .body(Body::from(
-                    json!({ "username": "ann", "password": "ann-password" }).to_string(),
-                ))
-                .expect("request"),
-        )
-        .await
-        .expect("response");
-    body_json(response).await["token"]
-        .as_str()
-        .expect("token")
-        .to_string()
+    common::login_token_as(app, "ann", "ann-password").await
 }
 
 #[tokio::test]
@@ -270,7 +263,8 @@ async fn status_endpoints_require_auth_and_existing_scene() {
         .clone()
         .oneshot(
             Request::get("/api/scenes/4242/review-events")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::empty())
                 .expect("request"),
         )
@@ -297,7 +291,8 @@ async fn saving_annotations_auto_resets_review_status() {
         .oneshot(
             Request::post("/api/annotations")
                 .header("content-type", "application/json")
-                .header(AUTHORIZATION, common::bearer(&token))
+                .header(COOKIE, common::session_cookie(&token))
+                .header(ORIGIN, common::TEST_ORIGIN)
                 .body(Body::from(sample_document("auto.pcd").to_string()))
                 .expect("request"),
         )

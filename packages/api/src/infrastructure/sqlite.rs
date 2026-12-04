@@ -695,7 +695,7 @@ impl AuthRepository for SqliteAnnotationRepository {
         Ok(())
     }
 
-    async fn find_session_user(&self, token_sha256: &str) -> Result<Option<User>, AuthError> {
+    async fn find_session(&self, token_sha256: &str) -> Result<Option<User>, AuthError> {
         let row: Option<(i64, String, String)> = sqlx::query_as(
             "SELECT u.id, u.username, u.role
              FROM sessions s JOIN users u ON u.id = s.user_id
@@ -1391,14 +1391,12 @@ mod tests {
             .await
             .expect("insert expired");
 
-        let found = repo
-            .find_session_user("token-hash-live")
-            .await
-            .expect("lookup");
-        assert_eq!(found.map(|u| u.username).as_deref(), Some("ann"));
+        let found = repo.find_session("token-hash-live").await.expect("lookup");
+        let user = found.expect("live session");
+        assert_eq!(user.username.as_str(), "ann");
 
         assert!(
-            repo.find_session_user("token-hash-dead")
+            repo.find_session("token-hash-dead")
                 .await
                 .expect("lookup")
                 .is_none(),
@@ -1409,7 +1407,7 @@ mod tests {
             .await
             .expect("delete");
         assert!(
-            repo.find_session_user("token-hash-live")
+            repo.find_session("token-hash-live")
                 .await
                 .expect("lookup")
                 .is_none(),

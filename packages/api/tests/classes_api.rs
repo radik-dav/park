@@ -5,7 +5,10 @@ mod common;
 
 use axum::{
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header::AUTHORIZATION},
+    http::{
+        Request, StatusCode,
+        header::{COOKIE, ORIGIN},
+    },
 };
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -21,9 +24,14 @@ async fn request(
     mut request: Request<Body>,
 ) -> (StatusCode, Value) {
     request.headers_mut().insert(
-        AUTHORIZATION,
-        common::bearer(token).parse().expect("auth header"),
+        COOKIE,
+        common::session_cookie(token)
+            .parse()
+            .expect("cookie header"),
     );
+    request
+        .headers_mut()
+        .insert(ORIGIN, common::TEST_ORIGIN.parse().expect("origin header"));
     let response = app.clone().oneshot(request).await.expect("response");
     let status = response.status();
     let bytes = to_bytes(response.into_body(), usize::MAX)

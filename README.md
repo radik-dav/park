@@ -135,12 +135,12 @@ corepack pnpm dev
 
 ## Аутентификация
 
-API и UI закрыты: все endpoints, кроме `POST /api/auth/login`, требуют сессионный токен (`Authorization: Bearer`). При первом старте с пустой базой создаётся bootstrap-пользователь **owner**:
+API и UI закрыты: все endpoints, кроме `POST /api/auth/login`, требуют сессию — HttpOnly-cookie `park_session`. При первом старте с пустой базой создаётся bootstrap-пользователь **owner**:
 
 - задайте `PCA_OWNER_PASSWORD` (и опционально `PCA_OWNER_USERNAME`, по умолчанию `owner`) **до** первого запуска;
 - если пароль не задан, он генерируется и печатается в лог API один раз — сменить его можно только пересоздав пользователя, поэтому для реального развёртывания задавайте явно.
 
-Owner управляет аккаунтами аннотаторов через API (`GET/POST /api/users`); роли: `owner` (всё + управление пользователями) и `annotator` (разметка). Авторство аннотаций проставляется сервером из сессии (`export.annotator`), клиенту не доверяем. Токен живёт 30 дней и хранится в localStorage; кнопка выхода — в шапке приложения.
+Owner управляет аккаунтами аннотаторов через API (`GET/POST /api/users`); роли: `owner` (всё + управление пользователями) и `annotator` (разметка). Авторство аннотаций проставляется сервером из сессии (`export.annotator`), клиенту не доверяем. Сессия живёт 30 дней и хранится в HttpOnly-cookie `park_session` (JS её не видит; ADR-030); кнопка выхода — в шапке приложения.
 
 ## Review workflow
 
@@ -183,6 +183,26 @@ API: `POST /api/scenes/{id}/status` (`{to, comment?}`). Недопустимый
 - Контекст для AI-агентов: [`AGENTS.md`](./AGENTS.md) (корень) и `packages/*/AGENTS.md`.
 - Решения по архитектуре фиксируются ADR: [`docs/adr.md`](./docs/adr.md). Scope MVP: [`docs/mvp-scope.md`](./docs/mvp-scope.md).
 
+### Переход на HttpOnly-сессии (#149)
+
+Перед обновлением добавьте полный origin UI в `PCA_CORS_ORIGINS`, например
+`https://park.example`. Это обязательно и для same-origin `/api`. Для HTTP в
+локальной сети явно задайте `PCA_AUTH_COOKIE_SECURE=false`; предпочтительный
+режим — HTTPS со значением по умолчанию `true`.
+
+Web и API обновляйте и откатывайте только вместе. Bearer-транспорт удалён
+без переходного периода (#149): старые Bearer-клиенты должны перейти на
+cookie-логин (`POST /api/auth/login` → `park_session`). Web удаляет старый
+ключ `pca.auth.token` из localStorage при старте. Миграция `0008` автоматически
+отзывает все pre-upgrade серверные сессии, чтобы старый токен нельзя было
+перенести в `park_session`: браузерным пользователям и API-клиентам нужно войти
+заново. После отката отозванные сессии не восстанавливаются.
+
+Учтите: изменяющие запросы (POST/PUT/PATCH/DELETE) с cookie-аутентификацией
+требуют заголовок `Origin` из `PCA_CORS_ORIGINS` (logout исключён). Браузер
+ставит `Origin` сам, а небраузерные клиенты (curl, скрипты) обязаны передавать
+его явно, иначе получат 403.
+
 ### Релизы
 
 Чтобы выпустить релиз, достаточно запушить тег:
@@ -202,7 +222,8 @@ Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) �
 | `PORT`                         | api | `8080`                                         | Порт backend                                                        |
 | `PCA_OWNER_USERNAME`           | api | `owner`                                        | Имя bootstrap-пользователя owner (при первом старте с пустой БД)    |
 | `PCA_OWNER_PASSWORD`           | api | сгенерированный (печатается в лог один раз)    | Пароль bootstrap owner — задавайте явно для реального развёртывания |
-| `PCA_CORS_ORIGINS`             | api | `http://localhost:5173, http://127.0.0.1:5173` | CORS-allowlist origin'ов UI (через запятую)                         |
+| `PCA_CORS_ORIGINS`             | api | `http://localhost:5173, http://127.0.0.1:5173` | CORS-allowlist origin'ов UI (через запятую); также Origin-allowlist для cookie-mutations (ADR-030) — production-origin обязателен |
+| `PCA_AUTH_COOKIE_SECURE`       | api | `true`                                         | `Secure`-флаг сессионной cookie; `false` — только для явно разрешённого HTTP в локальной сети                                    |
 | `VITE_ANNOTATION_API_BASE_URL` | web | `http://localhost:8080` в dev                  | Base URL API аннотаций                                              |
 
 ## Лицензия
