@@ -42,3 +42,29 @@ async fn repository_connect_does_not_create_schema() {
     .expect("inspect schema");
     assert_eq!(scenes, 0);
 }
+
+#[tokio::test]
+async fn default_class_seed_runs_once_and_does_not_resurrect_deleted_classes() {
+    let database = common::postgres::TestPostgres::create_migrated().await;
+    postgres::migrations::seed_default_classes(&database.pool)
+        .await
+        .expect("first seed");
+    sqlx::query("DELETE FROM class_definitions WHERE id = 'car'")
+        .execute(&database.pool)
+        .await
+        .expect("delete car");
+    postgres::migrations::seed_default_classes(&database.pool)
+        .await
+        .expect("second seed");
+
+    let car: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM class_definitions WHERE id = 'car'")
+        .fetch_one(&database.pool)
+        .await
+        .expect("count car");
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM class_definitions")
+        .fetch_one(&database.pool)
+        .await
+        .expect("count all");
+    assert_eq!(car, 0);
+    assert_eq!(total, 5);
+}
