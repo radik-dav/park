@@ -12,7 +12,7 @@ use uuid::Uuid;
 pub struct TestPostgres {
     pub pool: PgPool,
     pub schema: String,
-    database_url: String,
+    pub connection_url: String,
 }
 
 impl TestPostgres {
@@ -40,11 +40,13 @@ impl TestPostgres {
             .connect_with(options)
             .await
             .expect("connect to isolated PostgreSQL schema");
+        let separator = if database_url.contains('?') { '&' } else { '?' };
+        let connection_url = format!("{database_url}{separator}options=-csearch_path%3D{schema}");
 
         Self {
             pool,
             schema,
-            database_url,
+            connection_url,
         }
     }
 

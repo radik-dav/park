@@ -626,3 +626,61 @@ fn test_class(id: &str, label: &str) -> pca_api::domain::class_definition::Class
         color: "#3b82f6".to_string(),
     }
 }
+
+#[tokio::test]
+async fn backend_composition_connects_concurrently_without_rerunning_migrations() {
+    let database = common::postgres::TestPostgres::create_migrated().await;
+    let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
+        .fetch_one(&database.pool)
+        .await
+        .expect("migration count before");
+
+    let (first, second) = tokio::join!(
+        PostgresAnnotationRepository::connect(&database.connection_url, 50),
+        PostgresAnnotationRepository::connect(&database.connection_url, 50)
+    );
+    first.expect("first connection");
+    second.expect("second connection");
+
+    let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
+        .fetch_one(&database.pool)
+        .await
+        .expect("migration count after");
+    assert_eq!(after, before);
+}
+
+#[tokio::test]
+async fn backend_composition_builds_postgres_app_for_login_and_me() {
+    use axum::{body::Body, http::Request, http::StatusCode};
+    use tower::ServiceExt;
+
+    let database = common::postgres::TestPostgres::create_migrated().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = pca_api::build_app(
+        &database.connection_url,
+        50,
+        dir.path(),
+        None,
+        Some(pca_api::OwnerBootstrap {
+            username: common::TEST_OWNER_USERNAME.to_string(),
+            password: Some(common::TEST_OWNER_PASSWORD.to_string()),
+        }),
+        None,
+        pca_api::api::security::SecurityConfig::default(),
+    )
+    .await
+    .expect("build PostgreSQL app");
+    let token = common::login_token(&app).await;
+    let response = app
+        .oneshot(
+            Request::get("/api/auth/me")
+                .header("cookie", common::session_cookie(&token))
+                .body(Body::empty())
+                .expect("me request"),
+        )
+        .await
+        .expect("me response");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!dir.path().join("test.db").exists());
+}
