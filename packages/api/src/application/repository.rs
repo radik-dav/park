@@ -8,6 +8,10 @@ use crate::domain::scene::{RevisionSummary, SceneSummary};
 /// Ошибки хранилища аннотаций.
 #[derive(Debug, thiserror::Error)]
 pub enum RepositoryError {
+    #[error("Схема PostgreSQL не инициализирована: запустите postgres-migrate")]
+    SchemaNotInitialized,
+    #[error("Неподдерживаемый DATABASE_URL: ожидается sqlite:, postgres:// или postgresql://")]
+    UnsupportedDatabaseUrl,
     #[error("Отсутствует scene.sourcePointCloud.relativePath или scene.sourceImage.relativePath")]
     MissingSceneId,
     #[error("Аннотации для сцены не найдены")]
@@ -56,7 +60,7 @@ impl From<sqlx::Error> for RepositoryError {
     }
 }
 
-/// Порт хранилища аннотаций (спека: задел под PostgreSQL в M10).
+/// Порт хранилища аннотаций с отдельными SQLite- и PostgreSQL-реализациями.
 // async_trait ставит #[must_use] на сгенерированные методы, чьи типы и так must_use —
 // новый clippy (CI) считает это double_must_use.
 #[allow(clippy::double_must_use)]

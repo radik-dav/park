@@ -74,6 +74,20 @@ jobs:
   rust:
     name: Rust (fmt + clippy + test)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: park
+          POSTGRES_PASSWORD: park
+          POSTGRES_DB: park_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U park -d park_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -89,8 +103,16 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Test
+      - name: Clippy (PostgreSQL tests)
+        run: cargo clippy -p pca-api --all-targets --features postgres-tests -- -D warnings
+
+      - name: Test (SQLite)
         run: cargo test --workspace
+
+      - name: Test (PostgreSQL)
+        run: cargo test -p pca-api --features postgres-tests --tests
+        env:
+          PCA_TEST_POSTGRES_URL: postgres://park:park@localhost:5432/park_test
 
   security:
     name: Security (secrets + dependency audit)

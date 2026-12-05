@@ -21,7 +21,7 @@ use crate::api::security::SecurityConfig;
 #[derive(Clone)]
 pub struct AppState {
     pub repo: Arc<dyn AnnotationRepository>,
-    /// Аккаунты и сессии (та же SQLite-реализация, другой порт).
+    /// Аккаунты и сессии через тот же выбранный backend, но отдельный repository-порт.
     pub auth: Arc<dyn AuthRepository>,
     pub huggingface: Arc<HuggingFaceService>,
     pub cloud_store: Arc<CloudStore>,
@@ -39,10 +39,9 @@ pub struct OwnerBootstrap {
     pub password: Option<String>,
 }
 
-/// Собирает приложение: SQLite (миграции), кеш облаков в {storage_path}/clouds,
-/// HuggingFace-клиент (токен опционален), bootstrap owner при пустой таблице users.
-/// `max_cloud_file_size_bytes` — переопределение лимита импорта (None → 512 МБ).
-/// `security` — валидированная auth/CORS-конфигурация (cookie Secure, origin allowlist).
+/// Выбирает backend по `DATABASE_URL`, затем собирает приложение с кешем облаков,
+/// HuggingFace-клиентом и bootstrap owner. SQLite применяет свои миграции при подключении;
+/// PostgreSQL требует предварительно выполненного `postgres-migrate`.
 pub async fn build_app(
     database_url: &str,
     revision_limit: u32,
@@ -52,10 +51,47 @@ pub async fn build_app(
     max_cloud_file_size_bytes: Option<u64>,
     security: SecurityConfig,
 ) -> Result<Router, RepositoryError> {
-    let sqlite = Arc::new(SqliteAnnotationRepository::connect(database_url, revision_limit).await?);
-    let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
-    let auth: Arc<dyn AuthRepository> = sqlite;
+    let (repo, auth): (Arc<dyn AnnotationRepository>, Arc<dyn AuthRepository>) =
+        if database_url.starts_with("postgres://") || database_url.starts_with("postgresql://") {
+            let postgres = Arc::new(
+                infrastructure::postgres::PostgresAnnotationRepository::connect(
+                    database_url,
+                    revision_limit,
+                )
+                .await?,
+            );
+            (postgres.clone(), postgres)
+        } else if database_url.starts_with("sqlite:") {
+            let sqlite =
+                Arc::new(SqliteAnnotationRepository::connect(database_url, revision_limit).await?);
+            (sqlite.clone(), sqlite)
+        } else {
+            return Err(RepositoryError::UnsupportedDatabaseUrl);
+        };
 
+    build_app_with_repositories(
+        repo,
+        auth,
+        storage_path,
+        hf_token,
+        owner_bootstrap,
+        max_cloud_file_size_bytes,
+        security,
+    )
+    .await
+}
+
+/// Собирает приложение из выбранных repository-портов, не зная SQL dialect.
+#[allow(clippy::too_many_arguments)]
+pub async fn build_app_with_repositories(
+    repo: Arc<dyn AnnotationRepository>,
+    auth: Arc<dyn AuthRepository>,
+    storage_path: &Path,
+    hf_token: Option<String>,
+    owner_bootstrap: Option<OwnerBootstrap>,
+    max_cloud_file_size_bytes: Option<u64>,
+    security: SecurityConfig,
+) -> Result<Router, RepositoryError> {
     if let Some(bootstrap) = owner_bootstrap {
         seed_owner_if_empty(&*auth, bootstrap).await?;
     }
@@ -111,5 +147,32 @@ fn auth_to_repo_error(error: application::auth::AuthError) -> RepositoryError {
     match error {
         application::auth::AuthError::Database(inner) => RepositoryError::Database(inner),
         other => RepositoryError::Io(std::io::Error::other(other.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[tokio::test]
+    async fn build_app_rejects_unsupported_database_url() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let result = build_app(
+            "mysql://localhost/park",
+            DEFAULT_REVISION_LIMIT,
+            dir.path(),
+            None,
+            None,
+            None,
+            SecurityConfig::default(),
+        )
+        .await;
+
+        assert!(matches!(
+            result,
+            Err(RepositoryError::UnsupportedDatabaseUrl)
+        ));
     }
 }

@@ -561,7 +561,6 @@ async fn post_twice_increments_revision() {
     let dir = tempdir().expect("tempdir");
     let app = test_app(&dir).await;
     let token = common::login_token(&app).await;
-    let database_url = format!("sqlite:{}", dir.path().join("test.db").display());
     let payload = sample_document("scene-a.pcd");
 
     for attempt in 1..=2 {
@@ -584,15 +583,23 @@ async fn post_twice_increments_revision() {
         );
     }
 
-    let pool = sqlx::SqlitePool::connect(&database_url)
+    let response = app
+        .oneshot(
+            Request::get("/api/annotations/scene-a.pcd/revisions")
+                .header(COOKIE, common::session_cookie(&token))
+                .body(Body::empty())
+                .expect("revisions request"),
+        )
         .await
-        .expect("connect pool");
-    let (revision,): (i64,) = sqlx::query_as("SELECT revision FROM annotation_documents")
-        .fetch_one(&pool)
-        .await
-        .expect("select revision");
-
-    assert_eq!(revision, 2, "каждый POST инкрементирует revision");
+        .expect("revisions response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response_body_text(response).await;
+    let revisions: Value = serde_json::from_str(&body).expect("revisions JSON");
+    assert_eq!(revisions.as_array().expect("revisions array").len(), 2);
+    assert_eq!(
+        revisions[0]["revision"], 2,
+        "каждый POST инкрементирует revision"
+    );
 }
 
 #[tokio::test]

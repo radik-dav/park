@@ -15,21 +15,7 @@ use tempfile::tempdir;
 use tower::ServiceExt;
 
 async fn test_app_with_limit(dir: &tempfile::TempDir, limit: u32) -> axum::Router {
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    pca_api::build_app(
-        &url,
-        limit,
-        dir.path(),
-        None,
-        Some(pca_api::OwnerBootstrap {
-            username: common::TEST_OWNER_USERNAME.to_string(),
-            password: Some(common::TEST_OWNER_PASSWORD.to_string()),
-        }),
-        None,
-        pca_api::api::security::SecurityConfig::default(),
-    )
-    .await
-    .expect("build app")
+    common::test_app_with_revision_limit(dir, limit).await
 }
 
 async fn test_app(dir: &tempfile::TempDir) -> axum::Router {

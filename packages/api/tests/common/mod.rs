@@ -1,16 +1,53 @@
 // Общие хелперы интеграционных тестов: приложение с bootstrap owner и сессионная cookie (issue #58, #149).
 #![allow(dead_code)]
 
+pub mod postgres;
+
 use std::sync::Arc;
 
 use axum::{body::Body, http::Request};
 use pca_api::application::auth::{AuthRepository, hash_password};
+use pca_api::application::repository::AnnotationRepository;
 use pca_api::domain::user::Role;
 use serde_json::json;
 use tower::ServiceExt;
 
 pub const TEST_OWNER_USERNAME: &str = "owner";
 pub const TEST_OWNER_PASSWORD: &str = "test-owner-password";
+
+/// По умолчанию создаёт SQLite; при PCA_TEST_POSTGRES_URL — изолированную PostgreSQL-схему.
+pub async fn test_repositories(
+    dir: &tempfile::TempDir,
+    revision_limit: u32,
+) -> (Arc<dyn AnnotationRepository>, Arc<dyn AuthRepository>) {
+    if std::env::var_os("PCA_TEST_POSTGRES_URL").is_some() {
+        let database = postgres::TestPostgres::create_migrated().await;
+        pca_api::infrastructure::postgres::migrations::seed_default_classes(&database.pool)
+            .await
+            .expect("seed PostgreSQL classes");
+        let repository = Arc::new(
+            pca_api::infrastructure::postgres::PostgresAnnotationRepository::from_pool(
+                database.pool,
+                revision_limit,
+            )
+            .await
+            .expect("PostgreSQL repository"),
+        );
+        let repo: Arc<dyn AnnotationRepository> = repository.clone();
+        let auth: Arc<dyn AuthRepository> = repository;
+        return (repo, auth);
+    }
+
+    let url = format!("sqlite:{}", dir.path().join("test.db").display());
+    let repository = Arc::new(
+        pca_api::infrastructure::sqlite::SqliteAnnotationRepository::connect(&url, revision_limit)
+            .await
+            .expect("SQLite repository"),
+    );
+    let repo: Arc<dyn AnnotationRepository> = repository.clone();
+    let auth: Arc<dyn AuthRepository> = repository;
+    (repo, auth)
+}
 
 /// Приложение с детерминированным bootstrap owner (пароль известен тестам).
 pub async fn test_app(dir: &tempfile::TempDir) -> axum::Router {
@@ -22,10 +59,30 @@ pub async fn test_app_with_security(
     dir: &tempfile::TempDir,
     security: pca_api::api::security::SecurityConfig,
 ) -> axum::Router {
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    pca_api::build_app(
-        &url,
-        pca_api::DEFAULT_REVISION_LIMIT,
+    test_app_with_config(dir, pca_api::DEFAULT_REVISION_LIMIT, security).await
+}
+
+pub async fn test_app_with_revision_limit(
+    dir: &tempfile::TempDir,
+    revision_limit: u32,
+) -> axum::Router {
+    test_app_with_config(
+        dir,
+        revision_limit,
+        pca_api::api::security::SecurityConfig::default(),
+    )
+    .await
+}
+
+async fn test_app_with_config(
+    dir: &tempfile::TempDir,
+    revision_limit: u32,
+    security: pca_api::api::security::SecurityConfig,
+) -> axum::Router {
+    let (repo, auth) = test_repositories(dir, revision_limit).await;
+    pca_api::build_app_with_repositories(
+        repo,
+        auth,
         dir.path(),
         None,
         Some(pca_api::OwnerBootstrap {

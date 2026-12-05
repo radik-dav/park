@@ -1,44 +1,61 @@
 # pca-api — Backend (Rust)
 
-Stack: Rust 2024, axum 0.8, sqlx 0.9.1 (SQLite, crates.io), tokio, serde, thiserror 2, tower-http (cors), tracing.
+Stack: Rust 2024, axum 0.8, sqlx 0.9.1 (SQLite + PostgreSQL, crates.io), tokio, serde, thiserror 2, tower-http (cors), tracing.
 Полный контекст проекта — `../../AGENTS.md`.
 
 ## Run
 
 ```bash
-cd packages/api && cargo run   # http://localhost:8080
-cargo test -p pca-api          # integration-тесты (tests/annotations_api.rs, tests/import_storage.rs)
+cd packages/api && cargo run --bin pca-api   # SQLite, http://localhost:8080
+cargo test -p pca-api                        # integration-тесты на SQLite
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 cargo run -p pca-api --bin import-storage -- --storage-path ./storage  # одноразовый импорт JSON-хранилища в SQLite
+
+# Новая PostgreSQL-БД: schema → одноразовый seed встроенных классов → API.
+export DATABASE_URL=postgres://park:park@localhost:5432/park
+cargo run -p pca-api --bin postgres-migrate
+cargo run -p pca-api --bin postgres-seed-defaults
+cargo run -p pca-api --bin pca-api
+
+# Тот же HTTP/repository contract на PostgreSQL; тестовая БД должна быть disposable.
+PCA_TEST_POSTGRES_URL=postgres://park:park@localhost:5432/park_test \
+  cargo test -p pca-api --features postgres-tests --tests
 ```
+
+PostgreSQL API не применяет миграции и не выполняет seed при старте. `postgres-migrate` должен завершиться до запуска API; `postgres-seed-defaults` предназначен для fresh install и не воскрешает удалённые классы при повторном запуске. Перенос существующих SQLite-данных в этап A #156 не входит.
 
 ## Структура (domain/application/infrastructure, без CQRS)
 
 ```
 src/
-  main.rs               # env: DATABASE_URL (sqlite:./storage/pca.db), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит),
+  main.rs               # env: DATABASE_URL (sqlite:, postgres:// или postgresql://), PORT (8080), ANNOTATION_REVISION_LIMIT (50; 0 = безлимит),
                         # STORAGE_PATH (./storage; clouds/ — кеш облаков), HF_TOKEN (опционально),
                         # PCA_OWNER_USERNAME / PCA_OWNER_PASSWORD (bootstrap owner), PCA_CORS_ORIGINS (CORS/Origin-allowlist),
                         # PCA_AUTH_COOKIE_SECURE (Secure-флаг cookie, дефолт true; false — только HTTP LAN),
                         # PCA_SQLITE_BUSY_TIMEOUT_MS (ожидание занятой SQLite, дефолт 5000),
                         # PCA_MAX_CLOUD_FILE_SIZE_BYTES (лимит импорта HF, байт; дефолт 512 МБ)
-  lib.rs                # AppState { repo, auth, huggingface, cloud_store, security }, async build_app(database_url, revision_limit, storage_path, hf_token, owner_bootstrap, max_cloud_file_size_bytes, security)
+  lib.rs                # AppState { repo, auth, huggingface, cloud_store, security }; build_app выбирает SQLite/PostgreSQL,
+                        # build_app_with_repositories собирает приложение с переданными repository ports
   domain/               # scene.rs: SceneMeta, extract_scene_meta; huggingface.rs: HfDatasetSummary, HfTreeEntry, ImportEvent;
                         # user.rs: User, Role (owner/annotator)
   application/          # repository.rs: трейт AnnotationRepository, RepositoryError;
                         # auth.rs: трейт AuthRepository, AuthError, hash_password/verify_password (argon2id), issue_token, sha256_hex;
                         # validation.rs: валидация документов по схемам v1/v2 (jsonschema, выбор по formatVersion);
                         # huggingface.rs: HuggingFaceService (оркестрация импорта, import_one/import_many)
-  infrastructure/       # sqlite.rs (SqliteAnnotationRepository: AnnotationRepository + AuthRepository), import.rs (import_storage_dir),
-                        # huggingface.rs (трейт HuggingFaceClient + reqwest, download_file_streaming),
+  infrastructure/       # sqlite.rs и postgres/ — отдельные реализации AnnotationRepository + AuthRepository, без AnyPool;
+                        # postgres/migrations.rs — явный migrate и одноразовый default-class seed;
+                        # import.rs (import_storage_dir), huggingface.rs (трейт HuggingFaceClient + reqwest),
                         # cloud_store.rs (CloudStore, write_streaming: .part + rename)
   api/                  # router + CORS, errors (ApiError), auth_extractor.rs (AuthUser, RequireOwner),
                         # security.rs (SecurityConfig: строгий разбор PCA_AUTH_COOKIE_SECURE/PCA_CORS_ORIGINS, cors_layer,
                         # ensure_allowed_origin — Origin-проверка cookie-mutations),
                         # handlers/{auth,annotations,classes,revisions,scenes,huggingface}.rs
-  bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json
-migrations/             # sqlx-миграции (0001_init.sql … 0008_revoke_pre_cookie_sessions.sql), применяются при старте
+  bin/import-storage.rs # одноразовый импорт {STORAGE_PATH}/annotations/*.json в SQLite
+  bin/postgres-migrate.rs       # применяет только migrations-postgres; обязателен до старта PG API
+  bin/postgres-seed-defaults.rs # fresh-install seed с marker в app_seed_history
+migrations/             # SQLite sqlx-миграции (0001_init.sql … 0008_revoke_pre_cookie_sessions.sql), применяются при старте
+migrations-postgres/    # независимая PostgreSQL-схема; API при подключении её не применяет
 ```
 
 ## Аутентификация (ADR-020/ADR-030, issue #58, #149)
@@ -101,4 +118,4 @@ migrations/             # sqlx-миграции (0001_init.sql … 0008_revoke_p
 
 - thiserror; сообщения пользовательских ошибок — на русском
 - Не `unwrap()`/`expect()` в прод-коде; ошибки — через `?` c маппингом в ApiError
-- `DATABASE_URL` — строка подключения SQLite; `HF_TOKEN` — опциональный токен HF (только Authorization-заголовок, в ответы не попадает); cargo watch не установлен. Runtime-запросы sqlx (без `query!`-макросов и `.sqlx/`-кэша)
+- `DATABASE_URL` — строка подключения SQLite (`sqlite:`) или PostgreSQL (`postgres://`/`postgresql://`); PostgreSQL schema применяется только через `postgres-migrate`, API startup migrations запрещены. Изменения общих repository contracts проверяются на обоих backend. `HF_TOKEN` — опциональный токен HF (только Authorization-заголовок, в ответы не попадает); cargo watch не установлен. Runtime-запросы sqlx (без `query!`-макросов, `.sqlx/`-кэша и SQLx `AnyPool`)
