@@ -16,6 +16,7 @@
 - `park-perf-benchmark` — perf-замеры по протоколу #108.
 - `park-pr-workflow` — issue → ветка → agent:check → PR.
 - `park-schema-change` — правка схемы аннотаций v2 (сквозной чек-лист).
+- `park-security-audit` — pre-merge/pre-release и полный security-аудит: секреты, зависимости, auth/authz, web/API, CI/CD и GitHub-настройки.
 
 Сабагенты (роли для делегирования) — `.agents/agents/<name>.md`. Не гонять всех на каждый PR: звать по таблице.
 
@@ -28,6 +29,7 @@
 | `tech-lead` | Крупные фичи, спорные PR, сомнения в направлении: соответствие ADR/roadmap, scope-дисциплина, техдолг; вердикт GO/условия/NO-GO. |
 | `release-manager` | Исполняет скилл park-release. |
 | `perf-runner` | Исполняет скилл park-perf-benchmark. |
+| `security-auditor` | Pre-merge при изменениях auth/env/API/зависимостей/Docker/Actions, pre-release и периодический аудит; исполняет `park-security-audit`, без правок кода. |
 
 Хуки Codex — `.cursor/hooks.json` + `.cursor/hooks/` (гард деструктивных команд и push в main: запрос подтверждения). Git-хук `.husky/commit-msg` валидирует формат сообщений (`#<issue> …` / `docs: …`). Отдельные IDE-правила не дублируем — каноник этот файл и `packages/*/AGENTS.md`.
 
