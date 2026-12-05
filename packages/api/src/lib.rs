@@ -21,7 +21,7 @@ use crate::api::security::SecurityConfig;
 #[derive(Clone)]
 pub struct AppState {
     pub repo: Arc<dyn AnnotationRepository>,
-    /// Аккаунты и сессии (та же SQLite-реализация, другой порт).
+    /// Аккаунты и сессии через тот же выбранный backend, но отдельный repository-порт.
     pub auth: Arc<dyn AuthRepository>,
     pub huggingface: Arc<HuggingFaceService>,
     pub cloud_store: Arc<CloudStore>,
