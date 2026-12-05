@@ -1072,6 +1072,8 @@ TransformControls и историю. Единый runtime-store для обеи�
 
 ## ADR-028: SQLite остаётся primary-хранилищем; PostgreSQL — целевая СУБД по триггерам роста
 
+**Статус:** Superseded by ADR-031 (2026-12-05). Ниже сохранён исторический текст решения.
+
 ### Context
 
 - Продукт self-hosted: один Docker-образ API + файловое хранилище; БД —
@@ -1241,3 +1243,76 @@ HttpOnly-cookie, не разлогинив действующих пользов
 - ⚠️ Старые Bearer-клиенты и существующие cookie-сессии перестают работать сразу:
   миграция `0008` отзывает их при обновлении, поэтому всем пользователям и
   API-клиентам требуется повторный логин. При откате сессии не восстанавливаются.
+
+---
+
+## ADR-031: PostgreSQL — system of record командного профиля; SQLite — ограниченный transition profile
+
+**Дата:** 2026-12-05
+**Статус:** Accepted; supersedes ADR-028
+
+### Context
+
+ПАРК развивается в командную систему производства разметки. Требуются
+конкурентная работа аннотаторов и нескольких API-нод, распределение заданий,
+серверный поиск по текущей разметке, процессная аналитика и проверяемое
+восстановление. Это продуктовая необходимость, поэтому ожидание регулярных
+`SQLITE_BUSY` больше не является входным условием перехода.
+
+Существующие `AnnotationRepository` и `AuthRepository`, runtime SQLx и
+валидация JSON v1/v2 на API boundary позволяют добавить второй backend без
+изменения HTTP-контракта. Документы аннотаций остаются каноническими JSON;
+бинарные облака и изображения не помещаются в PostgreSQL. Полная целевая
+архитектура и этапность утверждены в
+`docs/superpowers/specs/2026-12-04-postgresql-command-production-design.md`.
+
+### Decision
+
+- **PostgreSQL — system of record командного и будущего multi-node профиля.**
+  SQLite сохраняется как ограниченный transition profile для существующих и
+  локальных установок. Срок его feature parity и окончательное прекращение
+  поддержки — отдельное продуктовое решение; этот ADR не переключает default
+  и не объявляет существующие SQLite-данные перенесёнными.
+- **Отдельная реализация без усреднения диалектов.**
+  `PostgresAnnotationRepository` реализует существующие repository traits
+  отдельно от SQLite, без SQLx `AnyPool`. `build_app` выбирает backend по
+  `DATABASE_URL`: `sqlite:`, `postgres://` или `postgresql://`.
+- **Схемой управляет deployment, а не API replica.** `postgres-migrate`
+  применяет только `packages/api/migrations-postgres/`; fresh-install
+  `postgres-seed-defaults` атомарно ставит durable marker и добавляет встроенные
+  классы. `PostgresAnnotationRepository::connect` лишь проверяет наличие схемы.
+  Compose запускает оба шага в one-shot `postgres-init` до старта API.
+- **Типы PostgreSQL явные:** документы и ревизии — `jsonb`, timestamps —
+  `timestamptz`, flags — `boolean`, public IDs — `BIGINT` identity. `kind` и
+  `format_version` хранятся в `scenes`, поэтому реестр не материализует JSON.
+  Semantic JSON equality важнее formatting и порядка ключей.
+- **Файловый профиль на этапе A не меняется.** HF-облака по-прежнему кешируются
+  на локальной ФС; общий `StorageBackend`, asset metadata, S3 и server upload
+  local-file сцен относятся к D1/D2.
+- **Этап A ограничен PostgreSQL core:** схема, auth/sessions, классы, сцены,
+  v1/v2 documents, revisions/retention, review и существующий HF workflow;
+  одинаковые HTTP contract tests на SQLite и PostgreSQL; PG CI и Compose fresh
+  install. Expected revision/ETag, revision-aware review, assignments, search,
+  analytics, durable jobs/outbox и SQLite→PostgreSQL migrator сюда не входят.
+- **Дальнейшая поставка — B–H:** B — migration/backup/restore/cutover/rollback;
+  C — team integrity; D1/D2 — assets/FS/S3/multi-node; E — assignments;
+  F — search; G — process analytics; H — durable import. Эти этапы не считаются
+  реализованными вместе с core.
+
+### Consequences
+
+- ✅ Текущие API clients и JSON v1/v2 не меняются; один contract suite проверяет
+  обе СУБД, включая конкурентные saves и transactional review reset.
+- ✅ Несколько API repository connects не применяют миграции конкурентно;
+  повторный init не воскрешает удалённые встроенные классы.
+- ✅ PostgreSQL даёт MVCC и основу для последующих `jsonb`-проекций, поиска и
+  multi-node, но сам по себе не объявляется HA или готовым team mode.
+- ⚠️ До этапа C сохраняется last-write-wins без expected revision: PostgreSQL
+  сериализует запись и не теряет номера ревизий, но не предотвращает перезапись
+  чужой более новой правки устаревшим клиентом.
+- ⚠️ До этапа B PostgreSQL-путь предназначен для fresh installs и тестирования;
+  перенос существующих production-данных, restore drill и rollback после новых
+  записей ещё не предоставлены.
+- ⚠️ Два SQL backend увеличивают стоимость изменений хранилища. Любое изменение
+  общих repository contracts обязано проверяться на SQLite и PostgreSQL; нельзя
+  незаметно добавлять team-only возможности в SQLite-профиль.

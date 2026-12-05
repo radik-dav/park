@@ -56,7 +56,19 @@ docker compose up --build
 | Веб-приложение (Vite, hot reload) | http://localhost:5173 |
 | API аннотаций (Rust/Axum)         | http://localhost:8080 |
 
-Аннотации и реестр сцен хранятся в SQLite (`./storage/pca.db`). Миграция из старого файлового хранилища: `cargo run -p pca-api --bin import-storage -- --storage-path ./storage`. Порты настраиваются через `.env` (см. `.env.example`). Первая сборка занимает несколько минут.
+Аннотации и реестр сцен по умолчанию хранятся в SQLite (`./storage/pca.db`). Миграция из старого файлового хранилища: `cargo run -p pca-api --bin import-storage -- --storage-path ./storage`. Порты настраиваются через `.env` (см. `.env.example`). Первая сборка занимает несколько минут.
+
+#### PostgreSQL для новой установки (этап A #156)
+
+Для PostgreSQL добавьте override `compose.postgres.yaml`. Перед первым запуском задайте в `.env` собственные `POSTGRES_PASSWORD` и `PCA_OWNER_PASSWORD`; значение PostgreSQL по умолчанию (`park`) предназначено только для локальной разработки.
+
+```bash
+docker compose -f compose.yaml -f compose.postgres.yaml up --build
+```
+
+PostgreSQL 17 хранит данные в named volume `postgres-data`. Одноразовый сервис `postgres-init` применяет схему и встроенные классы, после чего стартует API. Сам API миграций и seed не выполняет; повторный `up` безопасно пропускает уже применённый seed и не восстанавливает удалённые классы.
+
+**Перенос данных SQLite → PostgreSQL ещё не реализован.** PostgreSQL-путь этапа A предназначен для новых установок и тестирования текущих API-контрактов, а не для переключения существующей production-базы: существующие `./storage/pca.db`, пользователи, сцены и ревизии автоматически не копируются. Миграция, backup/restore и rollback относятся к следующему этапу #156.
 
 ### Вариант 3 — ручной dev-режим
 
@@ -66,14 +78,25 @@ docker compose up --build
 corepack pnpm install
 corepack pnpm -F wasm build   # обязательно перед первым запуском UI
 
-# terminal 1 — backend
-cd packages/api && cargo run
+# terminal 1 — backend (SQLite)
+cd packages/api && cargo run --bin pca-api
 
 # terminal 2 — frontend
 corepack pnpm dev
 ```
 
 Приложение: **http://localhost:5173**. В dev-режиме фронтенд отправляет запросы аннотаций на `http://localhost:8080` (переопределяется через `VITE_ANNOTATION_API_BASE_URL`).
+
+Для ручного запуска API на новой PostgreSQL-БД сначала поднимите PostgreSQL, затем из корня репозитория выполните init и только после него запустите API:
+
+```bash
+export DATABASE_URL=postgres://park:park@localhost:5432/park
+cargo run -p pca-api --bin postgres-migrate
+cargo run -p pca-api --bin postgres-seed-defaults
+cargo run -p pca-api --bin pca-api
+```
+
+Не используйте этот init как мигратор существующей SQLite-БД: он создаёт только PostgreSQL-схему и встроенные классы.
 
 ## Урок: разметка сцены за 5 минут
 
@@ -162,7 +185,7 @@ API: `POST /api/scenes/{id}/status` (`{to, comment?}`). Недопустимый
 | `packages/web`    | React 19, Vite 8, TS strict, Zustand 5, Tailwind 4, Three.js | UI: импорт 2D/3D-сцен, Three.js и Canvas-вьюверы, редакторы аннотаций (FSD)                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `packages/shared` | TypeScript                                                   | Общие константы (лимит размера файла)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `packages/wasm`   | Rust → WASM (wasm-pack)                                      | Парсинг `.pcd` / `.ply` / `.las` / `.laz`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `packages/api`    | Rust, Axum 8, sqlx (SQLite)                                  | REST API: auth (`POST /api/auth/login`, `logout`, `GET /api/auth/me`, `GET/POST /api/users`), `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `GET /api/scenes/{id}/cloud`, `DELETE /api/scenes/{id}`, review (`POST /api/scenes/{id}/status`, `GET /api/scenes/{id}/review-events`), `GET /api/huggingface/search`, `GET /api/huggingface/datasets/{owner}/{name}/tree`, `POST /api/huggingface/download`; хранилище SQLite + кеш облаков на FS |
+| `packages/api`    | Rust, Axum 8, sqlx (SQLite + PostgreSQL)                   | REST API: auth (`POST /api/auth/login`, `logout`, `GET /api/auth/me`, `GET/POST /api/users`), `POST /api/annotations`, `GET /api/annotations/{scene_id}`, `GET /api/annotations/{scene_id}/revisions[/{n}]`, `GET /api/scenes`, `GET /api/scenes/{id}/cloud`, `DELETE /api/scenes/{id}`, review (`POST /api/scenes/{id}/status`, `GET /api/scenes/{id}/review-events`), `GET /api/huggingface/search`, `GET /api/huggingface/datasets/{owner}/{name}/tree`, `POST /api/huggingface/download`; SQLite или PostgreSQL + кеш облаков на FS |
 
 **Парсинг облаков точек выполняется только на стороне браузера в WebAssembly-модуле** (`packages/wasm`, крейты на Rust): PCD/PLY парсятся вручную, LAS/LAZ — через крейт `las` c поддержкой laszip-декомпрессии. Благодаря WASM тяжёлые файлы (до 512 МБ) не блокируют UI и не требуют пересылки на сервер для отображения. После правок парсера пересобирайте модуль: `corepack pnpm -F wasm build`.
 
@@ -174,10 +197,11 @@ API: `POST /api/scenes/{id}/status` (`{to, comment?}`). Недопустимый
 | `corepack pnpm build`                                                | сборка WASM + web                                                                                                                                     |
 | `corepack pnpm typecheck` / `lint` / `test` / `format`               | проверки веб-части                                                                                                                                    |
 | `corepack pnpm test:e2e`                                             | e2e-тесты Playwright по критическому пути (нужен собранный `@pca/wasm`; при первом запуске — `corepack pnpm -F web exec playwright install chromium`) |
-| `cargo test --workspace`                                             | Rust-тесты (api + wasm)                                                                                                                               |
+| `cargo test --workspace`                                             | Rust-тесты (api + wasm) на SQLite-пути                                                                                                                |
+| `PCA_TEST_POSTGRES_URL=postgres://park:park@localhost:5432/park_test cargo test -p pca-api --features postgres-tests --tests` | общие HTTP/repository contracts на PostgreSQL; используйте disposable test database                                     |
 | `cargo clippy --workspace --all-targets` / `cargo fmt --all --check` | линт и форматирование Rust                                                                                                                            |
 
-- **CI** (GitHub Actions): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e), `rust` (fmt+clippy+test), `build` (полная сборка).
+- **CI** (GitHub Actions): на push в `main` и PR — job'ы `web` (lint+typecheck+test+e2e), `rust` (fmt+clippy+SQLite/PostgreSQL tests с PostgreSQL service), `build` (полная сборка).
 - **Релизы** (GitHub Actions, `release.yml`): по тегу `v*` — публикация образа API в GHCR (`ghcr.io/radik-dav/park`) и GitHub Release с авто-changelog (см. [«Релизы»](#релизы)).
 - **Pre-commit**: husky + lint-staged — `eslint --fix` и `prettier --write` по стадированным файлам.
 - Контекст для AI-агентов: [`AGENTS.md`](./AGENTS.md) (корень) и `packages/*/AGENTS.md`.
@@ -218,7 +242,9 @@ Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) �
 
 | Переменная                     | Где | По умолчанию                                   | Назначение                                                          |
 | ------------------------------ | --- | ---------------------------------------------- | ------------------------------------------------------------------- |
-| `DATABASE_URL`                 | api | `sqlite:./storage/pca.db`                      | Строка подключения SQLite (файл БД с аннотациями и сценами)         |
+| `DATABASE_URL`                 | api | `sqlite:./storage/pca.db`                      | `sqlite:` для SQLite либо `postgres://`/`postgresql://` для PostgreSQL |
+| `POSTGRES_PASSWORD`            | Compose PostgreSQL | `park` (только local development)     | Пароль пользователя `park`; подставляется в PostgreSQL `DATABASE_URL` |
+| `PCA_TEST_POSTGRES_URL`        | тесты api | не задан (SQLite)                       | PostgreSQL test database для `postgres-tests`; включает второй прогон общих contracts |
 | `PORT`                         | api | `8080`                                         | Порт backend                                                        |
 | `PCA_OWNER_USERNAME`           | api | `owner`                                        | Имя bootstrap-пользователя owner (при первом старте с пустой БД)    |
 | `PCA_OWNER_PASSWORD`           | api | сгенерированный (печатается в лог один раз)    | Пароль bootstrap owner — задавайте явно для реального развёртывания |
