@@ -308,3 +308,321 @@ fn point_cloud_document(scene_key: &str, object_count: usize) -> Value {
         "objects": objects
     })
 }
+
+#[tokio::test]
+async fn scene_registry_preserves_kind_and_cloud_metadata() {
+    use pca_api::domain::scene::SceneKind;
+
+    let database = common::postgres::TestPostgres::create_migrated().await;
+    let repo = PostgresAnnotationRepository::from_pool(database.pool.clone(), 50)
+        .await
+        .expect("repo");
+    repo.save(&point_cloud_document("local.pcd", 2), None)
+        .await
+        .expect("local scene");
+    let image: Value = serde_json::from_str(include_str!("../../../examples/annotation-v2.json"))
+        .expect("image fixture");
+    repo.save(&image, None).await.expect("image scene");
+
+    let cloud = repo
+        .save_scene_cloud(
+            "datasets/hf/scene.pcd",
+            "scene.pcd",
+            "pcd",
+            "clouds/hf/scene-v1.pcd",
+            "revision-1",
+        )
+        .await
+        .expect("cloud scene");
+    let updated_cloud = repo
+        .save_scene_cloud(
+            "datasets/hf/scene.pcd",
+            "scene.pcd",
+            "pcd",
+            "clouds/hf/scene-v2.pcd",
+            "revision-2",
+        )
+        .await
+        .expect("cloud upsert");
+    assert_eq!(updated_cloud.id, cloud.id);
+    assert_eq!(updated_cloud.kind, SceneKind::PointCloud);
+    assert_eq!(updated_cloud.source, "huggingface");
+    assert_eq!(updated_cloud.object_count, 0);
+
+    let scenes = repo.list_scenes().await.expect("scene registry");
+    assert_eq!(scenes.len(), 3);
+    let image = repo
+        .find_scene_by_key("datasets/demo-001/street-001.jpg")
+        .await
+        .expect("image lookup")
+        .expect("image exists");
+    assert_eq!(image.kind, SceneKind::Image);
+    assert_eq!(image.source, "local-file");
+    assert_eq!(image.object_count, 4);
+    assert_eq!(
+        repo.scene_cloud_path(image.id).await.expect("local path"),
+        None
+    );
+    assert_eq!(
+        repo.scene_cloud_path(cloud.id).await.expect("cloud path"),
+        Some("clouds/hf/scene-v2.pcd".to_string())
+    );
+    assert!(
+        repo.find_scene_by_key("missing.pcd")
+            .await
+            .expect("missing lookup")
+            .is_none()
+    );
+    assert!(matches!(
+        repo.scene_cloud_path(999_999)
+            .await
+            .expect_err("missing cloud scene"),
+        RepositoryError::NotFound
+    ));
+    let stored_revision: String =
+        sqlx::query_scalar("SELECT hf_revision FROM scenes WHERE id = $1")
+            .bind(cloud.id)
+            .fetch_one(&database.pool)
+            .await
+            .expect("stored HF revision");
+    assert_eq!(stored_revision, "revision-2");
+}
+
+#[tokio::test]
+async fn deleting_scene_cascades_documents_revisions_and_review_events() {
+    use pca_api::domain::review::SceneStatus;
+
+    let database = common::postgres::TestPostgres::create_migrated().await;
+    let repo = PostgresAnnotationRepository::from_pool(database.pool.clone(), 50)
+        .await
+        .expect("repo");
+    let owner = repo
+        .create_user("owner", Some("phc"), Role::Owner)
+        .await
+        .expect("owner");
+    let cloud = repo
+        .save_scene_cloud(
+            "hf/delete.pcd",
+            "delete.pcd",
+            "pcd",
+            "clouds/hf/delete.pcd",
+            "revision-1",
+        )
+        .await
+        .expect("cloud scene");
+    repo.save(&point_cloud_document("hf/delete.pcd", 1), None)
+        .await
+        .expect("annotations");
+    repo.transition_scene_status(cloud.id, SceneStatus::Approved, owner.id, None)
+        .await
+        .expect("review event");
+
+    assert_eq!(
+        repo.delete_scene(cloud.id).await.expect("delete scene"),
+        Some("clouds/hf/delete.pcd".to_string())
+    );
+    assert!(matches!(
+        repo.load("hf/delete.pcd")
+            .await
+            .expect_err("deleted annotations"),
+        RepositoryError::NotFound
+    ));
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT
+             (SELECT COUNT(*) FROM annotation_documents),
+             (SELECT COUNT(*) FROM annotation_revisions),
+             (SELECT COUNT(*) FROM scene_review_events)",
+    )
+    .fetch_one(&database.pool)
+    .await
+    .expect("cascade counts");
+    assert_eq!(counts, (0, 0, 0));
+    assert!(matches!(
+        repo.delete_scene(cloud.id)
+            .await
+            .expect_err("repeated delete"),
+        RepositoryError::NotFound
+    ));
+}
+
+#[tokio::test]
+async fn classes_follow_sorting_conflict_and_document_independence_contract() {
+    use pca_api::domain::class_definition::ClassDefinition;
+
+    let database = common::postgres::TestPostgres::create_migrated().await;
+    let repo = PostgresAnnotationRepository::from_pool(database.pool, 50)
+        .await
+        .expect("repo");
+    repo.create_class(&test_class("pedestrian", "Пешеход"))
+        .await
+        .expect("pedestrian");
+    repo.create_class(&test_class("car", "Автомобиль"))
+        .await
+        .expect("car");
+    let classes = repo.list_classes().await.expect("sorted classes");
+    let labels: Vec<&str> = classes.iter().map(|class| class.label.as_str()).collect();
+    assert_eq!(labels, ["Автомобиль", "Пешеход"]);
+
+    assert!(matches!(
+        repo.create_class(&test_class("car", "Другой"))
+            .await
+            .expect_err("duplicate id"),
+        RepositoryError::ClassConflict
+    ));
+    assert!(matches!(
+        repo.create_class(&test_class("vehicle", "Автомобиль"))
+            .await
+            .expect_err("duplicate label"),
+        RepositoryError::ClassConflict
+    ));
+    repo.update_class("car", "Авто", "#abcdef")
+        .await
+        .expect("update class");
+    let updated = repo
+        .list_classes()
+        .await
+        .expect("updated classes")
+        .into_iter()
+        .find(|class| class.id == "car")
+        .expect("updated car");
+    assert_eq!(
+        updated,
+        ClassDefinition {
+            id: "car".to_string(),
+            label: "Авто".to_string(),
+            color: "#abcdef".to_string(),
+        }
+    );
+    assert!(matches!(
+        repo.update_class("car", "Пешеход", "#123456")
+            .await
+            .expect_err("conflicting update"),
+        RepositoryError::ClassConflict
+    ));
+    assert!(matches!(
+        repo.update_class("missing", "Отсутствует", "#123456")
+            .await
+            .expect_err("missing update"),
+        RepositoryError::ClassNotFound
+    ));
+    assert!(matches!(
+        repo.delete_class("missing")
+            .await
+            .expect_err("missing delete"),
+        RepositoryError::ClassNotFound
+    ));
+
+    let document = point_cloud_document("classes.pcd", 1);
+    repo.save(&document, None).await.expect("annotations");
+    repo.delete_class("car").await.expect("delete class");
+    assert_eq!(repo.load("classes.pcd").await.expect("document"), document);
+}
+
+#[tokio::test]
+async fn review_transitions_are_atomic_and_history_is_newest_first() {
+    use pca_api::domain::review::SceneStatus;
+
+    let database = common::postgres::TestPostgres::create_migrated().await;
+    let repo = PostgresAnnotationRepository::from_pool(database.pool, 50)
+        .await
+        .expect("repo");
+    let owner = repo
+        .create_user("owner", Some("phc"), Role::Owner)
+        .await
+        .expect("owner");
+    let annotator = repo
+        .create_user("annotator", Some("phc"), Role::Annotator)
+        .await
+        .expect("annotator");
+    let document = point_cloud_document("review.pcd", 1);
+    repo.save(&document, None).await.expect("scene");
+    let scene = repo
+        .find_scene_by_key("review.pcd")
+        .await
+        .expect("scene lookup")
+        .expect("scene exists");
+    assert_eq!(
+        repo.scene_status(scene.id).await.expect("initial status"),
+        SceneStatus::Draft
+    );
+    assert!(matches!(
+        repo.scene_status(999_999)
+            .await
+            .expect_err("missing status"),
+        RepositoryError::NotFound
+    ));
+    assert!(matches!(
+        repo.list_review_events(999_999)
+            .await
+            .expect_err("missing history"),
+        RepositoryError::NotFound
+    ));
+    assert!(matches!(
+        repo.transition_scene_status(999_999, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect_err("missing transition"),
+        RepositoryError::NotFound
+    ));
+
+    let submitted = repo
+        .transition_scene_status(scene.id, SceneStatus::InReview, owner.id, None)
+        .await
+        .expect("submit review");
+    assert_eq!(submitted.from_status, Some(SceneStatus::Draft));
+    assert_eq!(submitted.to_status, SceneStatus::InReview);
+    assert_eq!(submitted.actor.expect("submission actor").username, "owner");
+    assert!(!submitted.auto);
+    repo.transition_scene_status(
+        scene.id,
+        SceneStatus::Approved,
+        owner.id,
+        Some("готово".to_string()),
+    )
+    .await
+    .expect("approve");
+    assert!(matches!(
+        repo.transition_scene_status(scene.id, SceneStatus::InReview, owner.id, None)
+            .await
+            .expect_err("forbidden transition"),
+        RepositoryError::InvalidTransition
+    ));
+    assert_eq!(
+        repo.scene_status(scene.id).await.expect("approved status"),
+        SceneStatus::Approved
+    );
+    assert_eq!(
+        repo.list_review_events(scene.id)
+            .await
+            .expect("unchanged history")
+            .len(),
+        2
+    );
+
+    repo.save(&document, Some(annotator.id))
+        .await
+        .expect("edit approved scene");
+    assert_eq!(
+        repo.scene_status(scene.id).await.expect("reset status"),
+        SceneStatus::Draft
+    );
+    let events = repo.list_review_events(scene.id).await.expect("history");
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].from_status, Some(SceneStatus::Approved));
+    assert_eq!(events[0].to_status, SceneStatus::Draft);
+    assert!(events[0].auto);
+    assert_eq!(
+        events[0].actor.as_ref().expect("edit actor").username,
+        "annotator"
+    );
+    assert_eq!(events[1].to_status, SceneStatus::Approved);
+    assert_eq!(events[1].comment.as_deref(), Some("готово"));
+    assert_eq!(events[2].to_status, SceneStatus::InReview);
+}
+
+fn test_class(id: &str, label: &str) -> pca_api::domain::class_definition::ClassDefinition {
+    pca_api::domain::class_definition::ClassDefinition {
+        id: id.to_string(),
+        label: label.to_string(),
+        color: "#3b82f6".to_string(),
+    }
+}
