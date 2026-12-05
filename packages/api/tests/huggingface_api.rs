@@ -13,15 +13,13 @@ use axum::{
 };
 use bytes::Bytes;
 use futures_util::stream::BoxStream;
-use pca_api::application::auth::AuthRepository;
 use pca_api::application::huggingface::{HuggingFaceService, MAX_CLOUD_FILE_SIZE_BYTES};
-use pca_api::application::repository::{AnnotationRepository, async_trait};
+use pca_api::application::repository::async_trait;
 use pca_api::domain::huggingface::{HfDatasetSummary, HfTreeEntry};
 use pca_api::infrastructure::cloud_store::CloudStore;
 use pca_api::infrastructure::huggingface::{
     HuggingFaceApiClient, HuggingFaceClient, HuggingFaceError,
 };
-use pca_api::infrastructure::sqlite::SqliteAnnotationRepository;
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -94,14 +92,7 @@ impl HuggingFaceClient for MockClient {
 }
 
 async fn test_app(dir: &tempfile::TempDir) -> (axum::Router, Arc<MockClient>) {
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let sqlite = Arc::new(
-        SqliteAnnotationRepository::connect(&url, pca_api::DEFAULT_REVISION_LIMIT)
-            .await
-            .expect("connect"),
-    );
-    let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
-    let auth: Arc<dyn AuthRepository> = sqlite;
+    let (repo, auth) = common::test_repositories(dir, pca_api::DEFAULT_REVISION_LIMIT).await;
     common::seed_owner(&auth).await;
     let store = CloudStore::new(dir.path().join("clouds"));
     let client = Arc::new(MockClient {
@@ -290,14 +281,7 @@ async fn upstream_errors_do_not_leak_hf_token() {
         .await;
 
     let dir = tempdir().expect("tempdir");
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let sqlite = Arc::new(
-        SqliteAnnotationRepository::connect(&url, pca_api::DEFAULT_REVISION_LIMIT)
-            .await
-            .expect("connect"),
-    );
-    let repo: Arc<dyn AnnotationRepository> = sqlite.clone();
-    let auth: Arc<dyn AuthRepository> = sqlite;
+    let (repo, auth) = common::test_repositories(&dir, pca_api::DEFAULT_REVISION_LIMIT).await;
     common::seed_owner(&auth).await;
     let store = CloudStore::new(dir.path().join("clouds"));
     let client: Arc<dyn HuggingFaceClient> = Arc::new(HuggingFaceApiClient::with_base_url(
