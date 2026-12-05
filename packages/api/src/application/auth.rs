@@ -54,7 +54,7 @@ pub fn sha256_hex(value: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Порт аккаунтов и сессий (issue #58; реализует SqliteAnnotationRepository).
+/// Порт аккаунтов и сессий (issue #58); реализуют SQLite- и PostgreSQL-repositories.
 // async_trait ставит #[must_use] на сгенерированные методы — см. repository.rs.
 #[allow(clippy::double_must_use)]
 #[async_trait]

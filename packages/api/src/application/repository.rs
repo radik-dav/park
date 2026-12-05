@@ -60,7 +60,7 @@ impl From<sqlx::Error> for RepositoryError {
     }
 }
 
-/// Порт хранилища аннотаций (спека: задел под PostgreSQL в M10).
+/// Порт хранилища аннотаций с отдельными SQLite- и PostgreSQL-реализациями.
 // async_trait ставит #[must_use] на сгенерированные методы, чьи типы и так must_use —
 // новый clippy (CI) считает это double_must_use.
 #[allow(clippy::double_must_use)]
