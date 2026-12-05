@@ -22,6 +22,8 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /build/target/release/pca-api /usr/local/bin/pca-api
+COPY --from=builder /build/target/release/postgres-migrate /usr/local/bin/postgres-migrate
+COPY --from=builder /build/target/release/postgres-seed-defaults /usr/local/bin/postgres-seed-defaults
 
 ENV DATABASE_URL=sqlite:///data/storage/pca.db \
     PORT=8080
