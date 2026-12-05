@@ -177,33 +177,87 @@ impl AnnotationRepository for PostgresAnnotationRepository {
     }
 
     async fn list_scenes(&self) -> Result<Vec<SceneSummary>, RepositoryError> {
-        todo!("Task 5: PostgreSQL scene registry")
+        let rows: Vec<SceneRow> = sqlx::query_as(
+            "SELECT s.id, s.scene_key, s.file_name, s.format, s.kind, s.source,
+                    COALESCE(d.object_count, 0), s.updated_at, s.status
+             FROM scenes s
+             LEFT JOIN annotation_documents d ON d.scene_id = s.id
+             ORDER BY s.updated_at DESC, s.id DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(scene_summary_from_row).collect())
     }
 
-    async fn delete_scene(&self, _id: i64) -> Result<Option<String>, RepositoryError> {
-        todo!("Task 5: PostgreSQL scene deletion")
+    async fn delete_scene(&self, id: i64) -> Result<Option<String>, RepositoryError> {
+        let cloud_path: Option<Option<String>> =
+            sqlx::query_scalar("DELETE FROM scenes WHERE id = $1 RETURNING cloud_path")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        cloud_path.ok_or(RepositoryError::NotFound)
     }
 
     async fn save_scene_cloud(
         &self,
-        _scene_key: &str,
-        _file_name: &str,
-        _format: &str,
-        _cloud_path: &str,
-        _hf_revision: &str,
+        scene_key: &str,
+        file_name: &str,
+        format: &str,
+        cloud_path: &str,
+        hf_revision: &str,
     ) -> Result<SceneSummary, RepositoryError> {
-        todo!("Task 5: PostgreSQL cloud scenes")
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO scenes
+                 (scene_key, file_name, format, source, cloud_path, hf_revision, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+             ON CONFLICT(scene_key) DO UPDATE SET
+                 file_name = excluded.file_name,
+                 format = excluded.format,
+                 source = excluded.source,
+                 cloud_path = excluded.cloud_path,
+                 hf_revision = excluded.hf_revision,
+                 updated_at = excluded.updated_at",
+        )
+        .bind(scene_key)
+        .bind(file_name)
+        .bind(format)
+        .bind(crate::domain::scene::SCENE_SOURCE_HUGGINGFACE)
+        .bind(cloud_path)
+        .bind(hf_revision)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+
+        self.find_scene_by_key(scene_key)
+            .await?
+            .ok_or(RepositoryError::NotFound)
     }
 
     async fn find_scene_by_key(
         &self,
-        _scene_key: &str,
+        scene_key: &str,
     ) -> Result<Option<SceneSummary>, RepositoryError> {
-        todo!("Task 5: PostgreSQL scene lookup")
+        let row: Option<SceneRow> = sqlx::query_as(
+            "SELECT s.id, s.scene_key, s.file_name, s.format, s.kind, s.source,
+                    COALESCE(d.object_count, 0), s.updated_at, s.status
+             FROM scenes s
+             LEFT JOIN annotation_documents d ON d.scene_id = s.id
+             WHERE s.scene_key = $1",
+        )
+        .bind(scene_key)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(scene_summary_from_row))
     }
 
-    async fn scene_cloud_path(&self, _id: i64) -> Result<Option<String>, RepositoryError> {
-        todo!("Task 5: PostgreSQL scene cloud path")
+    async fn scene_cloud_path(&self, id: i64) -> Result<Option<String>, RepositoryError> {
+        let cloud_path: Option<Option<String>> =
+            sqlx::query_scalar("SELECT cloud_path FROM scenes WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        cloud_path.ok_or(RepositoryError::NotFound)
     }
 
     async fn list_revisions(
@@ -252,51 +306,233 @@ impl AnnotationRepository for PostgresAnnotationRepository {
     }
 
     async fn list_classes(&self) -> Result<Vec<ClassDefinition>, RepositoryError> {
-        todo!("Task 5: PostgreSQL classes")
+        let rows: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT id, label, color FROM class_definitions ORDER BY label ASC")
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, label, color)| ClassDefinition { id, label, color })
+            .collect())
     }
 
-    async fn create_class(&self, _class: &ClassDefinition) -> Result<(), RepositoryError> {
-        todo!("Task 5: PostgreSQL classes")
+    async fn create_class(&self, class: &ClassDefinition) -> Result<(), RepositoryError> {
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO class_definitions (id, label, color, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $4)",
+        )
+        .bind(&class.id)
+        .bind(&class.label)
+        .bind(&class.color)
+        .bind(now)
+        .execute(&self.pool)
+        .await
+        .map_err(class_write_error)?;
+        Ok(())
     }
 
     async fn update_class(
         &self,
-        _id: &str,
-        _label: &str,
-        _color: &str,
+        id: &str,
+        label: &str,
+        color: &str,
     ) -> Result<(), RepositoryError> {
-        todo!("Task 5: PostgreSQL classes")
+        let result = sqlx::query(
+            "UPDATE class_definitions SET label = $2, color = $3, updated_at = $4 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(label)
+        .bind(color)
+        .bind(Utc::now())
+        .execute(&self.pool)
+        .await
+        .map_err(class_write_error)?;
+        if result.rows_affected() == 0 {
+            return Err(RepositoryError::ClassNotFound);
+        }
+        Ok(())
     }
 
-    async fn delete_class(&self, _id: &str) -> Result<(), RepositoryError> {
-        todo!("Task 5: PostgreSQL classes")
+    async fn delete_class(&self, id: &str) -> Result<(), RepositoryError> {
+        let result = sqlx::query("DELETE FROM class_definitions WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        if result.rows_affected() == 0 {
+            return Err(RepositoryError::ClassNotFound);
+        }
+        Ok(())
     }
 
-    async fn scene_status(&self, _scene_id: i64) -> Result<SceneStatus, RepositoryError> {
-        todo!("Task 5: PostgreSQL review workflow")
+    async fn scene_status(&self, scene_id: i64) -> Result<SceneStatus, RepositoryError> {
+        let status: Option<String> = sqlx::query_scalar("SELECT status FROM scenes WHERE id = $1")
+            .bind(scene_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        let status = status.ok_or(RepositoryError::NotFound)?;
+        Ok(SceneStatus::parse(&status).unwrap_or(SceneStatus::Draft))
     }
 
     async fn transition_scene_status(
         &self,
-        _scene_id: i64,
-        _to: SceneStatus,
-        _actor_id: i64,
-        _comment: Option<String>,
+        scene_id: i64,
+        to: SceneStatus,
+        actor_id: i64,
+        comment: Option<String>,
     ) -> Result<ReviewEvent, RepositoryError> {
-        todo!("Task 5: PostgreSQL review workflow")
+        let now = Utc::now();
+        let mut tx = self.pool.begin().await?;
+        let from_raw: Option<String> =
+            sqlx::query_scalar("SELECT status FROM scenes WHERE id = $1 FOR UPDATE")
+                .bind(scene_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some(from_raw) = from_raw else {
+            tx.rollback().await?;
+            return Err(RepositoryError::NotFound);
+        };
+        let from = SceneStatus::parse(&from_raw).unwrap_or(SceneStatus::Draft);
+        if !SceneStatus::can_transition(from, to) {
+            tx.rollback().await?;
+            return Err(RepositoryError::InvalidTransition);
+        }
+
+        sqlx::query("UPDATE scenes SET status = $2 WHERE id = $1")
+            .bind(scene_id)
+            .bind(to.as_str())
+            .execute(&mut *tx)
+            .await?;
+        let event_id: i64 = sqlx::query_scalar(
+            "INSERT INTO scene_review_events
+                 (scene_id, from_status, to_status, actor_id, comment, auto, created_at)
+             VALUES ($1, $2, $3, $4, $5, false, $6)
+             RETURNING id",
+        )
+        .bind(scene_id)
+        .bind(from.as_str())
+        .bind(to.as_str())
+        .bind(actor_id)
+        .bind(&comment)
+        .bind(now)
+        .fetch_one(&mut *tx)
+        .await?;
+        let username: String = sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
+            .bind(actor_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+
+        Ok(ReviewEvent {
+            id: event_id,
+            from_status: Some(from),
+            to_status: to,
+            actor: Some(crate::domain::review::ReviewEventActor {
+                id: actor_id,
+                username,
+            }),
+            comment,
+            auto: false,
+            created_at: now.to_rfc3339(),
+        })
     }
 
-    async fn list_review_events(
-        &self,
-        _scene_id: i64,
-    ) -> Result<Vec<ReviewEvent>, RepositoryError> {
-        todo!("Task 5: PostgreSQL review workflow")
+    async fn list_review_events(&self, scene_id: i64) -> Result<Vec<ReviewEvent>, RepositoryError> {
+        ensure_scene_id_exists(&self.pool, scene_id).await?;
+        let rows: Vec<ReviewEventRow> = sqlx::query_as(
+            "SELECT e.id, e.from_status, e.to_status, e.actor_id, u.username,
+                    e.comment, e.auto, e.created_at
+             FROM scene_review_events e
+             LEFT JOIN users u ON u.id = e.actor_id
+             WHERE e.scene_id = $1
+             ORDER BY e.id DESC",
+        )
+        .bind(scene_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(review_event_from_row).collect())
+    }
+}
+
+type SceneRow = (
+    i64,
+    String,
+    String,
+    String,
+    String,
+    String,
+    i64,
+    DateTime<Utc>,
+    String,
+);
+
+fn scene_summary_from_row(row: SceneRow) -> SceneSummary {
+    let (id, scene_key, file_name, format, kind, source, object_count, updated_at, status) = row;
+    SceneSummary {
+        id,
+        scene_key,
+        file_name,
+        format,
+        kind: if kind == "image" {
+            SceneKind::Image
+        } else {
+            SceneKind::PointCloud
+        },
+        source,
+        object_count,
+        updated_at: updated_at.to_rfc3339(),
+        status: SceneStatus::parse(&status).unwrap_or(SceneStatus::Draft),
+    }
+}
+
+type ReviewEventRow = (
+    i64,
+    Option<String>,
+    String,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
+    bool,
+    DateTime<Utc>,
+);
+
+fn review_event_from_row(row: ReviewEventRow) -> ReviewEvent {
+    let (id, from_status, to_status, actor_id, username, comment, auto, created_at) = row;
+    ReviewEvent {
+        id,
+        from_status: from_status.and_then(|value| SceneStatus::parse(&value)),
+        to_status: SceneStatus::parse(&to_status).unwrap_or(SceneStatus::Draft),
+        actor: actor_id.map(|id| crate::domain::review::ReviewEventActor {
+            id,
+            username: username.unwrap_or_default(),
+        }),
+        comment,
+        auto,
+        created_at: created_at.to_rfc3339(),
+    }
+}
+
+fn class_write_error(error: sqlx::Error) -> RepositoryError {
+    match error {
+        sqlx::Error::Database(database_error) if database_error.is_unique_violation() => {
+            RepositoryError::ClassConflict
+        }
+        error => RepositoryError::Database(error),
     }
 }
 
 async fn ensure_scene_exists(pool: &PgPool, scene_key: &str) -> Result<(), RepositoryError> {
     let scene: Option<i64> = sqlx::query_scalar("SELECT id FROM scenes WHERE scene_key = $1")
         .bind(scene_key)
+        .fetch_optional(pool)
+        .await?;
+    scene.ok_or(RepositoryError::NotFound)?;
+    Ok(())
+}
+
+async fn ensure_scene_id_exists(pool: &PgPool, scene_id: i64) -> Result<(), RepositoryError> {
+    let scene: Option<i64> = sqlx::query_scalar("SELECT id FROM scenes WHERE id = $1")
+        .bind(scene_id)
         .fetch_optional(pool)
         .await?;
     scene.ok_or(RepositoryError::NotFound)?;
