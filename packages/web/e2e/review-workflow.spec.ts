@@ -1,3 +1,4 @@
+import { e2eOwnerPassword } from './support/credentials'
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -23,9 +24,9 @@ test('review workflow: ревью цикл и автосброс при прав
 
   await page.goto('/')
 
-  // Вход под bootstrap owner (PCA_OWNER_PASSWORD=e2e-owner-password, issue #58).
+  // Вход под bootstrap owner (временный пароль из E2E runner, issue #58).
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'ПАРК' })).toBeVisible()
 

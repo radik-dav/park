@@ -1,3 +1,4 @@
+import { e2eOwnerPassword } from './support/credentials'
 import { expect, test, type Page } from '@playwright/test'
 
 const apiPort = process.env['E2E_API_PORT'] ?? '8091'
@@ -7,7 +8,7 @@ const apiBase = `http://localhost:${apiPort}`
 async function loginThroughUi(page: Page): Promise<void> {
   await page.goto('/')
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByTitle('Роль: owner')).toBeVisible()
 }

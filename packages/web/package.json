@@ -6,10 +6,10 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "typecheck": "tsc --noEmit",
     "perf:scenes": "node scripts/generate-perf-scenes.mjs",
-    "perf:run": "node scripts/generate-perf-scenes.mjs --if-missing && PERF=1 E2E_PORT=5174 E2E_API_PORT=8095 playwright test e2e/perf.spec.ts",
+    "perf:run": "node scripts/generate-perf-scenes.mjs --if-missing && PERF=1 E2E_PORT=5174 E2E_API_PORT=8095 node scripts/run-e2e.mjs e2e/perf.spec.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint ."

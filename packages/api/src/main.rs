@@ -49,7 +49,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // Bootstrap owner (issue #58): при пустой таблице users. Пароль не задан —
-    // будет сгенерирован и напечатан в лог один раз.
+    // запуск на новой БД завершится ошибкой без раскрытия секретов.
     let owner_bootstrap = OwnerBootstrap {
         username: env::var("PCA_OWNER_USERNAME").unwrap_or_else(|_| "owner".to_string()),
         password: env::var("PCA_OWNER_PASSWORD")

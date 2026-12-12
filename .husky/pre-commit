@@ -1,1 +1,8 @@
+set -eu
 corepack pnpm -F web exec lint-staged
+python3 scripts/check-credential-policy.py
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo 'Install gitleaks before committing (credential security gate).' >&2
+  exit 1
+fi
+gitleaks git --staged --redact --exit-code 1 .

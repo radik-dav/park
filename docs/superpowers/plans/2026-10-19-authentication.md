@@ -69,7 +69,7 @@
 ## Task 6 — e2e под auth
 
 - e2e теперь стартует на экране логина: playwright webServer для API с
-  `PCA_OWNER_PASSWORD=e2e-owner-password`; в critical-path добавить шаг
+  временный пароль из E2E runner (обновлено security gate); в critical-path добавить шаг
   логина через UI перед импортом сцены.
 
 ## Task 7 — доки и ADR

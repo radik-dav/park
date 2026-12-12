@@ -32,8 +32,7 @@ pub struct AppState {
 /// Лимит глубины истории ревизий по умолчанию (env ANNOTATION_REVISION_LIMIT, 0 = безлимит).
 pub const DEFAULT_REVISION_LIMIT: u32 = 50;
 
-/// Bootstrap owner при пустой таблице users (issue #58). `password: None` →
-/// сгенерировать и напечатать в лог один раз.
+/// Bootstrap owner при пустой таблице users (issue #58). Для новой БД требуется непустой пароль.
 pub struct OwnerBootstrap {
     pub username: String,
     pub password: Option<String>,
@@ -115,8 +114,8 @@ pub async fn build_app_with_repositories(
     Ok(api::router(state))
 }
 
-/// Первый запуск: пустая таблица users → создаём owner. Пароль из env или
-/// сгенерированный (печатается в лог один раз — self-hosted MVP, ADR-020).
+/// Первый запуск: пустая таблица users → создаём owner. Пароль из env,
+/// обязательный при создании пользователя; секреты не логируются.
 async fn seed_owner_if_empty(
     auth: &dyn AuthRepository,
     bootstrap: OwnerBootstrap,
@@ -125,14 +124,10 @@ async fn seed_owner_if_empty(
         return Ok(());
     }
 
-    let password = bootstrap.password.unwrap_or_else(|| {
-        let generated = application::auth::issue_token();
-        tracing::warn!(
-            username = %bootstrap.username,
-            "Bootstrap owner создан, сгенерированный пароль (показывается один раз): {generated}"
-        );
-        generated
-    });
+    let password = bootstrap
+        .password
+        .filter(|value| !value.is_empty())
+        .ok_or(RepositoryError::BootstrapPasswordRequired)?;
 
     let hash = hash_password(&password).map_err(auth_to_repo_error)?;
     auth.create_user(&bootstrap.username, Some(&hash), Role::Owner)

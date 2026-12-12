@@ -161,7 +161,8 @@ cargo run -p pca-api --bin pca-api
 API и UI закрыты: все endpoints, кроме `POST /api/auth/login`, требуют сессию — HttpOnly-cookie `park_session`. При первом старте с пустой базой создаётся bootstrap-пользователь **owner**:
 
 - задайте `PCA_OWNER_PASSWORD` (и опционально `PCA_OWNER_USERNAME`, по умолчанию `owner`) **до** первого запуска;
-- если пароль не задан, он генерируется и печатается в лог API один раз — сменить его можно только пересоздав пользователя, поэтому для реального развёртывания задавайте явно.
+- при пустой БД требуется непустой `PCA_OWNER_PASSWORD`, иначе запуск завершается ошибкой. Пароли не печатаются в лог. Передавайте пароль через защищённое окружение, не в аргументах команд.
+- перед коммитом Husky проверяет credential policy и staged-секреты через Gitleaks (установите Gitleaks локально); CI повторяет проверку по всей истории. E2E запускаются через `pnpm test:e2e`: пароль создаётся на каждый запуск, отчёты с данными аутентификации не сохраняются.
 
 Owner управляет аккаунтами аннотаторов через API (`GET/POST /api/users`); роли: `owner` (всё + управление пользователями) и `annotator` (разметка). Авторство аннотаций проставляется сервером из сессии (`export.annotator`), клиенту не доверяем. Сессия живёт 30 дней и хранится в HttpOnly-cookie `park_session` (JS её не видит; ADR-030); кнопка выхода — в шапке приложения.
 
@@ -247,7 +248,7 @@ Workflow `release.yml` соберёт образ API (`docker/api.Dockerfile`) �
 | `PCA_TEST_POSTGRES_URL`        | тесты api | не задан (SQLite)                       | PostgreSQL test database для `postgres-tests`; включает второй прогон общих contracts |
 | `PORT`                         | api | `8080`                                         | Порт backend                                                        |
 | `PCA_OWNER_USERNAME`           | api | `owner`                                        | Имя bootstrap-пользователя owner (при первом старте с пустой БД)    |
-| `PCA_OWNER_PASSWORD`           | api | сгенерированный (печатается в лог один раз)    | Пароль bootstrap owner — задавайте явно для реального развёртывания |
+| `PCA_OWNER_PASSWORD`           | api | обязателен при пустой БД    | Пароль bootstrap owner — задавайте явно для реального развёртывания |
 | `PCA_CORS_ORIGINS`             | api | `http://localhost:5173, http://127.0.0.1:5173` | CORS-allowlist origin'ов UI (через запятую); также Origin-allowlist для cookie-mutations (ADR-030) — production-origin обязателен |
 | `PCA_AUTH_COOKIE_SECURE`       | api | `true`                                         | `Secure`-флаг сессионной cookie; `false` — только для явно разрешённого HTTP в локальной сети                                    |
 | `VITE_ANNOTATION_API_BASE_URL` | web | `http://localhost:8080` в dev                  | Base URL API аннотаций                                              |
