@@ -1,3 +1,4 @@
+import { e2eOwnerPassword } from './support/credentials'
 // Сквозные e2e-сценарии экспорта image-сцен (issue #151, QA-137-03/04):
 // polygon → reload → экспорт COCO с segmentation, скачивание YOLO-архива.
 import { readFile } from 'node:fs/promises'
@@ -13,7 +14,7 @@ const png = Buffer.from(
 async function login(page: Page): Promise<void> {
   await page.goto('/')
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
 }

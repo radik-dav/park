@@ -1,3 +1,4 @@
+import { e2eOwnerPassword } from './support/credentials'
 import { expect, test, type Page } from '@playwright/test'
 import { existsSync, mkdirSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -72,9 +73,9 @@ async function ensureLoggedIn(page: Page): Promise<void> {
     .then(() => true)
     .catch(() => false)
   if (isLoginVisible) {
-    // Пароль задаётся в playwright.config.ts (PCA_OWNER_PASSWORD=e2e-owner-password).
+    // Пароль задаётся в playwright.config.ts (временный пароль из E2E runner).
     await page.getByLabel('Имя пользователя').fill('owner')
-    await passwordInput.fill('e2e-owner-password')
+    await passwordInput.fill(e2eOwnerPassword())
     await page.getByRole('button', { name: 'Войти' }).click()
   }
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()

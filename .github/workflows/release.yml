@@ -21,6 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Credential security policy
+        run: |
+          python3 scripts/check-credential-policy.py
+          python3 scripts/test-credential-policy.py
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -64,9 +69,13 @@ jobs:
             docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
+          set +x
+          PCA_OWNER_PASSWORD="$(openssl rand -hex 32)"
+          export PCA_OWNER_PASSWORD
+          echo "::add-mask::$PCA_OWNER_PASSWORD"
           docker run -d --name "$CONTAINER" \
             -e PCA_OWNER_USERNAME=owner \
-            -e PCA_OWNER_PASSWORD=release-smoke-only \
+            -e PCA_OWNER_PASSWORD \
             -p 127.0.0.1:18080:8080 \
             "$IMAGE"
           for _ in {1..30}; do

@@ -108,7 +108,7 @@ cd packages/api && cargo run --bin pca-api   # API: http://localhost:8080
 
 ## Env
 
-- Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`; PostgreSQL — `postgres://`/`postgresql://`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит), `STORAGE_PATH` (по умолчанию `./storage`; `clouds/` — кеш облаков), `HF_TOKEN` (опционально), `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD` (bootstrap owner при первом старте; пароль не задан → генерируется и печатается в лог один раз), `PCA_CORS_ORIGINS` (CORS-allowlist через запятую; дефолт `http://localhost:5173, http://127.0.0.1:5173`; также Origin-allowlist для cookie-mutations), `PCA_AUTH_COOKIE_SECURE` (Secure-флаг сессионной cookie; дефолт `true`, `false` — только явный HTTP LAN), `PCA_SQLITE_BUSY_TIMEOUT_MS` (ожидание занятой SQLite при конкурентных записях, мс; дефолт 5000), `PCA_MAX_CLOUD_FILE_SIZE_BYTES` (лимит размера импортируемого с HuggingFace файла, байт; дефолт 512 МБ). PostgreSQL требует предварительных `postgres-migrate` и fresh-install `postgres-seed-defaults`; Compose override использует `POSTGRES_PASSWORD` и one-shot `postgres-init`.
+- Backend: `DATABASE_URL` (по умолчанию `sqlite:./storage/pca.db`; PostgreSQL — `postgres://`/`postgresql://`), `PORT` (8080), `ANNOTATION_REVISION_LIMIT` (по умолчанию 50; 0 = безлимит), `STORAGE_PATH` (по умолчанию `./storage`; `clouds/` — кеш облаков), `HF_TOKEN` (опционально), `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD` (bootstrap owner при первом старте; при пустой БД требуется непустой пароль; пароль не логируется), `PCA_CORS_ORIGINS` (CORS-allowlist через запятую; дефолт `http://localhost:5173, http://127.0.0.1:5173`; также Origin-allowlist для cookie-mutations), `PCA_AUTH_COOKIE_SECURE` (Secure-флаг сессионной cookie; дефолт `true`, `false` — только явный HTTP LAN), `PCA_SQLITE_BUSY_TIMEOUT_MS` (ожидание занятой SQLite при конкурентных записях, мс; дефолт 5000), `PCA_MAX_CLOUD_FILE_SIZE_BYTES` (лимит размера импортируемого с HuggingFace файла, байт; дефолт 512 МБ). PostgreSQL требует предварительных `postgres-migrate` и fresh-install `postgres-seed-defaults`; Compose override использует `POSTGRES_PASSWORD` и one-shot `postgres-init`.
 - Frontend: `VITE_ANNOTATION_API_BASE_URL` (в dev по умолчанию `http://localhost:8080`, в проде — относительный `/api`).
 
 ## Аутентификация (ADR-020, ADR-030)
@@ -142,3 +142,12 @@ cd packages/api && cargo run --bin pca-api   # API: http://localhost:8080
 | [M11](https://github.com/radik-dav/park/milestone/11) | Universal 2D Core: схема v2 + backend (#119), image viewer (#120), 2D-редактор (#121), экспорт COCO/YOLO (#122) — сделано                                   |
 
 Не реализовано сейчас: другие модальности и типы аннотаций кроме cuboid и image rect/polygon/polyline/point/tags, OIDC/OAuth (шов `users.external_subject` заложен), Potree, CQRS.
+
+## Credential security gate
+
+E2E запускаются только через `corepack pnpm test:e2e` или `perf:run`: runner генерирует
+временный пароль и отдельное хранилище, маскирует вывод и удаляет артефакты после выхода.
+Не включать trace/screenshots/video/HTML-отчёты и не переиспользовать работающий API.
+Перед коммитом нужен Gitleaks; `scripts/check-credential-policy.py` проверяется
+локальным хуком, CI и release. Новая БД без PCA_OWNER_PASSWORD должна отклоняться,
+существующий owner при перезапуске не меняется. Пароли не передавать аргументами команд.

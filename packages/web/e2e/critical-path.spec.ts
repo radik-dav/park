@@ -1,3 +1,4 @@
+import { e2eOwnerPassword } from './support/credentials'
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -37,10 +38,10 @@ test('критический путь: импорт сцены → анноти�
   await page.goto('/')
 
   // Шаг 0 (issue #58): API защищён — входим под bootstrap owner
-  // (PCA_OWNER_PASSWORD=e2e-owner-password задан в playwright.config.ts).
+  // (временный пароль из E2E runner задан в playwright.config.ts).
   await expect(page.getByRole('heading', { name: 'ПАРК' })).toBeVisible()
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'ПАРК' })).toBeVisible()

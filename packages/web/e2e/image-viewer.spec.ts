@@ -1,3 +1,4 @@
+import { e2eOwnerPassword } from './support/credentials'
 import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
@@ -11,7 +12,7 @@ const png = Buffer.from(
 async function login(page: Page): Promise<void> {
   await page.goto('/')
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
 }
@@ -44,7 +45,7 @@ async function createAndSelectClass(page: Page, label: string): Promise<void> {
 test('импорт изображения открывает Canvas viewer', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
 
   await page.locator('#point-cloud-file-input').setInputFiles({
@@ -160,7 +161,7 @@ async function seedReviewedImage(page: Page, sceneKey: string): Promise<void> {
 test('reopen не перезаписывает non-empty image v2 и non-draft status', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
   await seedReviewedImage(page, 'reviewed-image.png')
@@ -200,7 +201,7 @@ test('reopen не перезаписывает non-empty image v2 и non-draft s
 test('ошибка загрузки image-документа запрещает первичное сохранение', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Имя пользователя').fill('owner')
-  await page.getByLabel('Пароль').fill('e2e-owner-password')
+  await page.getByLabel('Пароль').fill(e2eOwnerPassword())
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible()
   await seedReviewedImage(page, 'load-error-image.png')

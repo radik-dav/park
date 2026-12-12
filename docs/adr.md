@@ -648,8 +648,8 @@ endpoints, но без превращения self-hosted MVP в enterprise-SSO.
   `GET/POST /api/users` — только owner. Все остальные маршруты требуют
   `Authorization: Bearer` (extractor `AuthUser`, `RequireOwner` для /api/users).
 - **Bootstrap owner:** при пустой таблице users создаётся из
-  `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD`; пароль не задан → генерируется и
-  печатается в лог один раз.
+  `PCA_OWNER_USERNAME`/`PCA_OWNER_PASSWORD`; при пустой БД пароль обязателен.
+  Секреты не выводятся в лог (обновлено security gate).
 - **Авторство серверное:** `save_annotations` перезаписывает
   `export.annotator = auth_user.username` до валидации схемы — клиенту нельзя
   верить. UI тоже подставляет username в экспорт (mapToAnnotationV1), чтобы
@@ -1316,3 +1316,21 @@ HttpOnly-cookie, не разлогинив действующих пользов
 - ⚠️ Два SQL backend увеличивают стоимость изменений хранилища. Любое изменение
   общих repository contracts обязано проверяться на SQLite и PostgreSQL; нельзя
   незаметно добавлять team-only возможности в SQLite-профиль.
+
+
+## Credential handling security gate
+
+Для создания первого owner требуется непустой PCA_OWNER_PASSWORD. Генерация
+пароля с выводом в лог отменена. Существующий пользователь не сбрасывается
+при перезапуске без bootstrap-пароля.
+
+E2E runner генерирует случайный пароль для изолированной временной БД и передаёт
+его через окружение. Переиспользование работающих серверов запрещено. Runner
+маскирует пароль в консольном выводе, удаляет временное хранилище после завершения.
+Trace, screenshots, video и HTML-отчёты отключены, их загрузка в Actions удалена.
+Запуск тестов: pnpm test:e2e; perf:run также использует защищённый runner.
+Release smoke получает случайный временный пароль через окружение Docker.
+
+CI и release проверяют scripts/check-credential-policy.py. Gitleaks сканирует
+всю историю с --redact. Эти проверки не очищают старые логи и PR. Отдельные
+несекретные строки в unit-тестах криптографии не являются пользовательскими паролями.

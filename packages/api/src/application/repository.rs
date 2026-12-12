@@ -8,6 +8,10 @@ use crate::domain::scene::{RevisionSummary, SceneSummary};
 /// Ошибки хранилища аннотаций.
 #[derive(Debug, thiserror::Error)]
 pub enum RepositoryError {
+    #[error(
+        "Для создания первого owner задайте непустой PCA_OWNER_PASSWORD через защищённое окружение"
+    )]
+    BootstrapPasswordRequired,
     #[error("Схема PostgreSQL не инициализирована: запустите postgres-migrate")]
     SchemaNotInitialized,
     #[error("Неподдерживаемый DATABASE_URL: ожидается sqlite:, postgres:// или postgresql://")]
