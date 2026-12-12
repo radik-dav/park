@@ -8,7 +8,9 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
 const args = process.argv.slice(2)
-if (args.some((arg) => /^--(?:trace|reporter|output|config)(?:=|$)/.test(arg))) {
+if (
+  args.some((arg) => /^(?:--(?:trace|reporter|add-reporter|output|config)(?:=|$)|-[co])/.test(arg))
+) {
   console.error('E2E credential policy forbids overriding capture, output, reporter or config')
   process.exit(1)
 }

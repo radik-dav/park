@@ -28,6 +28,16 @@ class CredentialPolicyTest(unittest.TestCase):
                 self.assertNotIn(b'static-password', result.stderr)
 
 class RunnerTest(unittest.TestCase):
+    def test_capture_overrides_are_rejected_before_start(self):
+        for arg in ['--trace=on', '--config=other.ts', '-c', '-cother.ts',
+                    '--output=reports', '-o', '--reporter=html', '--add-reporter=html']:
+            with self.subTest(arg=arg):
+                result = subprocess.run(['node', str(ROOT / 'packages/web/scripts/run-e2e.mjs'), arg],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('policy forbids', result.stderr)
+                self.assertEqual(result.stdout, '')
+
     def test_password_is_random_redacted_and_storage_removed(self):
         import os
         import json
