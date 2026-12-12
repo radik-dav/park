@@ -130,7 +130,7 @@ jobs:
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
 
       - name: Gitleaks (секреты в истории git)
-        run: gitleaks git --exit-code 1 .
+        run: gitleaks git --exit-code 1 --redact .
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
