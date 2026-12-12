@@ -7,11 +7,17 @@ import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
+const args = process.argv.slice(2)
+if (args.some((arg) => /^--(?:trace|reporter|output|config)(?:=|$)/.test(arg))) {
+  console.error('E2E credential policy forbids overriding capture, output, reporter or config')
+  process.exit(1)
+}
+
 // Always generate: never reuse a developer's real credentials or database.
 const password = randomBytes(32).toString('hex')
 const storage = mkdtempSync(join(tmpdir(), 'park-e2e-'))
 if (process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${password}`)
-const child = spawn('corepack', ['pnpm', 'exec', 'playwright', 'test', ...process.argv.slice(2)], {
+const child = spawn('corepack', ['pnpm', 'exec', 'playwright', 'test', ...args], {
   env: { ...process.env, PARK_E2E_PASSWORD: password, PARK_E2E_STORAGE: storage },
   stdio: ['inherit', 'pipe', 'pipe'],
 })
@@ -30,7 +36,7 @@ child.on('error', () => {
   console.error('Unable to start E2E runner')
   process.exitCode = 1
 })
-child.on('exit', (code) => {
+child.on('close', (code) => {
   rmSync(storage, { recursive: true, force: true })
   process.exitCode = code ?? 1
 })

@@ -12,6 +12,10 @@ def require(path, condition, rule):
         failures.append(f'{path}: {rule}')
 
 config = (root / 'packages/web/playwright.config.ts').read_text()
+require('playwright.config.ts', 'outputDir: `${apiStorage}/results`' in config,
+        'error contexts must stay in disposable storage')
+require('playwright.config.ts', "reporter: 'list'" in config,
+        'persistent credential-bearing reporters are prohibited')
 for option in ('trace', 'screenshot', 'video'):
     require('playwright.config.ts', bool(re.search(rf"\b{option}:\s*['\"]off['\"]", config)), f'{option} must be off')
 require('playwright.config.ts', 'reuseExistingServer: true' not in config and '!isCI' not in config,

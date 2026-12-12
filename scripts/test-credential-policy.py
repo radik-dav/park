@@ -11,6 +11,7 @@ class CredentialPolicyTest(unittest.TestCase):
     def test_gate_rejects_leak_regressions(self):
         for path, before, after in [
             ('packages/web/playwright.config.ts', "trace: 'off'", "trace: 'on'"),
+            ('packages/web/playwright.config.ts', 'outputDir: `${apiStorage}/results`', "outputDir: './test-results'"),
             ('.github/workflows/release.yml', '-e PCA_OWNER_PASSWORD', '-e PCA_OWNER_PASSWORD=static-password'),
             ('packages/api/src/lib.rs', 'BootstrapPasswordRequired', 'OtherError'),
         ]:

@@ -14,6 +14,7 @@ if (!apiStorage || !password) throw new Error('Start tests with pnpm test:e2e')
 
 export default defineConfig({
   testDir: './e2e',
+  outputDir: `${apiStorage}/results`,
   timeout: 30_000,
   fullyParallel: true,
   forbidOnly: isCI,
