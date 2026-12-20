@@ -209,6 +209,7 @@ API: `POST /api/scenes/{id}/status` (`{to, comment?}`). Недопустимый
 - **Pre-commit**: husky + lint-staged — `eslint --fix` и `prettier --write` по стадированным файлам.
 - Контекст для AI-агентов: [`AGENTS.md`](./AGENTS.md) (корень) и `packages/*/AGENTS.md`.
 - Решения по архитектуре фиксируются ADR: [`docs/adr.md`](./docs/adr.md). Scope MVP: [`docs/mvp-scope.md`](./docs/mvp-scope.md).
+- Процесс для крупных фич — GitHub Spec Kit: конституция [`.specify/memory/constitution.md`](./.specify/memory/constitution.md), артефакты `specs/<NNN>-<slug>/` (`spec.md` → `plan.md` → `tasks.md`), скиллы `.agents/skills/speckit-*` (CLI: `uv tool install specify-cli`). Исторические спеки и планы — архив [`docs/superpowers/`](./docs/superpowers/README.md).
 
 ### Переход на HttpOnly-сессии (#149)
 
