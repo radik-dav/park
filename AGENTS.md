@@ -17,6 +17,8 @@
 - `park-pr-workflow` — issue → ветка → agent:check → PR.
 - `park-schema-change` — правка схемы аннотаций v2 (сквозной чек-лист).
 
+Spec Kit — процесс для крупных фич: конституция `.specify/memory/constitution.md`, шаблоны и скрипты `.specify/`, скиллы `.agents/skills/speckit-*/SKILL.md` (ставятся `specify` CLI, вручную не редактировать; интеграция `codex` кладёт их в общий `.agents/skills`). В чате Codex — `$speckit-specify` → `$speckit-plan` → `$speckit-tasks` → `$speckit-implement` → `$speckit-converge` (опционально `$speckit-clarify` / `$speckit-checklist` / `$speckit-analyze`), в других агентах — их синтаксис из `SKILL.md`. Установка CLI: `uv tool install specify-cli`; активная фича — `.specify/feature.json` (machine-local, gitignored).
+
 Сабагенты (роли для делегирования) — `.agents/agents/<name>.md`. Не гонять всех на каждый PR: звать по таблице.
 
 | Агент | Когда звать |
@@ -77,7 +79,7 @@ cd packages/api && cargo run --bin pca-api   # API: http://localhost:8080
 - Правки, затрагивающие описанное в `README.md` (команды, стек, структура), обновлять в том же PR.
 - **Merge в `main` — только по явной команде пользователя** и только при зелёном CI. Прямые коммиты в `main` — только docs-правки (`docs:`), код — всегда через PR.
 - Перед merge — код-ревью (свежий взгляд отдельного агента/пользователя); замечания Critical/Important закрываются до merge.
-- Крупные фичи идут через спеку (`docs/superpowers/specs/`) и план (`docs/superpowers/plans/`), одобряемые пользователем до реализации; архитектурные решения — ADR в `docs/adr.md`.
+- Крупные фичи идут через Spec Kit: артефакты в `specs/<NNN>-<slug>/` (`spec.md` → `plan.md` → `tasks.md`), конституция — `.specify/memory/constitution.md`; спека и план одобряются пользователем до реализации; архитектурные решения — ADR в `docs/adr.md`. Каталог `specs/` нумеруется Spec Kit независимо от ветки `<номер>-<slug>` (git-расширение Spec Kit не используется). Модель хранения — flow-forward: завершённые каталоги остаются историческим контрактом, новое требование — новый каталог. `docs/superpowers/` — read-only архив спек и планов до миграции.
 - Параллельная работа агентов (только по согласованию с пользователем): каждый агент — в своём `git worktree` под `.worktrees/<номер>-<slug>` от свежего `main`, со своей парой `E2E_PORT`/`E2E_API_PORT`; зоны файлов разводить заранее, общие файлы (типы, ADR, perf-док) — ожидать конфликтов при ребейзе. После merge worktree и ветки удаляются.
 - Rebase feature-ветки на свежий `main` перед merge; push после ребейза — только `--force-with-lease` в свою ветку, никогда в `main`.
 
