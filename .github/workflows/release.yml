@@ -44,14 +44,14 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - name: Build and push API image
+      - name: Build and push candidate API image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: docker/api.Dockerfile
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ghcr.io/${{ github.repository }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -89,7 +89,7 @@ jobs:
           docker logs "$CONTAINER"
           exit 1
 
-      # Скан свежего образа до публикации GitHub Release: гейт на CRITICAL,
+      # Скан candidate-образа до публикации release-тегов и GitHub Release: гейт на CRITICAL,
       # ignore-unfixed — базовый слой debian:bookworm-slim не должен блокировать
       # релиз из-за CVE без фикса. HIGH видны в логе шага.
       # Скан по digest шага build (semver-теги в GHCR без префикса v — по ref_name
@@ -102,6 +102,20 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+
+      # Продвигаем ровно проверенный manifest без повторной сборки.
+      - name: Publish release image tags
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          RELEASE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          tags=()
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then tags+=(--tag "$tag"); fi
+          done <<< "$RELEASE_TAGS"
+          test "${#tags[@]}" -gt 0
+          docker buildx imagetools create --prefer-index=false "${tags[@]}" "$IMAGE"
 
       - name: GitHub Release (авто-changelog из коммитов)
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
