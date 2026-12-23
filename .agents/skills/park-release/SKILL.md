@@ -16,7 +16,7 @@ description: Резка релиза ПАРК по политике репози
 2. Аннотированный тег, message — что в релизе (вехи/issue):
    `git tag -a v0.X.Y -m "v0.X.Y — <главное>" && git push origin v0.X.Y`
 3. Следить: `gh run list --workflow release.yml --limit 1` до `completed success`.
-4. Верификация: `gh release view v0.X.Y` (не draft) + в логе джобы строки `pushing manifest for ghcr.io/radik-dav/park:<теги>`.
+4. Верификация: `gh release view v0.X.Y` (не draft); проверить успешные smoke, Trivy и `Publish release image tags`, а также соответствие digest у опубликованных тегов проверенному образу. Workflow сначала публикует временный `candidate-<run_id>-<run_attempt>`; релизные теги публикуются только после проверок без пересборки.
 5. Отчёт пользователю: тег, ссылка на GitHub Release, теги образа.
 
 ## Если релиз упал (типовые причины — проверять лог job'ы)
